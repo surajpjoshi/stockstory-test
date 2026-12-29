@@ -1,0 +1,63 @@
+"""Validate the generated HTML payload and the 108-index data snapshot."""
+from pathlib import Path
+import json, re
+from collections import Counter
+from datetime import datetime
+ROOT=Path(__file__).resolve().parent
+data=json.loads((ROOT/"data/constituents.json").read_text(encoding="utf-8"))
+indices=data["indices"]
+assert len(indices)==108
+assert Counter(i["category"] for i in indices)=={"Sectoral":34,"Thematic":51,"Broad Market":23}
+assert len({i["id"] for i in indices})==108
+for i in indices:
+    assert i["status"] in {"verified","monthly","stale","unavailable"}
+    assert i["name"] and i["page_url"].startswith("https://www.niftyindices.com/")
+    if i["status"] in {"verified","monthly","stale"}:
+        assert i["stocks"] and i["last_verified"]
+        assert i["source_url"] and i["sha256"]
+        if i["source_kind"]=="monthly_chart": assert i["source_as_of"]
+        else: assert i["csv_url"]
+    else:
+        assert not i["stocks"] and i["last_verified"] is None
+    for k in ("source_modified","last_verified","last_attempt"):
+        if i.get(k):assert datetime.fromisoformat(i[k]).tzinfo is not None
+    unique=set()
+    for s in i["stocks"]:
+        assert s["symbol"] and (s["company"] or i["source_kind"]=="monthly_chart")
+        key=(s["symbol"],s["isin"],s["series"])
+        assert key not in unique
+        unique.add(key)
+history=data.get("change_history",[])
+assert isinstance(history,list)
+assert len({e["event_id"] for e in history})==len(history)
+if data.get("history_baseline_at"):
+    assert datetime.fromisoformat(data["history_baseline_at"]).tzinfo is not None
+for e in history:
+    assert e["change"] in {"Added","Removed"} and e["index_id"] in {i["id"] for i in indices}
+    assert e["symbol"] and datetime.fromisoformat(e["observed_at"]).tzinfo is not None
+    assert e["source_kind"] in {"csv","monthly_chart"}
+    if e["source_kind"]=="monthly_chart": assert e["source_as_of"]
+html=(ROOT/"index.html").read_text(encoding="utf-8")
+payload=re.search(r'<script id="nse-data" type="application/json">(.*?)</script>',html,re.S).group(1)
+assert json.loads(payload)==data
+monitor_html=(ROOT/"nse-monitor.html").read_text(encoding="utf-8")
+assert json.loads(re.search(r'<script id="nse-data" type="application/json">(.*?)</script>',monitor_html,re.S).group(1))==data
+print("Validated:",dict(Counter(i["status"] for i in indices)))
+print("Memberships:",sum(len(i["stocks"]) for i in indices))
+print("Unique securities:",len({s["isin"] or s["symbol"] for i in indices for s in i["stocks"]}))
+print("Constituent change history:",len(history),"events")
+
+prices=ROOT/"data/price_history.json"
+if prices.exists():
+    p=json.loads(prices.read_text(encoding="utf-8"))
+    dates=p["dates"]
+    assert dates==sorted(set(dates))
+    for collection in ("stocks","indices"):
+        for key,record in p[collection].items():
+            assert len(record["closes"])==len(dates),key
+            assert all(v is None or (isinstance(v,(int,float)) and v>0) for v in record["closes"]),key
+    for d in dates:assert p["coverage"][d]["index"]=="ok"
+    embedded=re.search(r'<script id="price-data" type="application/json">(.*?)</script>',html,re.S).group(1)
+    assert json.loads(embedded)==p
+    assert json.loads(re.search(r'<script id="price-data" type="application/json">(.*?)</script>',monitor_html,re.S).group(1))==p
+    print("Price history:",len(dates),"sessions,",len(p["indices"]),"indices,",len(p["stocks"]),"securities")

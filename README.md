@@ -1,1 +1,84 @@
-# stockstory-test
+# Stock Story v1.0.1
+
+Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. This package is an independent rebuild; it does not overwrite or deploy to an existing GitHub repository.
+
+## v1.0.1 — hover ranking
+When hovering the comparison chart, all currently visible series (including visible benchmarks) are ranked by the return at that particular trading session, from the highest positive return down through negative returns. Missing observations come last. The tooltip displays the highest 13 visible series and indicates how many more are available; hidden legend series are excluded. Highlighted points follow the same order. No historical data, ranking calculations, or downloader logic was changed.
+
+### Upgrade without overwriting existing data
+Stop the old local server. To update an existing Stock Story v1.0 folder, copy only the new `stockstory_ui.js` and `index.template.html` into that folder. Run `python update_constituents.py --render-only` and restart with `start_dashboard.bat`. Your existing data files and personal lists remain unchanged. Alternatively, extract the full ZIP to a new directory and transfer your newer data files before regenerating if needed.
+
+## Quick start — Windows
+1. Extract the full ZIP to a normal folder. Python 3.10+ is required for the update server; no pip packages or Upstox API token.
+2. Stop any previous NSE Index Monitor local server (Ctrl+C in its terminal), then double-click `start_dashboard.bat`.
+3. Open http://127.0.0.1:8765/ (the launcher normally opens it automatically).
+4. Choose category, index, period, and stock ranking direction/limit.
+5. Click **Manage indices & lists** to open the existing NSE Monitor module, including My Sectors, My Stocks, constituent updates and changes. The Stock Story link in its header returns you to the main dashboard.
+
+You may open `index.html` directly offline; its database is embedded. Manual NSE updates require the local server or the repository workflow. The separate Stock Story HTML preview is only a snapshot, not an auto-updating instance. The two browser pages have separate local-file storage behavior in some browsers; use the local server for reliable sharing of browser-saved lists.
+
+## Dashboard functionality
+
+- Index category filter: all 108 official indices (34 sectoral, 51 thematic, 23 broad market), each official category, My Sectors, My Stocks, or official + custom sectors.
+- Select one index or group to rank its current member stocks.
+- Daily (one trading interval), Weekly (five trading intervals), Monthly, 3M, 6M, Yearly, YTD, and Custom dates. Previous/next navigation walks through earlier valid windows; custom edits use the selected dates and older navigation returns to your previous window.
+- Top 5/10/15/20/50 or All stocks; top/bottom performers (sort all priced members) or strict positive gainers / negative losers.
+- Benchmarks: actual official Nifty 50, selected official index and Nifty 500 closing-price returns. For custom groups/My Stocks, the selected benchmark is a synthetic equal-weighted member return.
+- Sector Strength: strongest or weakest groups in the selected category. Select a ranked row to drill down to its members. Bars show positive/negative values around zero, scaled to the visible results.
+- Interactive chart of daily price returns from a common base of 0%, dashed benchmark lines, toggle series using legend, hover or use arrow keys to inspect sessions, and expand the chart to full screen. Missing observations break the lines; no interpolation is used. When more than 50 stocks are ranked, the chart initially shows 50 for readability; **Plot all selected stocks** can show the rest.
+- Ranking Summary: base/end closes, raw price return, excess return against Nifty 50 and the selected sector in **percentage points**, symbol/company search, CSV export of displayed filtered rankings. All panels use identical base/end sessions.
+- Latest available published index session and price snapshot generation timestamp in IST shown in the header; stock archive gaps and missing member closes are visible.
+- Panels can be independently collapsed.
+
+## Database and calculation conventions
+
+The bundled baseline is copied byte-for-byte from NSE Index Monitor v2.1. It contains 271 archived market sessions (24 Nov 2025 – 28 Dec 2026), 108 official indices, and 3,822 securities with historical data.
+
+`data/constituents.json` and `data/price_history.json` are the two shared data files. The updater renders both standalone HTML pages with embedded snapshots. There is only one downloading workflow and one authoritative database. Embedded HTML copies are presentation snapshots, not independently maintained databases.
+
+- For a return, use the same actual trading sessions for each asset: (end close / base close - 1) × 100. Calendar boundaries resolve to the preceding published trading session only if archive coverage around the boundary is confirmed. Dates before loaded history and unresolved dates are flagged.
+- Weekly uses five published-session intervals, standard month/year periods use calendar lookbacks, YTD uses the previous year's final archived session. Custom start and end must resolve to different trading sessions.
+- The chart uses original daily closing prices, not interpolated or adjusted prices. Dividends, splits, bonus issues and other corporate actions can distort raw price returns. This is not a total return series.
+- Stock ranks use today's saved constituent snapshot; they are not a historical point-in-time constituent ranking.
+- Missing/ambiguous stock identifiers and absent endpoint prices are excluded (not set to zero); denominators and coverage are shown.
+- Custom sector returns are the arithmetic mean of unique member price returns with valid prices at both endpoints. Every custom-chart point uses the same endpoint-valid cohort: a missing intermediate close for any of that cohort creates a chart gap. A group with no valid endpoint members is unranked. Custom sectors are not NSE-published index levels.
+
+## Personal lists and upgrading from v2.1
+
+Use **Manage indices & lists** for the v2.1 custom sector and watchlist management features, including the optional Cyber Security example, CSV/TXT stock import, custom sector JSON backup, and My Stocks CSV backup. Stock Story reads the same localStorage keys when both pages are hosted at the same origin. Lists stay in the browser and are never changed by an NSE update. Reload the dashboard after editing a list (or switch back to the page); same-origin storage changes refresh open pages. They are not synchronized across browsers or different domains. Export backups from the old page and import into the new monitor page when migrating.
+
+If your existing NSE Monitor v2.1 installation already contains newer data:
+1. Stop the old local server, and back up the project and existing personal list exports.
+2. Extract this new project in its own folder.
+3. Copy the old, newer `data/constituents.json` and `data/price_history.json` into this project's data folder, replacing the bundled baseline only. Do not overwrite newer snapshots with older ones.
+4. Run `python update_constituents.py --render-only` and then `python validate_snapshot.py` in the new folder.
+5. Launch with the same browser and localhost port (8765) to access existing localStorage lists, or restore the saved backups from the NSE Monitor module.
+
+## Refresh and hosting
+
+**Update Prices** on Stock Story starts the same incremental official NSE archive downloader. **Update from NSE** in the monitor refreshes constituent lists. The existing local updater checks progress and regenerates both pages, validating their embedded data. If a download fails, verified cached data are retained. The default 400-day archive window does not mean prices already cached are re-downloaded each day. You can also run:
+```
+python update_prices.py
+python update_constituents.py
+python validate_snapshot.py
+```
+
+The test repository workflow is configured for automatic publication on pushes to the default master branch, 4:45 PM IST weekday refreshes, and manual Run workflow. Choose GitHub Actions as the repository's Pages source. Push-based publication uses the saved snapshots directly; scheduled/manual runs update the JSON snapshots, generate both pages, commit them, and deploy both. This separate test repository does not change the production Stock Story repository or custom domain. For a private dashboard, use private hosting; verify data redistribution rights before publishing.
+
+A standard GitHub Pages URL provides a manual update workflow link. On a custom domain, use the repository's Actions tab. The HTML itself cannot trigger a remote NSE download without the configured backend/workflow.
+
+## Developer files
+- `index.template.html`: Stock Story interface; `stockstory_engine.js`: shared calculations; `stockstory_ui.js`: controls, chart and interactions.
+- `nse-monitor.template.html`: existing v2.1 index/stock management interface.
+- `update_constituents.py`, `update_prices.py`, `dashboard_server.py`: existing data engine, with rendering/serving integration for both views.
+- `index.html`, `nse-monitor.html`: generated standalone outputs.
+- `README-NSE-Monitor.md`: additional backend and NSE Monitor information.
+
+Tests (Node is used for development tests, not for running the dashboard):
+```
+python validate_snapshot.py
+python -m unittest -q test_prices.py test_constituent_history.py test_dashboard_server.py
+node test_stockstory_engine.js
+node test_stockstory_ui.js
+node test_ui.js
+```

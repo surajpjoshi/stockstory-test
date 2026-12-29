@@ -1,0 +1,82 @@
+name: Refresh NSE constituents and prices
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+  schedule:
+    # 4:45 PM IST, Monday–Friday; GitHub may delay scheduled runs.
+    - cron: '15 11 * * 1-5'
+permissions:
+  contents: write
+concurrency:
+  group: nse-constituent-refresh
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and validate official constituent CSVs
+        id: sync
+        continue-on-error: true
+        run: python update_constituents.py --workers 5
+      - name: Retry unavailable constituent files
+        if: steps.sync.outcome == 'failure'
+        id: retry
+        continue-on-error: true
+        run: python update_constituents.py --workers 3 --retry-unavailable
+      - name: Refresh NSE stock and index closing prices
+        id: prices
+        continue-on-error: true
+        run: python update_prices.py --workers 5
+      - name: Validate generated snapshot and HTML
+        run: python validate_snapshot.py
+      - name: Commit data and webpage
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/constituents.json index.html nse-monitor.html
+          if [ -f data/price_history.json ]; then git add data/price_history.json; fi
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Refresh NSE constituents and closing prices"
+            git push
+          fi
+      - name: Warn if any index could not be refreshed
+        if: steps.sync.outcome == 'failure' && steps.retry.outcome == 'failure'
+        run: |
+          echo "::warning::One or more indices were unavailable or stale. Previously verified lists were retained."
+      - name: Warn if price files were incomplete
+        if: steps.prices.outcome == 'failure'
+        run: echo "::warning::Some NSE price files were unavailable. Valid cached closing prices were retained."
+  deploy-pages:
+    if: always() && (github.event_name == 'push' || needs.update.result == 'success')
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/configure-pages@v5
+      - name: Prepare static webpage
+        run: |
+          mkdir -p site
+          cp index.html nse-monitor.html site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

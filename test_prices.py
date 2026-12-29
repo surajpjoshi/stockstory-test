@@ -1,0 +1,42 @@
+import csv, io, unittest, zipfile
+from datetime import date
+from update_prices import parse_index_report,parse_bhavcopy,merge,blank_history,month_shift,seed_dates,report_name
+
+class PriceTests(unittest.TestCase):
+    def test_aliases(self):
+        self.assertEqual(report_name("Nifty Healthcare"),report_name("Nifty Healthcare Index"))
+        self.assertEqual(report_name("Nifty Oil and Gas"),report_name("Nifty Oil & Gas"))
+        self.assertEqual(report_name("Nifty Non-Cyclical Consumer Index"),report_name("Nifty Non-Cyclical Consumer"))
+        self.assertEqual(report_name("Nifty500 Multicap India Manufaturing 50:30:20"),report_name("Nifty500 Multicap India Manufacturing 50:30:20"))
+    def test_date_lookbacks(self):
+        self.assertEqual(month_shift(date(2026,3,31),1),date(2026,2,28))
+        self.assertIn(date(2026,12,28),seed_dates(date(2026,12,28)))
+    def test_merge_and_missing_alignment(self):
+        def result(day,v,stock=None):
+            return {"date":day,"index":"ok","stocks":"ok" if stock else "missing","indices":{"i":v},"securities":{"ISIN":stock} if stock else {},"error":""}
+        def stock(sym,price):return {"symbol":sym,"isin":"ISIN","series":"EQ","company":"Test","close":price}
+        d=blank_history()
+        d=merge(d,[result("2026-12-28",105,stock("NEW",110)),result("2026-12-24",100)])
+        d=merge(d,[result("2026-12-23",95,stock("OLD",90))])
+        self.assertEqual(d["dates"],["2026-12-23","2026-12-24","2026-12-28"])
+        self.assertEqual(d["indices"]["i"]["closes"],[95,100,105])
+        self.assertEqual(d["stocks"]["ISIN"]["closes"],[90,None,110])
+        self.assertEqual(d["stocks"]["ISIN"]["symbol"],"NEW")
+        self.assertEqual(set(d["stocks"]["ISIN"]["aliases"]),{"OLD","NEW"})
+        d=merge(d,[{"date":"2026-12-28","index":"error","stocks":"not_checked","indices":{},"securities":{},"error":"offline"}])
+        self.assertEqual(d["stocks"]["ISIN"]["closes"][-1],110)
+        self.assertEqual(d["coverage"]["2026-12-28"]["stocks"],"ok")
+    def test_index_report_date(self):
+        names=[{"id":str(i),"name":f"Index {i}"} for i in range(12)]
+        buf="Index Name,Index Date,Closing Index Value\n"+"".join(f"Index {i},28-12-2026,{100+i}\n" for i in range(12))
+        self.assertEqual(len(parse_index_report(buf.encode(),date(2026,12,28),names)),12)
+        with self.assertRaises(ValueError):parse_index_report(buf.encode(),date(2026,12,29),names)
+    def test_bhavcopy_price_series(self):
+        out=io.StringIO();w=csv.writer(out);w.writerow(["TradDt","ISIN","TckrSymb","SctySrs","ClsPric","FinInstrmNm"])
+        for i in range(110):w.writerow(["2026-12-28",f"ISIN{i}",f"SYM{i}","EQ",100+i,f"Stock {i}"])
+        w.writerow(["2026-12-28","ISIN0","SYM0","BE",200,"Test"])
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:z.writestr("bhav.csv",out.getvalue())
+        records=parse_bhavcopy(b.getvalue(),date(2026,12,28))
+        self.assertEqual(len(records),110);self.assertEqual(records["ISIN0"]["close"],100)
+if __name__=="__main__":unittest.main()

@@ -1,0 +1,74 @@
+/* Stock Story — data and calculation engine, independent of the browser. */
+(function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.StockStoryEngine=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
+"use strict";
+const PERIODS=[["1D","Daily"],["1W","Weekly"],["1M","Monthly"],["3M","3 Months"],["6M","6 Months"],["1Y","Yearly"],["YTD","YTD"],["Custom","Custom"]];
+const nrm=s=>String(s??"").trim().toUpperCase();
+const validSymbol=s=>/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s);
+const validPrice=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
+const iso=d=>d.toISOString().slice(0,10);
+function dateOK(s){return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+"T00:00:00Z"))&&iso(new Date(s+"T00:00:00Z"))===s}
+function shiftDays(s,n){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return iso(d)}
+function shiftMonths(s,n){const d=new Date(s+"T00:00:00Z"),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+n);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return iso(d)}
+function dayDiff(a,b){return Math.round((Date.parse(b+"T00:00:00Z")-Date.parse(a+"T00:00:00Z"))/86400000)}
+function returnPct(base,end){if(!validPrice(base)||!validPrice(end))return null;const p=(end/base-1)*100;return Math.abs(p)<1e-10?0:p}
+function compare(a,b,direction){return direction==="low"?a.change-b.change||a.label.localeCompare(b.label):b.change-a.change||a.label.localeCompare(b.label)}
+function createEngine(snapshot,history){
+ const official=(snapshot.indices||[]).map(i=>({...i,kind:"official",label:i.name,key:i.id})),dates=history.dates||[],datePos=new Map(dates.map((d,i)=>[d,i])),coverage=history.coverage||{},stockPrices=history.stocks||{},indexPrices=history.indices||{},latest=dates.at(-1)||null,earliest=dates[0]||null;
+ const indexMap=new Map(official.map(i=>[i.id,i])),symbolMap=new Map(),aliasMap=new Map(),memberMaster=new Map();
+ for(const [id,p] of Object.entries(stockPrices)){
+   const sym=nrm(p.symbol);if(sym){const keys=symbolMap.get(sym)||[];keys.push(id);symbolMap.set(sym,keys)}
+   for(const alt of p.aliases||[]){const a=nrm(alt),keys=aliasMap.get(a)||[];if(!keys.includes(id))keys.push(id);aliasMap.set(a,keys)}
+ }
+ for(const i of official)for(const s of i.stocks||[]){
+   const sym=nrm(s.symbol);if(!validSymbol(sym))continue;
+   const prior=memberMaster.get(sym)||new Map(),id=s.isin||"";
+   if(!prior.has(id)||(!prior.get(id).company&&s.company))prior.set(id,s);memberMaster.set(sym,prior)
+ }
+ function resolveStock(s){const isin=nrm(s.isin);if(isin)return stockPrices[isin]?isin:null;
+   const sym=nrm(s.symbol),exact=symbolMap.get(sym)||[],aliases=aliasMap.get(sym)||[];
+   return exact.length===1?exact[0]:!exact.length&&aliases.length===1?aliases[0]:null}
+ function personalStock(symbol){const sym=nrm(symbol),candidates=memberMaster.get(sym),known=candidates?[...candidates.values()].filter(s=>s.isin):[];return known.length===1?known[0]:{symbol:sym,company:known[0]?.company||"",isin:""}}
+ function stockAsset(s){const symbol=nrm(s.symbol);if(!validSymbol(symbol))return null;const id=resolveStock(s),record=id?stockPrices[id]:null,key=id||nrm(s.isin)||symbol;return {key,label:symbol,kind:"stock",company:s.company||record?.company||"",isin:s.isin||record?.isin||"",record}}
+ function members(group){const source=group.kind==="official"?(group.stocks||[]):(group.symbols||[]).map(personalStock),map=new Map();for(const s of source){const a=stockAsset(s);if(a&&!map.has(a.key))map.set(a.key,a)}return [...map.values()]}
+ function customGroups(config){return (config||[]).filter(g=>g&&typeof g.name==="string"&&g.name.trim()&&Array.isArray(g.symbols)&&typeof g.id==="string").map(g=>({key:"mine:"+g.id,id:"mine:"+g.id,kind:"custom",category:"My Sectors",label:g.name.trim(),symbols:[...new Set(g.symbols.map(nrm).filter(validSymbol))]}))}
+ function watchGroup(config){return {key:"mine:watchlist",id:"mine:watchlist",kind:"custom",category:"My Stocks",label:"My Stocks",symbols:[...new Set((config||[]).map(r=>nrm(typeof r==="string"?r:r?.symbol)).filter(validSymbol))]}}
+ function latestOnOrBefore(s){let lo=0,hi=dates.length-1,best=-1;while(lo<=hi){const m=(lo+hi)>>1;if(dates[m]<=s){best=m;lo=m+1}else hi=m-1}return best<0?null:dates[best]}
+ function covered(a,b){if(!dateOK(a)||!dateOK(b)||a>b)return false;for(let d=b,n=0;d>=a&&n<5000;n++,d=shiftDays(d,-1)){const state=coverage[d]?.index;if(state!=="ok"&&state!=="missing")return false;if(state==="ok"&&!datePos.has(d))return false;if(d===a)return true}return false}
+ function boundary(target){if(!dateOK(target))return {error:"Enter valid comparison dates."};if(!latest||target>latest)return {error:"Date exceeds the latest archived market session."};const actual=latestOnOrBefore(target);if(!actual)return {error:"No loaded trading session on or before "+target+"."};if(!covered(actual,target))return {error:"Archive coverage is incomplete around "+target+". Update Prices to retry."};return {date:actual}}
+ function range(period,endAnchor=latest,customFrom="",customTo=""){
+   if(!latest)return {error:"No historical closing prices loaded. Update Prices first."};
+   if(!PERIODS.some(p=>p[0]===period))return {error:"Invalid period."};
+   let endTarget=period==="Custom"?customTo:endAnchor,baseTarget,base,end;
+   const endResolved=boundary(endTarget);if(endResolved.error)return endResolved;end=endResolved.date;
+   if(period==="Custom"){
+     if(!dateOK(customFrom)||customFrom>=customTo)return {error:"Choose a start date before the end date."};baseTarget=customFrom;
+   }else if(period==="1D"||period==="1W"){
+     const offset=period==="1D"?1:5,pos=datePos.get(end)-offset;if(pos<0)return {error:"Not enough historical trading sessions."};baseTarget=dates[pos];if(!covered(baseTarget,end))return {error:"An unresolved archive gap exists in this trading-session period. Update Prices to retry."};
+   }else if(period==="YTD"){baseTarget=String(Number(end.slice(0,4))-1)+"-12-31"}
+   else baseTarget=shiftMonths(end,-({"1M":1,"3M":3,"6M":6,"1Y":12}[period]));
+   const resolved=boundary(baseTarget);if(resolved.error)return resolved;base=resolved.date;
+   if(base>=end)return {error:"Both dates resolve to the same NSE trading session. Widen the range."};
+   const baseIndex=datePos.get(base),endIndex=datePos.get(end);
+   return {period,base,end,baseTarget,endTarget,baseIndex,endIndex,dates:dates.slice(baseIndex,endIndex+1),indexGap:!covered(base,end),stockGap:dates.slice(baseIndex,endIndex+1).some(d=>coverage[d]?.stocks!=="ok")}
+ }
+ function assetReturn(asset,r){if(!asset||r.error)return null;const base=asset.record?.closes?.[r.baseIndex],end=asset.record?.closes?.[r.endIndex],change=returnPct(base,end);return change===null?null:{...asset,base,end,change}}
+ function stockRanking(group,r){const assets=members(group),priced=[],missing=[];for(const asset of assets){const data=assetReturn(asset,r);if(data)priced.push(data);else missing.push(asset)}return {assets,priced,missing,total:assets.length}}
+ function rankRows(priced,mode="high",limit=10){const filtered=priced.filter(x=>mode==="gain"?x.change>0:mode==="loss"?x.change<0:true).sort((a,b)=>compare(a,b,mode==="low"||mode==="loss"?"low":"high"));return {rows:filtered.slice(0,limit==="all"?Infinity:Math.max(0,Number(limit)||10)),matching:filtered.length}}
+ function groupResult(group,r){
+   if(!group||r.error)return null;
+   if(group.kind==="official"){const rec=indexPrices[group.key],base=rec?.closes?.[r.baseIndex],end=rec?.closes?.[r.endIndex],change=returnPct(base,end);return change===null?null:{...group,base,end,change,total:members(group).length,method:"Official NSE index close",record:rec}}
+   const {priced,total}=stockRanking(group,r);if(!priced.length)return null;const change=priced.reduce((n,x)=>n+x.change,0)/priced.length;return {...group,base:100,end:100+change,change,total,priced:priced.length,cohort:priced,method:"Equal-weighted member return"}
+ }
+ function groupSeries(result,r){
+   if(!result)return [];
+   if(result.kind==="official")return r.dates.map((_,j)=>returnPct(result.base,result.record?.closes?.[r.baseIndex+j]));
+   // Use the exact same fixed endpoint-valid cohort throughout the chart.
+   return r.dates.map((_,j)=>{const vals=result.cohort.map(x=>returnPct(x.base,x.record?.closes?.[r.baseIndex+j]));return vals.some(v=>v===null)?null:vals.reduce((a,v)=>a+v,0)/vals.length})
+ }
+ function stockSeries(x,r){return r.dates.map((_,j)=>returnPct(x.base,x.record?.closes?.[r.baseIndex+j]))}
+ function strength(groups,r,mode="high",limit=10){const priced=[],missing=[];for(const g of groups){const row=groupResult(g,r);if(row)priced.push(row);else missing.push(g)}return {...rankRows(priced,mode,limit),priced,missing,total:groups.length}}
+ const benchmark50=official.find(i=>nrm(i.name)==="NIFTY 50"),benchmark500=official.find(i=>nrm(i.name)==="NIFTY 500");
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered};
+}
+return {PERIODS,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
+});
