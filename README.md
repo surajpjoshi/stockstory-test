@@ -1,6 +1,10 @@
-# Stock Story v1.4
+# Stock Story v1.4.2
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.4.2 — Chartink stock links
+- Click a stock symbol or company name in dashboards, rankings, technical scans, leadership history, or data management to open its Chartink chart in a new browser tab. The comparison chart's colored line markers still toggle series; stock names open Chartink. Click a comparison-chart point to pin its tooltip and follow the stock links.
+- Links use the NSE symbol (URL-encoded). Indices and personal group names are not treated as stock symbols. Chartink's coverage and any sign-in requirements are external to Stock Story.
 
 ## v1.4 — Volume Spike Scanner
 - Technical Overview includes a scanner that ranks volume multiples (session traded quantity / average of exactly the preceding 20 NSE trading sessions, excluding the current session).
