@@ -141,7 +141,70 @@ function createEngine(snapshot,history){
    return {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500};
  }
 
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,dashboardSummary};
+ // Historical ranking uses the same current constituent universe at every
+ // session. It never uses future prices, and keeps missing ranks as null.
+ const HISTORY_WINDOWS=["10D","30D","3M","6M","1Y"];
+ function historyWindow(window,anchor=latest){
+   const b=boundary(anchor);if(b.error)return b;
+   if(!HISTORY_WINDOWS.includes(window))return {error:"Invalid history window."};
+   const end=b.date,last=datePos.get(end);
+   let start=0,target=null,short=false;
+   if(window==="10D"||window==="30D"){
+     const n=window==="10D"?10:30;start=Math.max(0,last-n+1);short=last+1<n;
+   }else{
+     target=shiftMonths(end,-({"3M":3,"6M":6,"1Y":12}[window]));
+     start=dates.findIndex(d=>d>=target);start=Math.max(0,start);short=earliest>target;
+   }
+   return {start:dates[start],end,dates:dates.slice(start,last+1),short,target};
+ }
+ function uniqueMembers(groups){
+   const unique=new Map();for(const g of groups)for(const a of members(g))if(!unique.has(a.key))unique.set(a.key,a);
+   return [...unique.values()];
+ }
+ function historicalRanking({assets=[],mode="stocks",window="3M",rankingPeriod="1M",anchor=latest,topN=10}={}){
+   const w=historyWindow(window,anchor);if(w.error)return {error:w.error,window:w,rows:[],sessions:[],validSessions:0};
+   if(!PERIODS.some(p=>p[0]===rankingPeriod&&p[0]!=="Custom"))return {error:"Invalid ranking period.",window:w,rows:[],sessions:[],validSessions:0};
+   topN=Math.max(1,Math.min(100,Math.floor(Number(topN)||10)));
+   const items=[...new Map(assets.filter(a=>a&&a.key).map(a=>[a.key,a])).values()];
+   const customMembers=new Map();
+   if(mode==="groups")for(const a of items)if(a.kind!=="official")customMembers.set(a.key,members(a));
+   const rows=items.map(a=>({key:a.key,label:a.label,company:a.company||"",isin:a.isin||"",kind:a.kind,category:a.category||"",ranks:Array(w.dates.length).fill(null),returns:Array(w.dates.length).fill(null),appearances:0,eligible:0,rankSum:0,bestRank:null,streak:0,longestStreak:0,lastTop:null}));
+   const sessions=[];let validSessions=0;
+   for(let j=0;j<w.dates.length;j++){
+     const date=w.dates[j],r=range(rankingPeriod,date),ranked=[];
+     if(!r.error){
+       for(let k=0;k<items.length;k++){
+         const a=items[k];let change=null;
+         if(mode==="groups"){
+           if(a.kind==="official"){const c=indexPrices[a.key]?.closes;change=returnPct(c?.[r.baseIndex],c?.[r.endIndex])}
+           else {let sum=0,n=0;for(const stock of customMembers.get(a.key)||[]){const c=stock.record?.closes,v=returnPct(c?.[r.baseIndex],c?.[r.endIndex]);if(v!==null){sum+=v;n++}}if(n)change=sum/n}
+         }else{const c=a.record?.closes;change=returnPct(c?.[r.baseIndex],c?.[r.endIndex])}
+         if(change!==null)ranked.push({k,label:a.label,key:a.key,change});
+       }
+     }
+     ranked.sort((a,b)=>b.change-a.change||a.label.localeCompare(b.label)||a.key.localeCompare(b.key));
+     if(ranked.length)validSessions++;
+     const top=ranked.slice(0,topN);sessions.push({date,base:r.base||null,priced:ranked.length,error:r.error||(!ranked.length?"No assets with valid endpoint prices.":null),leaders:top.map((a,i)=>({key:a.key,label:a.label,rank:i+1,change:a.change}))});
+     for(const row of rows)if(j===0||!Number.isFinite(row.ranks[j-1])||row.ranks[j-1]>topN)row.streak=0;
+     for(let i=0;i<ranked.length;i++){
+       const a=ranked[i],row=rows[a.k],rank=i+1;row.ranks[j]=rank;row.returns[j]=a.change;row.eligible++;row.rankSum+=rank;row.bestRank=row.bestRank===null?rank:Math.min(row.bestRank,rank);
+       if(rank<=topN){row.appearances++;row.streak++;row.longestStreak=Math.max(row.longestStreak,row.streak);row.lastTop=date}
+       else row.streak=0;
+     }
+     // An unavailable comparison or missing security breaks a known streak.
+     for(const row of rows)if(row.ranks[j]===null)row.streak=0;
+   }
+   for(const row of rows){
+     row.consistency=validSessions?100*row.appearances/validSessions:null;
+     row.averageRank=row.eligible?row.rankSum/row.eligible:null;
+     row.latestRank=row.ranks.at(-1)??null;row.latestReturn=row.returns.at(-1)??null;
+     row.currentStreak=row.streak;delete row.rankSum;delete row.streak;
+   }
+   rows.sort((a,b)=>b.appearances-a.appearances||(a.averageRank??Infinity)-(b.averageRank??Infinity)||a.label.localeCompare(b.label)||a.key.localeCompare(b.key));
+   return {window:w,rows,sessions,validSessions,topN,rankingPeriod,mode,eligibleAssets:rows.filter(r=>r.eligible>0).length,leaders:rows.filter(r=>r.appearances>0).length};
+ }
+
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,dashboardSummary,historyWindow,uniqueMembers,historicalRanking};
 }
 return {PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });

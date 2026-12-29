@@ -61,6 +61,28 @@ ids.chartCanvas.fire("keydown",{key:"ArrowLeft"});assert.equal(ids.chartTooltip.
 // at two different sessions, including benchmarks and the 13-series cap.
 const E=require("./stockstory_engine.js"),engine=E.createEngine(JSON.parse(scripts[0]),JSON.parse(scripts[1]));
 const group=engine.official.find(g=>g.label==="Nifty Pharma"),r=engine.range("1M");
+
+// The new independent tab shows ranked sessions, leader frequency and a
+// historical rank matrix; it does not change the active performance filters.
+ids.historyTab.click();assert.equal(ids.historyPage.hidden,false);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.analysisFilters.hidden,true);
+assert.equal(ids.histGroup.value,engine.benchmark500.key);
+assert.equal(ids.histWindow.value,"3M");assert.equal(ids.histPeriod.value,"1M");assert.equal(ids.histSummaryRows.children.length,20);
+const actualHistory=engine.historicalRanking({assets:engine.members(engine.benchmark500),window:"3M",rankingPeriod:"1M",topN:10});
+assert.equal(ids.histMatrixHead.children.length,actualHistory.sessions.length+1);
+assert.equal(ids.histSummaryRows.children[0].children[0].children[0].textContent,actualHistory.rows[0].label);
+assert.equal(ids.histSummaryRows.children[0].children[1].textContent,actualHistory.rows[0].appearances+" / "+actualHistory.validSessions);
+assert.equal(ids.histDayRows.children.length,10);
+ids.histWindow.value="10D";ids.histWindow.fire("change");assert.equal(ids.histMatrixHead.children.length,11);
+ids.histWindow.value="30D";ids.histWindow.fire("change");assert.equal(ids.histMatrixHead.children.length,31);
+ids.histNextPage.click();assert(ids.histResultCount.textContent.startsWith("21–"));
+ids.histSearch.value="RELIANCE";ids.histSearch.fire("input");assert(ids.histSummaryRows.children[0].textContent.includes("RELIANCE"));
+ids.histCsv.click();const histBlob=downloadBlob;histBlob.text().then(csv=>{assert(csv.includes("Top N appearances"));assert(csv.includes("Rank 2026-12-28"));assert(csv.includes("RELIANCE"))}).catch(e=>{console.error(e);process.exitCode=1});
+ids.histSearch.value="";ids.histSearch.fire("input");ids.histMode.value="groups";ids.histMode.fire("change");assert(ids.histGroupField.hidden);assert.equal(ids.histScope.value,"Sectoral");assert(ids.histSummarySub.textContent.includes("Sectoral"));
+ids.histFilter.value="consistent";ids.histFilter.fire("change");
+ids.histThreshold.value="90";ids.histThreshold.fire("change");for(const row of ids.histSummaryRows.children)if(row.children.length===10)assert(row.children[0].textContent.includes("Consistent leader"));
+ids.histMode.value="stocks";ids.histMode.fire("change");ids.histScope.value="watch";ids.histScope.fire("change");ids.histFilter.value="all";ids.histFilter.fire("change");assert.equal(ids.histSummaryRows.children.length,2);assert(ids.histWarning.textContent.includes("covers the entire universe"));
+ids.performanceTab.click();assert.equal(ids.performancePage.hidden,false);assert.equal(ids.historyPage.hidden,true);
+
 function expectedAt(index,limit,exclude=""){
  const stocks=engine.rankRows(engine.stockRanking(group,r).priced,"high",limit).rows.map(x=>({label:x.label,change:engine.stockSeries(x,r)[index]}));
  const benchmarks=[engine.benchmark50,group,engine.benchmark500].map(g=>({label:g.label,change:engine.groupSeries(engine.groupResult(g,r),r)[index]}));

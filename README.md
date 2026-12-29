@@ -1,6 +1,15 @@
-# Stock Story v1.2
+# Stock Story v1.3
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.3 — Historical Rankings & Leadership
+- New `index.html#history` view, with navigation from all five tabs.
+- Stocks: select any monitored index/group (default Nifty 500), deduplicated union of official/custom constituent universes, or personal watchlist. Indices & sectors mode ranks official closing index levels and equal-weighted custom group returns.
+- Historical lookback: last 10 or 30 trading sessions, or trailing 3 months, 6 months or 1 calendar year. Default 3 months. Independent selectable return period: Daily, Weekly (five trading-session intervals), 1M (default), 3M, 6M, 1Y or YTD. Daily ranks for each date use only prices through that date.
+- Top 5/10/15/20/50 leadership cutoff; default Top 10. Consistency = Top N appearances / valid ranked sessions × 100. The adjustable consistency threshold defaults to 50%. Sort by consistency, streaks, latest rank, average rank or symbol. The table reports coverage, best/average/latest rank, longest/current consecutive Top N streak and last appearance. Sessions with no rankable assets are excluded from the denominator. Missing asset observations do not count as appearances or extend streaks.
+- Rank heatmap includes both Top N and other ranks; latest dates first, with tooltips, pagination, filters, stock search and a date-specific Top N table. CSV export includes metrics and all daily ranks for filtered assets.
+- Historical analysis uses the saved current constituent universe, not point-in-time constituent membership. Return data are unadjusted. History preferences are saved in the browser; latest-close selections roll forward automatically.
+- No changes to the NSE download schedules or databases.
 
 ## v1.2 — split dashboard workspace
 - **Dashboard** (default): Nifty 50 and Nifty 500 weekly returns, strongest group, breadth, top sector/index rankings and top stocks within each leader. Defaults to the 34 sectoral indices, top five groups and top five stocks each. Choose other universes, top three/five/ten groups, five/ten stocks and 1M/3M/6M RS horizon.
@@ -27,7 +36,7 @@ Stop the old local server. To update an existing Stock Story v1.0 folder, copy o
 1. Extract the full ZIP to a normal folder. Python 3.10+ is required for the update server; no pip packages or Upstox API token.
 2. Stop any previous NSE Index Monitor local server (Ctrl+C in its terminal), then double-click `start_dashboard.bat`.
 3. Open http://127.0.0.1:8765/ (the launcher normally opens it automatically).
-4. Use the Dashboard, Performance or Technical Overview tabs.
+4. Use the Dashboard, Performance, Technical Overview or Historical Rankings & Leadership tabs.
 5. Open **Data Management** to edit lists and refresh NSE constituents. All four views share the same navigation.
 
 You may open `index.html` directly offline; its database is embedded. Manual NSE updates require the local server or the repository workflow. The separate Stock Story HTML preview is only a snapshot, not an auto-updating instance. The two browser pages have separate local-file storage behavior in some browsers; use the local server for reliable sharing of browser-saved lists.

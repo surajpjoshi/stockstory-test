@@ -1,4 +1,4 @@
-/* Stock Story v1.2 interactive frontend. No third-party browser dependencies. */
+/* Stock Story v1.3 interactive frontend. No third-party browser dependencies. */
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),E=window.StockStoryEngine;
@@ -142,16 +142,16 @@ function renderPerformance(){
  $("groupNote").textContent=selected?engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category+(selected.status==="monthly"?" · month-end list":"")):"Create a group using Manage indices & lists.";benchmarkCard("benchmark50",engine.benchmark50,benchmark50);benchmarkCard("benchmarkSelected",selected,currentSelectedReturn,ranked);benchmarkCard("benchmark500",engine.benchmark500,benchmark500);warnings(r,ranked);renderStrength(r);chooseRows(r,ranked);renderChart();
 }
 // Dashboard and analysis tabs share the same data engine and existing personal lists.
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical"].includes(view)?view:"dashboard";
+ activeView=["dashboard","performance","technical","history"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical"]){
+ for(const v of ["dashboard","performance","technical","history"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
- $("analysisFilters").hidden=activeView==="dashboard";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
+ $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
  $("performancePeriodFilter").hidden=activeView!=="performance";$("performanceStockFilter").hidden=activeView!=="performance";
  if(activeView!=="performance"){$("chartSection").classList.remove("fullscreen");$("fullscreen").textContent="⛶ Full screen";hideTooltip()}
  render();
@@ -160,6 +160,7 @@ function setView(view,updateHash=false){
 function render(){
  selected=currentSelection();groupNote();
  if(activeView==="dashboard")renderDashboard();
+ else if(activeView==="history")renderHistory();
  else if(activeView==="technical")renderIndicators();
  else renderPerformance();
  if(stateReady)persistView();
@@ -228,6 +229,118 @@ function renderDashboard(){
    table.append(thead,tbody);wrap.append(table);card.append(wrap);stockCards.append(card);
  });
 }
+// Historical Ranking & Leadership — stocks or index groups, independent of the chart.
+let historyData=null,historyFiltered=[],historyPage=0,historyModeSeen=null;
+const stockScopes=[["group","Selected index / group"],["all","All monitored stocks (unique)"],["Sectoral","Sectoral constituents (unique)"],["Thematic","Thematic constituents (unique)"],["Broad Market","Broad-market constituents (unique)"],["watch","My Stocks"],["custom","My Sectors (combined)"],["combined","Official + My Sectors (unique)"]];
+const groupScopes=[["Sectoral","Sectoral indices"],["Thematic","Thematic indices"],["Broad Market","Broad-market indices"],["all","All 108 official indices"],["custom","My Sectors"],["combined","Official + My Sectors"]];
+function addOptions(select,options,value){
+ select.replaceChildren();for(const [key,label] of options){const op=node("option","",label);op.value=key;select.append(op)}
+ if(options.some(o=>o[0]===value))select.value=value;else if(options.length)select.value=options[0][0];
+}
+function updateHistoryChoices(force=false){
+ const mode=$("histMode").value,scope=$("histScope"),group=$("histGroup"),oldScope=scope.value,oldGroup=group.value;
+ if(force||mode!==historyModeSeen){addOptions(scope,mode==="groups"?groupScopes:stockScopes,mode==="groups"?"Sectoral":"group");historyModeSeen=mode}
+ else if(!scope.options.length)addOptions(scope,mode==="groups"?groupScopes:stockScopes,oldScope);
+ const options=[...engine.official,...custom,watch].sort((a,b)=>a.label.localeCompare(b.label)).map(g=>[g.key,g.label+(g.kind==="custom"&&g.key!=="mine:watchlist"?" (My Sector)":"")]);
+ const defaultGroup=engine.benchmark500?.key||engine.benchmark50?.key||options[0]?.[0];
+ addOptions(group,options,options.some(o=>o[0]===oldGroup)?oldGroup:defaultGroup);
+ $("histGroupField").hidden=mode!=="stocks"||scope.value!=="group";
+}
+const historyPrefsKey="stockstory.history.settings.v1";
+function saveHistoryPrefs(){
+ try{const prefs={anchor:$("histEnd").value===engine.latest?null:$("histEnd").value};for(const id of ["histMode","histScope","histGroup","histWindow","histPeriod","histTop","histThreshold","histFilter","histSort","histPageSize"])prefs[id]=$(id).value;localStorage.setItem(historyPrefsKey,JSON.stringify(prefs))}catch(e){}
+}
+function restoreHistoryPrefs(){
+ let prefs;try{prefs=JSON.parse(localStorage.getItem(historyPrefsKey)||"{}")}catch(e){prefs={}}
+ if(!prefs||typeof prefs!=="object")return;
+ const choose=id=>{if([...$(id).options].some(o=>o.value===prefs[id]))$(id).value=prefs[id]};
+ choose("histMode");updateHistoryChoices(true);choose("histScope");choose("histGroup");
+ for(const id of ["histWindow","histPeriod","histTop","histThreshold","histFilter","histSort","histPageSize"])choose(id);
+ if(E.dateOK(prefs.anchor)&&prefs.anchor>=engine.earliest&&prefs.anchor<=engine.latest)$("histEnd").value=prefs.anchor;
+ $("histGroupField").hidden=$("histMode").value!=="stocks"||$("histScope").value!=="group";
+}
+function historyUniverse(){
+ const mode=$("histMode").value,scope=$("histScope").value;
+ if(mode==="groups")return {assets:groupsFor(scope),label:$("histScope").options[$("histScope").selectedIndex]?.text||"Indices"};
+ if(scope==="group"){const g=[...engine.official,...custom,watch].find(g=>g.key===$("histGroup").value);return {assets:g?engine.members(g):[],label:g?.label||"No selected group"}}
+ return {assets:engine.uniqueMembers(groupsFor(scope)),label:$("histScope").options[$("histScope").selectedIndex]?.text||"Stocks"}
+}
+function historyThreshold(){return Number($("histThreshold").value)||50}
+function isConsistent(row){return Number.isFinite(row.consistency)&&row.appearances>0&&row.consistency>=historyThreshold()}
+function historyPercent(v){return Number.isFinite(v)?v.toFixed(1)+"%":"—"}
+function historyRank(v){return Number.isFinite(v)?String(v):"—"}
+function historyLabel(row){const cell=node("td"),label=node("span","hist-name",row.label);cell.append(label);if(row.company&&row.company!==row.label)cell.append(node("span","hist-company",row.company));else if(row.category)cell.append(node("span","hist-company",row.category));if(isConsistent(row))cell.append(node("span","leader-label","Consistent leader"));return cell}
+function historyEmpty(body,span,msg){const row=node("tr"),td=node("td","empty",msg);td.colSpan=span;row.append(td);body.append(row)}
+function renderHistory(resetSession=false){
+ updateHistoryChoices();const {assets,label}=historyUniverse(),topN=Number($("histTop").value)||10,mode=$("histMode").value;
+ historyData=engine.historicalRanking({assets,mode,window:$("histWindow").value,rankingPeriod:$("histPeriod").value,anchor:$("histEnd").value,topN});
+ historyData.label=label;historyPage=0;
+ const w=historyData.window,rows=historyData.rows,valid=historyData.validSessions;
+ $("histRange").textContent=w.error?"No valid historical window":dateLabel(w.start)+" → "+dateLabel(w.end)+" · "+w.dates.length+" trading sessions";
+ const warnings=[];
+ if(historyData.error)warnings.push(historyData.error);
+ else {
+   if(w.short)warnings.push("The archive does not cover the entire requested history window. Only available sessions are shown.");
+   if(!assets.length)warnings.push("No assets in the selected universe. Add your lists in Data Management or choose another universe.");
+   else if(!valid)warnings.push("No sessions have valid ranking prices for the selected return period.");
+   else if(valid<w.dates.length)warnings.push((w.dates.length-valid)+" session(s) have no valid comparison data and are excluded from the consistency denominator.");
+   if(valid&&assets.length<=topN)warnings.push("Top "+topN+" covers the entire universe of "+assets.length+" assets. Choose a smaller Top N or a larger universe to distinguish leaders.");
+ }
+ $("histWarning").hidden=!warnings.length;$("histWarning").textContent=warnings.join("  ");
+ $("histLatest").disabled=$("histEnd").value===engine.latest;
+ const prev=$("histSession").value,options=historyData.sessions.slice().reverse().map(s=>[s.date,dateLabel(s.date)+(s.priced?" · "+s.priced+" ranked":" · no rank")]);
+ addOptions($("histSession"),options,resetSession?options[0]?.[0]:options.some(o=>o[0]===prev)?prev:options[0]?.[0]);
+ $("histSession").disabled=!options.length;
+ renderHistoryCards();renderHistoryTables();renderHistoryDay();saveHistoryPrefs();
+}
+function renderHistoryCards(){
+ const d=historyData,rows=d?.rows||[],valid=d?.validSessions||0,lead=rows.find(x=>x.appearances>0),n=rows.filter(isConsistent).length,top=d?.topN||Number($("histTop").value)||10;
+ dashCard("histSessionsCard","Ranked trading sessions",valid+" / "+(d?.window?.dates?.length||0),"Valid sessions in selected history");
+ dashCard("histLeadersCard","Unique Top "+top+" assets",String(d?.leaders||0),(d?.eligibleAssets||0)+" of "+rows.length+" assets ranked at least once");
+ dashCard("histConsistentCard","Consistent leaders",String(n),"Top "+top+" in ≥ "+historyThreshold()+"% of ranked sessions","pos");
+ dashCard("histStrongestCard","Most consistent asset",lead?historyPercent(lead.consistency):"—",lead?lead.label+" · "+lead.appearances+"/"+valid+" sessions":"No Top N appearances",lead?"pos":"");
+ $("histSummarySub").textContent=(d?.label||"Selected universe")+" · "+(E.PERIODS.find(p=>p[0]===d?.rankingPeriod)?.[1]||"Selected")+" return · Top "+top+" consistency threshold "+historyThreshold()+"%";
+}
+function renderHistoryTables(){
+ const data=historyData,top=data?.topN||Number($("histTop").value),total=data?.validSessions||0,q=$("histSearch").value.trim().toLowerCase(),filter=$("histFilter").value,sort=$("histSort").value;
+ let list=(data?.rows||[]).filter(row=>(!q||[row.label,row.company,row.isin,row.category].some(x=>String(x||"").toLowerCase().includes(q)))&&(filter!=="leaders"||row.appearances>0)&&(filter!=="consistent"||isConsistent(row)));
+ const cmp=(a,b)=>{
+   if(sort==="symbol")return a.label.localeCompare(b.label)||a.key.localeCompare(b.key);
+   let diff=0;if(sort==="streak")diff=b.longestStreak-a.longestStreak;
+   else if(sort==="current")diff=b.currentStreak-a.currentStreak;
+   else if(sort==="latest")diff=(a.latestRank??Infinity)-(b.latestRank??Infinity);
+   else if(sort==="average")diff=(a.averageRank??Infinity)-(b.averageRank??Infinity);
+   return diff||b.appearances-a.appearances||(a.averageRank??Infinity)-(b.averageRank??Infinity)||a.label.localeCompare(b.label)||a.key.localeCompare(b.key)
+ };list.sort(cmp);historyFiltered=list;
+ const size=Number($("histPageSize").value)||20,maxPage=Math.max(0,Math.ceil(list.length/size)-1);historyPage=Math.max(0,Math.min(maxPage,historyPage));
+ const first=historyPage*size,shown=list.slice(first,first+size),body=$("histSummaryRows"),matrix=$("histMatrixRows"),header=$("histMatrixHead"),sessions=data?.sessions||[];
+ body.replaceChildren();matrix.replaceChildren();header.replaceChildren(node("th","","Stock / group"));
+ for(const session of sessions.slice().reverse()){const th=node("th",session.priced?"":"unranked",dateLabel(session.date));th.title=session.priced?session.priced+" assets ranked · base "+dateLabel(session.base):session.error||"No valid ranking";header.append(th)}
+ if(!shown.length){historyEmpty(body,10,"No matching assets.");historyEmpty(matrix,Math.max(1,sessions.length+1),"No ranking history for this selection.")}
+ for(const r of shown){
+   const row=node("tr"),v=r.consistency,cons=node("td"),wrap=node("div","consistency-cell"),track=node("span","consistency-track"),fill=node("span","consistency-fill");fill.style.width=(Number.isFinite(v)?v:0)+"%";track.append(fill);wrap.append(track,node("span","consistency-num "+(isConsistent(r)?"pos":""),historyPercent(v)));cons.append(wrap);
+   row.append(historyLabel(r),node("td","num",r.appearances+" / "+total),cons,node("td","num",r.eligible+" / "+total),node("td","num "+(r.latestRank!==null&&r.latestRank<=top?"pos":""),historyRank(r.latestRank)),node("td","num",historyRank(r.bestRank)),node("td","num",Number.isFinite(r.averageRank)?r.averageRank.toFixed(1):"—"),node("td","num",r.longestStreak),node("td","num",r.currentStreak),node("td","num",dateLabel(r.lastTop)));body.append(row);
+   const line=node("tr"),label=node("td","",r.label);label.title=r.company||r.label;line.append(label);
+   for(let k=sessions.length-1;k>=0;k--){const value=r.ranks[k],periodReturn=r.returns[k],kind=value===null?"missing":value<=Math.min(3,top)?"elite":value<=top?"leader":"other";const cell=node("td",kind,historyRank(value));cell.title=dateLabel(sessions[k].date)+" · "+(value===null?"No rank":("Rank "+value+" of "+sessions[k].priced+" · return "+percent(periodReturn)));line.append(cell)}matrix.append(line);
+ }
+ $("histResultCount").textContent=(list.length?first+1:0)+"–"+Math.min(first+size,list.length)+" of "+list.length+" assets";
+ $("histPrevPage").disabled=historyPage===0;$("histNextPage").disabled=historyPage>=maxPage;$("histCsv").disabled=!list.length||!total;
+ $("histMatrixSub").textContent=shown.length+" assets · "+sessions.length+" sessions · most recent dates first";
+}
+function renderHistoryDay(){
+ const data=historyData,day=data?.sessions.find(x=>x.date===$("histSession").value),body=$("histDayRows");body.replaceChildren();
+ if(!day||!day.priced){$("histDaySub").textContent=day?.error||"Select a valid ranked trading session.";historyEmpty(body,4,"No ranked assets for this session.");return}
+ $("histDaySub").textContent=dateLabel(day.base)+" → "+dateLabel(day.date)+" · "+day.priced+" assets ranked · Top "+data.topN;
+ const lookup=new Map(data.rows.map(r=>[r.key,r]));
+ for(const item of day.leaders){const r=lookup.get(item.key),tr=node("tr");tr.append(node("td","num",item.rank),historyLabel(r),node("td","num return-col "+sign(item.change),percent(item.change)),node("td","num "+(isConsistent(r)?"pos":""),historyPercent(r.consistency)));body.append(tr)}
+}
+function exportHistory(){
+ const d=historyData;if(!d?.validSessions||!historyFiltered.length)return;
+ const header=["Symbol / Group","Company","ISIN","Universe","Ranking period","Top N","Window start","Window end","Valid ranked sessions","Ranked asset sessions","Top N appearances","Consistency %","Latest rank","Best rank","Average rank","Longest streak","Current streak","Last Top N date",...d.sessions.slice().reverse().map(s=>"Rank "+s.date)];
+ const round=x=>Number.isFinite(x)?Number(x.toFixed(4)):"";
+ const rows=[header,...historyFiltered.map(r=>[r.label,r.company,r.isin,d.label,d.rankingPeriod,d.topN,d.window.start,d.window.end,d.validSessions,r.eligible,r.appearances,round(r.consistency),r.latestRank??"",r.bestRank??"",round(r.averageRank),r.longestStreak,r.currentStreak,r.lastTop||"",...r.ranks.slice().reverse().map(x=>x??"")])];
+ const blob=new Blob(["\uFEFF"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=node("a");a.download="Stock-Story-Leadership-"+d.window.end+".csv";a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function csvCell(v){if(typeof v==="number")return Number.isFinite(v)?String(v):"";let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function exportCSV(){if(!selectionRows.length||rangeState.error)return;const data=[["Rank","Symbol","Company","ISIN","Group","Base Date","End Date","Base Close","End Close","Return %","Vs Nifty 50 (pp)","Vs Sector (pp)"]];for(const x of selectionRows)data.push([x.rank,x.label,x.company,x.isin,selected?.label,rangeState.base,rangeState.end,x.base,x.end,Number(x.change.toFixed(6)),benchmark50?Number((x.change-benchmark50.change).toFixed(6)):"",currentSelectedReturn?Number((x.change-currentSelectedReturn.change).toFixed(6)):""]);
  const blob=new Blob(["\uFEFF"+data.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=node("a");a.download="Stock-Story-"+(selected?.label||"ranking").replace(/[^a-z0-9-]+/gi,"-")+"-"+rangeState.end+".csv";a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -244,8 +357,8 @@ async function manualUpdate(){if(!localDashboard()){const link=githubWorkflow();
  $("updatePrices").disabled=true;try{const before=await status();if(before.phase==="running"){showStatus(before);return}const res=await fetch("/api/prices/start",{method:"POST",headers:{"X-NSE-Update-Token":before.token},credentials:"same-origin"});if(!res.ok&&res.status!==409)throw Error("Unable to start update.");showStatus(await res.json())}catch(e){$("updatePrices").disabled=false;updateBox("Could not start the local updater. Run start_dashboard.bat and try again.","error")}}
 function init(){
  const latest=engine.latest;$("latestDate").textContent="Latest NSE close: "+(latest?dateLabel(latest):"not available");$("updatedAt").textContent="Price snapshot updated: "+(prices.generated_at&&Number.isFinite(Date.parse(prices.generated_at))?ist.format(new Date(prices.generated_at))+" IST":"—");
- for(const id of ["from","to","dashEnd","technicalEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
- $("dashEnd").value=latest||"";$("technicalEnd").value=latest||"";
+ for(const id of ["from","to","dashEnd","technicalEnd","histEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
+ $("dashEnd").value=latest||"";$("technicalEnd").value=latest||"";$("histEnd").value=latest||"";
  $("from").value=latest?engine.latestOnOrBefore(E.shiftMonths(latest,-1))||engine.earliest:"";$("to").value=latest||"";
  const prior=readView();if(E.dateOK(prior.technicalEnd)&&prior.technicalEnd>=engine.earliest&&prior.technicalEnd<=latest)$("technicalEnd").value=prior.technicalEnd===prior.latestSeen?latest:prior.technicalEnd;for(const key of ["category","period","stockLimit","stockMode","strengthLimit","strengthMode"])if(typeof prior[key]==="string"&&[...$(key).options].some(o=>o.value===prior[key]))$(key).value=prior[key];
  if(E.dateOK(prior.endAnchor)&&prior.endAnchor<=latest&&prior.endAnchor>=engine.earliest)endAnchor=prior.endAnchor===prior.latestSeen&&!prior.backStack?.length?latest:prior.endAnchor;
@@ -264,11 +377,21 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","performance","technical","history"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashEnd","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",renderDashboard);
  $("dashPrev").onclick=()=>dashboardDateStep(-5);$("dashNext").onclick=()=>dashboardDateStep(5);$("dashLatest").onclick=()=>{$("dashEnd").value=engine.latest;renderDashboard()};
  $("technicalEnd").addEventListener("change",()=>{renderIndicators();persistView()});$("technicalLatest").onclick=()=>{$("technicalEnd").value=engine.latest;renderIndicators();persistView()};
+ updateHistoryChoices(true);restoreHistoryPrefs();
+ $("histMode").addEventListener("change",()=>{updateHistoryChoices(true);renderHistory(true)});
+ for(const id of ["histScope","histGroup","histWindow","histPeriod","histTop","histEnd"])$(id).addEventListener("change",()=>renderHistory(true));
+ $("histLatest").onclick=()=>{$("histEnd").value=engine.latest;renderHistory(true)};
+ for(const id of ["histFilter","histSort","histPageSize"])$(id).addEventListener("change",()=>{historyPage=0;renderHistoryTables();saveHistoryPrefs()});
+ $("histSearch").addEventListener("input",()=>{historyPage=0;renderHistoryTables()});
+ $("histThreshold").addEventListener("change",()=>{historyPage=0;renderHistoryCards();renderHistoryTables();renderHistoryDay();saveHistoryPrefs()});
+ $("histSession").addEventListener("change",renderHistoryDay);
+ $("histPrevPage").onclick=()=>{historyPage--;renderHistoryTables()};$("histNextPage").onclick=()=>{historyPage++;renderHistoryTables()};
+ $("histCsv").onclick=exportHistory;
  stateReady=true;setView(viewForHash());
 }
 init();

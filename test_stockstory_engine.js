@@ -94,3 +94,38 @@ assert.equal(oldTech.asOf,midEnd);
 assert(e.dashboardSummary(universe,"2035-01-01").range.error);
 assert(e.stockIndicators(pharma,"2035-01-01").error);
 console.log("Dashboard tests passed: exact 5-session leader ranking, per-sector top stocks, full matching RS/RSI, earlier weeks, invalid dates, and no historical look-ahead.");
+
+// Hand-checkable daily rankings: A leads 7 of 10 sessions, B leads 3,
+// C is missing at two adjacent comparisons. No missing ranks are filled.
+const rankDates=Array.from({length:12},(_,i)=>E.shiftDays("2026-01-01",i)),rankCoverage=Object.fromEntries(rankDates.map(d=>[d,{index:"ok",stocks:"ok"}]));
+const aCloses=[100,110,121,121,133.1,133.1,146.41,161.051,161.051,177.1561,194.87171,214.358881];
+const bCloses=[100,100,100,120,120,144,144,144,172.8,172.8,172.8,172.8];
+const cCloses=rankDates.map((_,i)=>100-i);cCloses[5]=null;
+const hSnapshot={indices:[{id:"a",name:"Nifty 500",category:"Broad Market",stocks:[{symbol:"A",isin:"A1"},{symbol:"B",isin:"B1"},{symbol:"C",isin:"C1"}]},{id:"b",name:"Test B",category:"Sectoral",stocks:[{symbol:"B",isin:"B1"}]}]};
+const hHistory={dates:rankDates,coverage:rankCoverage,stocks:{A1:{symbol:"A",closes:aCloses},B1:{symbol:"B",closes:bCloses},C1:{symbol:"C",closes:cCloses}},indices:{a:{closes:aCloses},b:{closes:bCloses}}};
+const he=E.createEngine(hSnapshot,hHistory),ha=he.uniqueMembers(he.official);
+assert.equal(ha.length,3,"overlapping index membership must deduplicate");
+const hist=he.historicalRanking({assets:[...ha,ha[0]],window:"10D",rankingPeriod:"1D",topN:1});
+assert.equal(hist.window.dates.length,10);assert.equal(hist.validSessions,10);assert.equal(hist.rows.length,3);
+const aa=hist.rows.find(x=>x.label==="A"),bb=hist.rows.find(x=>x.label==="B"),cc=hist.rows.find(x=>x.label==="C");
+assert.equal(aa.appearances,7);near(aa.consistency,70);near(aa.averageRank,1.3);assert.equal(aa.longestStreak,3);assert.equal(aa.currentStreak,3);assert.equal(aa.latestRank,1);assert.equal(aa.lastTop,rankDates.at(-1));
+assert.equal(bb.appearances,3);near(bb.consistency,30);assert.equal(bb.currentStreak,0);
+assert.equal(cc.eligible,8);assert.equal(cc.consistency,0);assert.equal(cc.ranks[3],null);assert.equal(cc.ranks[4],null);
+assert.deepEqual(hist.sessions.map(x=>x.leaders[0].label),["A","B","A","B","A","A","B","A","A","A"]);
+const past=he.historicalRanking({assets:ha,window:"10D",rankingPeriod:"1D",topN:1,anchor:rankDates[8]});
+assert.equal(past.window.end,rankDates[8]);assert.equal(past.sessions.at(-1).leaders[0].label,"B");assert(past.window.short);assert.equal(past.validSessions,8);
+const groupHist=he.historicalRanking({assets:he.official,mode:"groups",window:"10D",rankingPeriod:"1D",topN:1});
+assert.deepEqual(groupHist.sessions.map(x=>x.leaders[0].key),["a","b","a","b","a","a","b","a","a","a"]);
+assert(he.historicalRanking({assets:ha,anchor:"2040-01-01"}).error);
+const noPrice=he.historicalRanking({assets:[],window:"10D",topN:5,rankingPeriod:"1D"});assert.equal(noPrice.validSessions,0);assert.equal(noPrice.rows.length,0);
+for(const [window,n] of [["10D",10],["30D",30]])assert.equal(e.historyWindow(window).dates.length,n);
+for(const [window,months] of [["3M",3],["6M",6],["1Y",12]]){const win=e.historyWindow(window);assert.equal(win.end,e.latest);assert(win.start>=E.shiftMonths(e.latest,-months));assert(win.dates.length>30)}
+const realHist=e.historicalRanking({assets:e.members(e.benchmark500),window:"3M",rankingPeriod:"1M",topN:10});
+assert(realHist.validSessions>40);
+for(const session of [realHist.sessions[0],realHist.sessions[15],realHist.sessions.at(-1)]){
+ const direct=e.rankRows(e.stockRanking(e.benchmark500,e.range("1M",session.date)).priced,"high",10).rows;
+ assert.deepEqual(session.leaders.map(x=>x.key),direct.map(x=>x.key));
+ for(let i=0;i<direct.length;i++){near(session.leaders[i].change,direct[i].change);assert.equal(session.leaders[i].rank,i+1)}
+}
+for(const stock of realHist.rows){assert(stock.appearances<=stock.eligible);assert(stock.eligible<=realHist.validSessions);near(stock.consistency,stock.appearances*100/realHist.validSessions);assert.equal(stock.appearances,stock.ranks.filter(r=>r!==null&&r<=10).length)}
+console.log("Historical leadership passed: all five windows, exact date-specific rankings, consistency, eligibility, best/average/latest, current and longest streak, missing data, deduplication, historical no look-ahead, and stock/index modes.");
