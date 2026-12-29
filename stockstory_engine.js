@@ -89,42 +89,59 @@ function createEngine(snapshot,history){
  // available stock price when that security is missing on the final session.
  // The current week/month is included as a live, incomplete candle.
  const rsiCache=new Map(),rsiPlans=new Map();
- function rsiPlan(frame){
-   if(rsiPlans.has(frame))return rsiPlans.get(frame);
+ function rsiPlan(frame,end){
+   const planKey=frame+"|"+end;if(rsiPlans.has(planKey))return rsiPlans.get(planKey);
+   const endPos=datePos.get(end);if(endPos===undefined)return [];
    const bucket=d=>frame==="daily"?d:frame==="monthly"?d.slice(0,7):shiftDays(d,-((new Date(d+"T00:00:00Z").getUTCDay()+6)%7));
    const positions=[];
-   for(let j=0;j<dates.length;j++){
-     if(j===dates.length-1||bucket(dates[j])!==bucket(dates[j+1]))positions.push(j);
+   for(let j=0;j<=endPos;j++){
+     if(j===endPos||bucket(dates[j])!==bucket(dates[j+1]))positions.push(j);
    }
    const plan=positions.map((pos,k)=>({pos,date:dates[pos],breakBefore:k>0&&!covered(dates[positions[k-1]],dates[pos])||coverage[dates[pos]]?.stocks!=="ok"}));
-   rsiPlans.set(frame,plan);return plan;
+   if(rsiPlans.size>180)rsiPlans.clear();rsiPlans.set(planKey,plan);return plan;
  }
- function stockRSI(asset,frame){
-   if(!asset?.record||!RSI_PERIODS.includes(frame))return {value:null,bars:0};
-   const key=asset.key+"|"+frame;if(rsiCache.has(key))return rsiCache.get(key);
+ function stockRSI(asset,frame,end=latest){
+   if(!asset?.record||!RSI_PERIODS.includes(frame)||!datePos.has(end))return {value:null,bars:0};
+   const key=asset.key+"|"+frame+"|"+end;if(rsiCache.has(key))return rsiCache.get(key);
    const closes=[];let bars=0;
-   for(const item of rsiPlan(frame)){
+   for(const item of rsiPlan(frame,end)){
      if(item.breakBefore){closes.push(null);bars=0}
      const close=coverage[item.date]?.stocks==="ok"?asset.record.closes?.[item.pos]:null;
      closes.push(close);bars=validPrice(close)?bars+1:0;
    }
-   const result={value:wilderRSI(closes),bars};rsiCache.set(key,result);return result;
+   const result={value:wilderRSI(closes),bars};if(rsiCache.size>30000)rsiCache.clear();rsiCache.set(key,result);return result;
  }
  // Same endpoint return convention as the existing ranking summary (pp).
- // Independent of the chart period: indicators use the latest archived close.
- function stockIndicators(group){
-   const ranges=INDICATOR_PERIODS.map(period=>range(period));
+ // Technical overview defaults to latest close; a historical end uses only data known on that date.
+ function stockIndicators(group,anchor=latest,assets=members(group)){
+   const resolved=boundary(anchor),end=resolved.date||null;
+   const ranges=INDICATOR_PERIODS.map(period=>end?range(period,end):{error:resolved.error});
    const benchmarks=[benchmark50,benchmark500,group].map(g=>ranges.map(r=>groupResult(g,r)));
-   const rows=members(group).map(asset=>{
+   const rows=assets.map(asset=>{
      const returns=ranges.map(r=>assetReturn(asset,r)?.change??null);
      const relative=benchmarks.flatMap(b=>b.map((result,i)=>result&&returns[i]!==null?returns[i]-result.change:null));
-     const rsi=RSI_PERIODS.map(frame=>stockRSI(asset,frame));
+     const rsi=RSI_PERIODS.map(frame=>stockRSI(asset,frame,end));
      return {...asset,returns,relative,rsi};
    });
-   return {rows,ranges,benchmarks,asOf:latest};
+   return {rows,ranges,benchmarks,asOf:end,error:resolved.error};
  }
 
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI};
+ // Weekly market dashboard: ranks sectors by five-session return and then
+ // ranks their current members over precisely the same comparison interval.
+ function dashboardSummary(groups,anchor=latest,groupLimit=5,stockLimit=5){
+   const r=range("1W",anchor);
+   if(r.error)return {range:r,groups:[],ranked:null,benchmark50:null,benchmark500:null};
+   const ranked=strength(groups,r,"high",groupLimit);
+   const b50=groupResult(benchmark50,r),b500=groupResult(benchmark500,r);
+   const leaders=ranked.rows.map(g=>{
+     const stocks=stockRanking(g,r),top=rankRows(stocks.priced,"high",stockLimit).rows;
+     const technical=stockIndicators(g,r.end,top);
+     return {group:g,relative50:b50?g.change-b50.change:null,stocks:technical.rows,priced:stocks.priced.length,total:stocks.total};
+   });
+   return {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500};
+ }
+
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,dashboardSummary};
 }
 return {PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });

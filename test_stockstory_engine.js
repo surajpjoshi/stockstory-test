@@ -61,3 +61,36 @@ const miss=E.createEngine(stockFixture,{dates:allDates,coverage,stocks:{"123":{s
 assert.strictEqual(miss.stockRSI(miss.members(miss.official[0])[0],"monthly").value,null);
 assert.equal(miss.stockRSI(miss.members(miss.official[0])[0],"monthly").bars,1);
 console.log("RS and Wilder RSI verified: nine exact NSE excess returns; seed, smoothing, flat/gain/loss, missing prices, 16-month calendar candles and incomplete history.");
+
+const universe=e.official.filter(g=>g.category==="Sectoral");
+const summary=e.dashboardSummary(universe,e.latest,5,5);
+assert.equal(summary.range.period,"1W");assert.equal(summary.range.dates.length,6);
+assert.equal(summary.groups.length,5);
+const expected=e.strength(universe,e.range("1W"),"high",5).rows;
+assert.deepEqual(summary.groups.map(x=>x.group.key),expected.map(x=>x.key));
+for(const row of summary.groups){
+ const top=e.rankRows(e.stockRanking(row.group,summary.range).priced,"high",5).rows;
+ assert.deepEqual(row.stocks.map(x=>x.key),top.map(x=>x.key));
+ assert.deepEqual(row.stocks.map(x=>x.change),top.map(x=>x.change));
+ const indicator=e.stockIndicators(row.group,summary.range.end);
+ for(const stock of row.stocks){
+  const technical=indicator.rows.find(x=>x.key===stock.key);
+  assert.deepEqual(stock.relative,technical.relative);assert.deepEqual(stock.rsi,technical.rsi);
+ }
+}
+const oldEnd=e.dates.at(-16),oldSummary=e.dashboardSummary(universe,oldEnd,3,10);
+assert.equal(oldSummary.range.end,oldEnd);assert.equal(oldSummary.range.dates.length,6);assert.equal(oldSummary.groups.length,3);
+// A historical candle must stop exactly at its anchor and must not include
+// a future bar, including when the end is in the middle of a week or month.
+const midEnd="2026-04-08",cut=allDates.indexOf(midEnd)+1;
+const alternating=allDates.map((_,i)=>100+Math.floor(i/3)*.3+Math.sin(i*.3)*8);
+const full=E.createEngine(stockFixture,{dates:allDates,coverage,stocks:{"123":{symbol:"ONE",closes:alternating}},indices:{g:{closes}}});
+const truncated=E.createEngine(stockFixture,{dates:allDates.slice(0,cut),coverage,stocks:{"123":{symbol:"ONE",closes:alternating.slice(0,cut)}},indices:{g:{closes:closes.slice(0,cut)}}});
+for(const frame of E.RSI_PERIODS){const result=full.stockRSI(full.members(full.official[0])[0],frame,midEnd),expected=truncated.stockRSI(truncated.members(truncated.official[0])[0],frame);near(result.value,expected.value);assert.equal(result.bars,expected.bars)}
+const oldTech=full.stockIndicators(full.official[0],midEnd),truncTech=truncated.stockIndicators(truncated.official[0]);
+assert.deepEqual(oldTech.rows[0].relative,truncTech.rows[0].relative);
+assert.deepEqual(oldTech.rows[0].rsi,truncTech.rows[0].rsi);
+assert.equal(oldTech.asOf,midEnd);
+assert(e.dashboardSummary(universe,"2035-01-01").range.error);
+assert(e.stockIndicators(pharma,"2035-01-01").error);
+console.log("Dashboard tests passed: exact 5-session leader ranking, per-sector top stocks, full matching RS/RSI, earlier weeks, invalid dates, and no historical look-ahead.");

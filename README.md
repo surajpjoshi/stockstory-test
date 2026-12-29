@@ -1,6 +1,14 @@
-# Stock Story v1.1
+# Stock Story v1.2
 
-Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. This package is an independent rebuild; it does not overwrite or deploy to an existing GitHub repository.
+Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.2 — split dashboard workspace
+- **Dashboard** (default): Nifty 50 and Nifty 500 weekly returns, strongest group, breadth, top sector/index rankings and top stocks within each leader. Defaults to the 34 sectoral indices, top five groups and top five stocks each. Choose other universes, top three/five/ten groups, five/ten stocks and 1M/3M/6M RS horizon.
+- **Performance**: existing benchmark cards, sector strength, comparison chart and stock ranking with all eight period options.
+- **Technical Overview**: complete sortable/searchable/exportable nine-column RS and three-column RSI table, with separate as-of date. Direct links from the dashboard preserve the group and selected weekly close. Historical RSI plans end at the selected closing date (no future weekly or monthly close is included).
+- **Data Management**: existing NSE Monitor and its constituent lists, My Stocks, My Sectors, stock import/export and update controls, accessible through the same application navigation. Existing monitor features remain available.
+- Weekly ranking uses the preceding five trading-session intervals, not a strict Monday-Friday calendar week. Previous/next controls move by five sessions. Historical groups use the saved current constituent snapshot, not point-in-time membership.
+- Bookmark the individual views at `index.html#dashboard`, `index.html#performance`, `index.html#technical` and `nse-monitor.html`. Only the selected view is visible.
 
 ## v1.1 — stock relative strength and RSI
 - The new Stock Relative Strength & RSI section lists **every member of the selected group** independently of the chart period and top-N filter. It uses the latest archived NSE closing session.
@@ -19,8 +27,8 @@ Stop the old local server. To update an existing Stock Story v1.0 folder, copy o
 1. Extract the full ZIP to a normal folder. Python 3.10+ is required for the update server; no pip packages or Upstox API token.
 2. Stop any previous NSE Index Monitor local server (Ctrl+C in its terminal), then double-click `start_dashboard.bat`.
 3. Open http://127.0.0.1:8765/ (the launcher normally opens it automatically).
-4. Choose category, index, period, and stock ranking direction/limit.
-5. Click **Manage indices & lists** to open the existing NSE Monitor module, including My Sectors, My Stocks, constituent updates and changes. The Stock Story link in its header returns you to the main dashboard.
+4. Use the Dashboard, Performance or Technical Overview tabs.
+5. Open **Data Management** to edit lists and refresh NSE constituents. All four views share the same navigation.
 
 You may open `index.html` directly offline; its database is embedded. Manual NSE updates require the local server or the repository workflow. The separate Stock Story HTML preview is only a snapshot, not an auto-updating instance. The two browser pages have separate local-file storage behavior in some browsers; use the local server for reliable sharing of browser-saved lists.
 
@@ -39,7 +47,7 @@ You may open `index.html` directly offline; its database is embedded. Manual NSE
 
 ## Database and calculation conventions
 
-The bundled baseline is copied byte-for-byte from NSE Index Monitor v2.1. It contains 271 archived market sessions (24 Nov 2025 – 28 Dec 2026), 108 official indices, and 3,822 securities with historical data.
+The original bundled baseline contained 271 archived sessions (24 Nov 2025 – 28 Dec 2026), 108 indices and 3,822 securities. The live snapshot has since been extended through the 800-day historical fetch window; the actual dates and coverage vary with the latest verified NSE downloads.
 
 `data/constituents.json` and `data/price_history.json` are the two shared data files. The updater renders both standalone HTML pages with embedded snapshots. There is only one downloading workflow and one authoritative database. Embedded HTML copies are presentation snapshots, not independently maintained databases.
 
