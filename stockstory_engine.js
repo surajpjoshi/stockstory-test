@@ -126,6 +126,32 @@ function createEngine(snapshot,history){
    return {rows,ranges,benchmarks,asOf:end,error:resolved.error};
  }
 
+ // Compare the selected session against exactly the preceding 20 market
+ // sessions, not 20 available observations or including the selected day.
+ const volumePos=new Map((history.volume_dates||[]).map((d,i)=>[d,i]));
+ const validVolume=v=>Number.isSafeInteger(v)&&v>=0;
+ function volumeScan(assets,anchor=latest){
+   const resolved=boundary(anchor),end=resolved.date||null,ep=datePos.get(end);
+   const source=[...new Map((assets||[]).filter(a=>a&&a.key).map(a=>[a.key,a])).values()];
+   if(resolved.error)return {rows:[],total:source.length,qualified:0,asOf:end,error:resolved.error};
+   if(ep<20)return {rows:[],total:source.length,qualified:0,asOf:end,error:"At least 21 archived market sessions are required."};
+   const previous=dates.slice(ep-20,ep),base=previous[0];
+   if(!covered(base,end))return {rows:[],total:source.length,qualified:0,asOf:end,base,error:"An archive gap affects the preceding 20 sessions. Update Prices to retry."};
+   const seq=[...previous,end],availableSessions=seq.filter(d=>volumePos.has(d)&&coverage[d]?.volume==="ok").length;
+   const rows=source.map(asset=>{
+     const data=history.volumes?.[asset.key]||[];
+     const values=seq.map(d=>coverage[d]?.volume==="ok"?data[volumePos.get(d)]:null);
+     const current=validVolume(values[20])?values[20]:null;
+     const count=values.slice(0,20).filter(validVolume).length;
+     const average=count===20?values.slice(0,20).reduce((a,b)=>a+b,0)/20:null;
+     const ratio=current!==null&&average!==null&&average>0?current/average:null;
+     const change=returnPct(asset.record?.closes?.[ep-1],asset.record?.closes?.[ep]);
+     return {...asset,current,average,ratio,count,change};
+   });
+   const qualified=rows.filter(r=>Number.isFinite(r.ratio)).length;
+   return {rows,total:source.length,qualified,asOf:end,base,lastBase:previous[19],availableSessions,error:null};
+ }
+
  // Weekly market dashboard: ranks sectors by five-session return and then
  // ranks their current members over precisely the same comparison interval.
  function dashboardSummary(groups,anchor=latest,groupLimit=5,stockLimit=5){
@@ -204,7 +230,7 @@ function createEngine(snapshot,history){
    return {window:w,rows,sessions,validSessions,topN,rankingPeriod,mode,eligibleAssets:rows.filter(r=>r.eligible>0).length,leaders:rows.filter(r=>r.appearances>0).length};
  }
 
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,dashboardSummary,historyWindow,uniqueMembers,historicalRanking};
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,volumeScan,dashboardSummary,historyWindow,uniqueMembers,historicalRanking};
 }
 return {PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });

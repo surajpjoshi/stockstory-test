@@ -1,6 +1,12 @@
-# Stock Story v1.3
+# Stock Story v1.4
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.4 — Volume Spike Scanner
+- Technical Overview includes a scanner that ranks volume multiples (session traded quantity / average of exactly the preceding 20 NSE trading sessions, excluding the current session).
+- Minimum threshold defaults to 3×; select from 1× to 10× in 0.5× steps. Filter by selected group, Nifty 500, all unique monitored stocks, category, My Stocks or My Sectors; search, sort and export results.
+- Official NSE CM UDiFF Bhavcopy `TtlTradgVol` supplies quantities (shares/units). The price updater fetches missing volumes for the most recent 60 calendar days, then appends EOD volume with new data. Historical volume comparisons are unavailable until all 21 quantities are present. Existing closing-price archive is retained.
+- A zero current volume is valid, but a zero baseline average or any missing session makes the ratio unavailable. Price change is shown for context, not a buy signal.
 
 ## v1.3 — Historical Rankings & Leadership
 - New `index.html#history` view, with navigation from all five tabs.

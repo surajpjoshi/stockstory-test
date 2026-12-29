@@ -1,0 +1,14 @@
+const assert=require("assert"),E=require("./stockstory_engine");
+const dates=Array.from({length:24},(_,i)=>E.shiftDays("2026-11-01",i)),coverage=Object.fromEntries(dates.map(d=>[d,{index:"ok",stocks:"ok",volume:"ok"}]));
+const symbols=["AAA","BBB","ZERO","GAP","NOBASE","NOCURRENT"],stocks=Object.fromEntries(symbols.map(s=>[s,{symbol:s,closes:dates.map((_,i)=>100+i)}]));
+const snapshot={indices:[{id:"i",name:"Test",category:"Sectoral",stocks:symbols.map(symbol=>({symbol,isin:symbol}))}]};
+const volumes={AAA:dates.map((_,i)=>i===23?300:100),BBB:dates.map((_,i)=>i===23?150:100),ZERO:dates.map((_,i)=>i===23?0:100),GAP:dates.map((_,i)=>i===7?null:100),NOBASE:dates.map((_,i)=>i===23?100:0),NOCURRENT:dates.map((_,i)=>i===23?null:100)};
+const engine=E.createEngine(snapshot,{dates,coverage,stocks,volume_dates:dates,volumes,indices:{}});
+const assets=engine.members(engine.official[0]),v=engine.volumeScan([...assets,assets[0]]);
+assert.equal(v.total,6);assert.equal(v.qualified,3);assert.equal(v.availableSessions,21);assert.equal(v.base,dates[3]);assert.equal(v.lastBase,dates[22]);
+const row=s=>v.rows.find(x=>x.label===s);
+assert.equal(row("AAA").average,100);assert.equal(row("AAA").ratio,3);assert.equal(row("BBB").ratio,1.5);assert.equal(row("ZERO").ratio,0);assert.equal(row("GAP").ratio,null);assert.equal(row("NOBASE").ratio,null);assert.equal(row("NOCURRENT").ratio,null);
+assert.equal(engine.volumeScan(assets,dates[22]).rows.find(x=>x.label==="AAA").ratio,1);
+assert(engine.volumeScan(assets,dates[19]).error);
+coverage[dates[7]].volume="missing";assert.equal(engine.volumeScan(assets).qualified,0);
+console.log("Volume calculations passed: preceding 20 sessions, exact threshold, distinct historical date, deduplication, missing, zero current and zero baseline.");

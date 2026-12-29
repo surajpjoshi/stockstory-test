@@ -41,6 +41,12 @@ def close_value(v):
         f=float(str(v).replace(",",""))
         return round(f,6) if math.isfinite(f) and f>0 else None
     except (TypeError,ValueError):return None
+def volume_value(v):
+    # UDiFF TtlTradgVol is the number of shares/units traded, not turnover.
+    s=str(v if v is not None else "").strip().replace(",","")
+    if not re.fullmatch(r"[0-9]+(?:\.0+)?",s):return None
+    n=int(s.split(".")[0])
+    return n if n<=9007199254740991 else None
 def parse_index_report(raw,day,catalog):
     text=raw.decode("utf-8-sig",errors="replace")
     reader=csv.DictReader(io.StringIO(text))
@@ -83,7 +89,7 @@ def parse_bhavcopy(raw,day,extra_series=()):
         rank=SERIES_PRIORITY.get(series,99)
         existing=selected.get(key)
         if existing and existing[0]<=rank:continue
-        selected[key]=(rank,{"symbol":symbol,"isin":isin,"series":series,"company":(r.get("FinInstrmNm") or "").strip(),"close":value})
+        selected[key]=(rank,{"symbol":symbol,"isin":isin,"series":series,"company":(r.get("FinInstrmNm") or "").strip(),"close":value,"volume":volume_value(r.get("TtlTradgVol"))})
     if len(selected)<100:raise ValueError("Bhavcopy has too few eligible securities")
     return {k:v[1] for k,v in selected.items()}
 def fetch_day(day,catalog,extra_series):
@@ -103,7 +109,7 @@ def fetch_day(day,catalog,extra_series):
         result["stocks"]="error";result["error"]=str(exc)[:200]
     return result
 def blank_history():
-    return {"schema_version":1,"source":"Official NSE daily index reports and CM UDiFF Bhavcopy","generated_at":None,"dates":[],"coverage":{},"indices":{},"stocks":{}}
+    return {"schema_version":1,"source":"Official NSE daily index reports and CM UDiFF Bhavcopy","generated_at":None,"dates":[],"coverage":{},"indices":{},"stocks":{},"volume_dates":[],"volumes":{}}
 def merge(history,results):
     old_dates=history.get("dates",[])
     new_dates=sorted(set(old_dates)|{r["date"] for r in results if r["index"]=="ok"})
@@ -117,12 +123,27 @@ def merge(history,results):
                 for pos,v in zip(old_positions,prev):arr[pos]=v
                 record["closes"]=arr
     history["dates"]=new_dates
+    # Store quantity histories on their own compact session axis. Existing
+    # price-only archives keep all their original closing prices.
+    old_volume_dates=history.get("volume_dates",[])
+    volume_dates=sorted(set(old_volume_dates)|{r["date"] for r in results if r["index"]=="ok" and any(v.get("volume") is not None for v in r["securities"].values())})
+    volume_lookup={d:i for i,d in enumerate(volume_dates)}
+    volumes=history.setdefault("volumes",{})
+    if volume_dates!=old_volume_dates:
+        old_volume_positions=[volume_lookup[d] for d in old_volume_dates]
+        for key,prev in volumes.items():
+            arr=[None]*len(volume_dates)
+            for pos,v in zip(old_volume_positions,prev):arr[pos]=v
+            volumes[key]=arr
+    history["volume_dates"]=volume_dates
     for r in results:
         d=r["date"];previous=history["coverage"].get(d,{})
         # Old successfully downloaded prices must survive a subsequent partial/failure.
         coverage={"index":r["index"],"stocks":r["stocks"],"checked_at":now(),"error":r["error"]}
         for field in ("index","stocks"):
             if previous.get(field)=="ok" and coverage[field]!="ok":coverage[field]="ok"
+        valid_quantities=sum(v.get("volume") is not None for v in r["securities"].values())
+        coverage["volume"]="ok" if r["index"]=="ok" and r["stocks"]=="ok" and valid_quantities>=100 else previous.get("volume","missing")
         history["coverage"][d]=coverage
         if r["index"]!="ok":continue
         pos=lookup[d]
@@ -132,8 +153,10 @@ def merge(history,results):
             rec=history["stocks"].setdefault(key,{"closes":[None]*len(new_dates),"aliases":[],"last_date":""})
             rec["closes"][pos]=entry["close"]
             if entry["symbol"] not in rec["aliases"]:rec["aliases"].append(entry["symbol"])
+            if entry.get("volume") is not None:
+                volumes.setdefault(key,[None]*len(volume_dates))[volume_lookup[d]]=entry["volume"]
             if d>=rec["last_date"]:
-                rec.update({k:v for k,v in entry.items() if k!="close"});rec["last_date"]=d
+                rec.update({k:v for k,v in entry.items() if k not in ("close","volume")});rec["last_date"]=d
     history["generated_at"]=now()
     return history
 def month_shift(day,n):
@@ -159,7 +182,10 @@ def run(args):
     pending=[]
     for d in candidates:
         status=history["coverage"].get(iso(d),{})
-        if status.get("index")=="ok" and status.get("stocks")=="ok":continue
+        # Re-read recent previously verified bhavcopies once to seed volume.
+        # Do not re-download the entire price history merely for volume.
+        need_volume=d>=end-timedelta(days=60) and status.get("volume")!="ok"
+        if status.get("index")=="ok" and status.get("stocks")=="ok" and not need_volume:continue
         if status.get("index")=="missing" and d<end-timedelta(days=10) and not args.retry_missing:continue
         pending.append(d)
     print(f"Refreshing {len(pending)} market dates (NSE price history)",flush=True)
@@ -175,7 +201,7 @@ def run(args):
     if results:history=merge(history,results)
     if not history["generated_at"]:history["generated_at"]=now()
     atomic_json(PRICE_DATA,history);render(snapshot)
-    print("PRICE RESULT",len(history["dates"]),"market sessions;",len(history["indices"]),"indices;",len(history["stocks"]),"securities",flush=True)
+    print("PRICE RESULT",len(history["dates"]),"market sessions;",len(history["indices"]),"indices;",len(history["stocks"]),"securities;",len(history.get("volume_dates",[])),"volume sessions",flush=True)
     errors=[d for d,c in history["coverage"].items() if start.isoformat()<=d<=end.isoformat() and (c["index"]=="error" or (c["index"]=="ok" and c["stocks"]!="ok"))]
     if errors:print("Incomplete price dates:",", ".join(sorted(errors)),flush=True);sys.exit(2)
 def main():

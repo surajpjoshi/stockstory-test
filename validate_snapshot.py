@@ -57,6 +57,12 @@ if prices.exists():
             assert len(record["closes"])==len(dates),key
             assert all(v is None or (isinstance(v,(int,float)) and v>0) for v in record["closes"]),key
     for d in dates:assert p["coverage"][d]["index"]=="ok"
+    volume_dates=p.get("volume_dates",[])
+    assert volume_dates==sorted(set(volume_dates)) and set(volume_dates)<=set(dates)
+    for key,values in p.get("volumes",{}).items():
+        assert key in p["stocks"] and len(values)==len(volume_dates),key
+        assert all(v is None or (type(v) is int and 0<=v<=9007199254740991) for v in values),key
+    print("Volume history:",len(volume_dates),"sessions,",len(p.get("volumes",{})),"securities")
     embedded=re.search(r'<script id="price-data" type="application/json">(.*?)</script>',html,re.S).group(1)
     assert json.loads(embedded)==p
     assert json.loads(re.search(r'<script id="price-data" type="application/json">(.*?)</script>',monitor_html,re.S).group(1))==p

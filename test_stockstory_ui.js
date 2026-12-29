@@ -29,6 +29,14 @@ const ids={};
 for(const m of html.matchAll(/<([a-z][\w-]*)\b[^>]*?\bid="([^"]+)"[^>]*>/gi)){ids[m[2]]=new El(m[1]);if(/\bhidden\b/.test(m[0]))ids[m[2]].hidden=true}
 for(const m of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)){const el=ids[m[1]];for(const o of m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)){const opt=new El("option");opt.value=o[1].match(/value="([^"]*)"/)?.[1]||o[2];opt.textContent=o[2].replaceAll("&gt;",">").replaceAll("&lt;","<");el.append(opt);if(/\bselected\b/.test(o[1]))el.value=opt.value}}
 const collapses=["benchmarkBody","strengthBody","chartBody","rankingBody","indicatorsBody"].map(target=>{const el=new El("button");el.dataset.target=target;return el});
+// Test-only volume fixtures; never written to the project's NSE snapshot.
+const volFixture=JSON.parse(scripts[1]),volConstituents=JSON.parse(scripts[0]);
+const volPharma=volConstituents.indices.find(i=>i.name==="Nifty Pharma"),volMembers=volPharma.stocks.filter(s=>volFixture.stocks[s.isin]).slice(0,2);
+assert.equal(volMembers.length,2);
+volFixture.volume_dates=volFixture.dates.slice(-21);volFixture.volumes={};
+for(const date of volFixture.volume_dates)volFixture.coverage[date].volume="ok";
+volMembers.forEach((stock,i)=>volFixture.volumes[stock.isin]=[...Array(20).fill(100),i===0?300:150]);
+scripts[1]=JSON.stringify(volFixture);
 ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];
 const document={getElementById:id=>ids[id]||null,createElement:t=>new El(t),querySelectorAll:()=>collapses,addEventListener(){},body:new El("body")};
 const local=new Map([["nse-index-monitor.my-sectors.v1",JSON.stringify([{id:"custom-example",name:"Cyber Security",symbols:["QUICKHEAL","TAC","TECHD","EMUDHRA","IVALUE","ADSL","SECURKLOUD","SAKSOFT","UNKNOWN-SYMBOL"]}])],["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
@@ -108,6 +116,15 @@ assertHoverOrder(2,20);assertHoverOrder(r.dates.length-1,20);
 ids.stockLimit.value="10";ids.stockLimit.fire("change");
 console.log("Hover ranking verified: date-specific descending returns, benchmarks, hidden series, and highest-13 limit.");
 ids.technicalTab.click();assert.equal(ids.performancePage.hidden,true);assert.equal(ids.technicalPage.hidden,false);assert.equal(ids.indicatorRows.children.length,engine.members(group).length);
+assert.equal(ids.volumeFactor.value,"3");
+ids.volumeScope.value="selected";ids.volumeScope.fire("change");assert.equal(ids.volumeRows.children.length,1);assert(ids.volumeRows.children[0].textContent.includes("3.00×"));
+ids.volumeFactor.value="1.5";ids.volumeFactor.fire("change");assert.equal(ids.volumeRows.children.length,2);
+assert(ids.volumeRows.children[1].textContent.includes("1.50×"));
+ids.volumeSort.value="symbol";ids.volumeSort.fire("change");assert.equal(ids.volumeRows.children.length,2);
+ids.volumeSearch.value=volMembers[0].symbol;ids.volumeSearch.fire("input");assert.equal(ids.volumeRows.children.length,1);
+ids.volumeCsv.click();downloadBlob.text().then(csv=>{assert(csv.includes("Previous 20-session average volume"));assert(csv.includes(volMembers[0].symbol))}).catch(e=>{console.error(e);process.exitCode=1});
+ids.volumeSearch.value="";ids.volumeSearch.fire("input");ids.volumeFactor.value="3";ids.volumeFactor.fire("change");ids.volumeSort.value="ratio";ids.volumeSort.fire("change");
+ids.technicalEnd.value=volFixture.dates.at(-2);ids.technicalEnd.fire("change");assert(ids.volumeRows.textContent.includes("No stocks have a complete"));ids.technicalLatest.click();assert(ids.volumeRows.children[0].textContent.includes("3.00×"));
 assert(ids.indicatorSectorHead.textContent.includes("Nifty Pharma"));assert(ids.indicatorAvailability.textContent.includes("Monthly RSI requires"));
 const sampleIndicator=ids.indicatorRows.children[0];assert.equal(sampleIndicator.children.length,13);assert.equal(sampleIndicator.children[12].textContent,"—");
 ids.indicatorSearch.value="BIOCON";ids.indicatorSearch.fire("input");assert.equal(ids.indicatorRows.children.length,1);assert(ids.indicatorRows.children[0].children[0].textContent.includes("BIOCON"));

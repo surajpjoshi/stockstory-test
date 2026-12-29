@@ -1,4 +1,4 @@
-/* Stock Story v1.3 interactive frontend. No third-party browser dependencies. */
+/* Stock Story v1.4 interactive frontend. No third-party browser dependencies. */
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),E=window.StockStoryEngine;
@@ -91,6 +91,7 @@ function renderIndicators(){
  const completeRS=rows.filter(r=>r.relative.every(Number.isFinite)).length;
  $("indicatorAvailability").textContent=indicatorData?.error?indicatorData.error:rows.length?"Full RS coverage: "+completeRS+"/"+rows.length+" · RSI available: "+available.join(", ")+(rows.every(r=>r.rsi[2].value===null)?" · Monthly RSI requires at least 15 valid monthly closes. An earlier archive date or recent listing may have insufficient data.":""):"";
  renderIndicatorTable();
+ renderVolume();
 }
 function exportIndicators(){
  if(!indicatorVisible.length||indicatorData?.error)return;
@@ -100,6 +101,55 @@ function exportIndicators(){
  const blob=new Blob(["\uFEFF"+data.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=node("a");
  a.download="Stock-Story-RS-RSI-"+group.replace(/[^a-z0-9-]+/gi,"-")+"-"+(indicatorData?.asOf||engine.latest)+".csv";a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
+// Independent volume scanner in the Technical Overview tab. Universe can
+// be the currently selected group or the de-duplicated monitoring universe.
+let volumeData=null,volumeVisible=[],volumeScopeLabel="";
+const volumeInteger=new Intl.NumberFormat("en-IN",{maximumFractionDigits:0});
+const volumeAverage=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
+function volumeAssets(){
+ const scope=$("volumeScope").value;
+ if(scope==="selected"){volumeScopeLabel=selected?.label||"Selected group";return selected?engine.members(selected):[]}
+ if(scope==="nifty500"){volumeScopeLabel="Nifty 500";return engine.benchmark500?engine.members(engine.benchmark500):[]}
+ if(scope==="all"){volumeScopeLabel="All monitored stocks";return engine.uniqueMembers([...engine.official,...custom,...(watch?[watch]:[])])}
+ volumeScopeLabel=$("volumeScope").options[$("volumeScope").selectedIndex]?.textContent||scope;
+ return engine.uniqueMembers(groupsFor(scope).filter(Boolean))
+}
+function renderVolume(){
+ volumeData=engine.volumeScan(volumeAssets(),$("technicalEnd").value);
+ $("volumeSubtitle").textContent=volumeScopeLabel+" · NSE closing session "+dateLabel(volumeData.asOf);
+ $("volumeWindow").textContent=volumeData.base?"Average: "+dateLabel(volumeData.base)+" – "+dateLabel(volumeData.lastBase)+" · 20 prior sessions":"20 prior trading sessions required";
+ $("volumeAvailability").textContent=volumeData.error||(volumeData.availableSessions<21?("Volume archive coverage: "+volumeData.availableSessions+"/21 required sessions. Recent Bhavcopies populate volume history automatically; older closing dates may not have volume data."):(volumeData.total-volumeData.qualified)+" stocks excluded due to missing quantities or a zero average.");
+ renderVolumeTable();
+}
+function renderVolumeTable(){
+ const factor=Number($("volumeFactor").value)||3,q=$("volumeSearch").value.trim().toLowerCase(),sort=$("volumeSort").value;
+ const valid=(volumeData?.rows||[]).filter(r=>Number.isFinite(r.ratio));
+ const top=[...valid].sort((a,b)=>b.ratio-a.ratio||a.label.localeCompare(b.label))[0];
+ const matching=valid.filter(r=>r.ratio>=factor),rows=matching.filter(r=>!q||[r.label,r.company,r.isin].some(v=>String(v||"").toLowerCase().includes(q)));
+ rows.sort((a,b)=>{if(sort==="symbol")return a.label.localeCompare(b.label);const av=a[sort],bv=b[sort],af=Number.isFinite(av),bf=Number.isFinite(bv);return af!==bf?af?-1:1:af&&av!==bv?bv-av:a.label.localeCompare(b.label)});
+ volumeVisible=rows;
+ dashCard("volumeMatches","Stocks meeting threshold",matching.length,">= "+factor+"× average over previous 20 sessions",matching.length?"pos":"");
+ dashCard("volumeCovered","Stocks with valid data",(volumeData?.qualified||0)+" / "+(volumeData?.total||0),"21 session quantities and positive average");
+ dashCard("volumeHighest","Highest volume multiple",top?top.ratio.toFixed(2)+"×":"—",top?top.label+" · "+volumeInteger.format(top.current)+" shares/units":"No valid volume comparison");
+ $("volumeCount").textContent=rows.length+" displayed · "+matching.length+" meet "+factor+"× threshold";
+ const body=$("volumeRows");body.replaceChildren();
+ if(!rows.length){const tr=node("tr"),td=node("td","empty",!valid.length?"No stocks have a complete 21-session volume history for this date.":q?"No matching stocks for this search.":"No stocks meet the selected multiplier.");td.colSpan=5;tr.append(td);body.append(tr)}
+ for(const row of rows){
+   const tr=node("tr"),stock=node("td");stock.append(node("span","indicator-symbol",row.label),node("span","indicator-company",row.company||"—"));tr.append(stock);
+   tr.append(node("td","num",volumeInteger.format(row.current)),node("td","num",volumeAverage.format(row.average)));
+   const ratio=node("td","num");ratio.append(node("span","volume-ratio",row.ratio.toFixed(2)+"×"));tr.append(ratio,node("td","num "+sign(row.change),percent(row.change)));body.append(tr)
+ }
+ $("volumeCsv").disabled=!rows.length;
+}
+function exportVolume(){
+ if(!volumeVisible.length)return;
+ const headers=["Symbol","Company","ISIN","Universe","Closing date","Volume","Previous 20-session average volume","Volume multiple","Daily return (%)","Minimum multiplier","Average start","Average end"];
+ const data=[headers,...volumeVisible.map(r=>[r.label,r.company,r.isin,volumeScopeLabel,volumeData.asOf,r.current,r.average,r.ratio,r.change,Number($("volumeFactor").value),volumeData.base,volumeData.lastBase])];
+ const blob=new Blob(["\uFEFF"+data.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=node("a");
+ a.download="Stock-Story-Volume-"+volumeData.asOf+".csv";a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function saveVolumePrefs(){try{localStorage.setItem("stockstory.volume.settings.v1",JSON.stringify(Object.fromEntries(["volumeScope","volumeFactor","volumeSort"].map(id=>[id,$(id).value]))))}catch(e){}}
+function restoreVolumePrefs(){try{const prefs=JSON.parse(localStorage.getItem("stockstory.volume.settings.v1")||"{}");for(const id of ["volumeScope","volumeFactor","volumeSort"])if([...$(id).options].some(o=>o.value===prefs[id]))$(id).value=prefs[id]}catch(e){}}
 function colorForBenchmark(role){return role==="50"?"#202936":role==="500"?"#b77932":"#0b846d"}
 function makeLines(){const r=rangeState;if(!r||r.error)return [];const stockLimit=plotAll?rankingAll.length:Math.min(50,rankingAll.length),list=rankingAll.slice(0,stockLimit).map((x,i)=>({key:"stock:"+x.key,label:x.label,values:engine.stockSeries(x,r),color:colorAt(i),bench:false}));const seen=new Set();
  for(const [result,role] of [[benchmark50,"50"],[currentSelectedReturn,"selected"],[benchmark500,"500"]]){if(!result||seen.has(result.key))continue;seen.add(result.key);list.push({key:"bench:"+result.key,label:result.label,values:engine.groupSeries(result,r),color:colorForBenchmark(role),bench:true})}return list}
@@ -367,6 +417,10 @@ function init(){
  $("category").addEventListener("change",()=>{applyGroupOptions($("group").value);render()});$("group").addEventListener("change",render);$("period").addEventListener("change",()=>{resetWindow();render()});for(const id of ["from","to"])$(id).addEventListener("change",()=>{backStack=[];render()});for(const id of ["stockLimit","stockMode","strengthLimit","strengthMode"])$(id).addEventListener("change",render);
  $("prevPeriod").onclick=()=>{const w=prevWindow(rangeState);if(!w)return;backStack.push({endAnchor,from:$("from").value,to:$("to").value});applyWindow(w);render()};$("nextPeriod").onclick=()=>{const w=backStack.pop()||futureCustom();if(w){applyWindow(w);render()}};
  $("search").addEventListener("input",renderTable);$("downloadCsv").onclick=exportCSV;
+ restoreVolumePrefs();
+ $("volumeScope").addEventListener("change",()=>{renderVolume();saveVolumePrefs()});
+ for(const id of ["volumeFactor","volumeSort"])$(id).addEventListener("change",()=>{renderVolumeTable();saveVolumePrefs()});
+ $("volumeSearch").addEventListener("input",renderVolumeTable);$("volumeCsv").onclick=exportVolume;
  $("indicatorSearch").addEventListener("input",renderIndicatorTable);for(const id of ["indicatorSort","indicatorDirection"])$(id).addEventListener("change",renderIndicatorTable);$("indicatorCsv").onclick=exportIndicators;
  for(const b of document.querySelectorAll(".collapse"))b.onclick=()=>{const el=$(b.dataset.target);el.hidden=!el.hidden;b.textContent=el.hidden?"Show":"Hide";b.setAttribute("aria-expanded",String(!el.hidden));if(b.dataset.target==="chartBody"){if(el.hidden){$("chartSection").classList.remove("fullscreen");$("fullscreen").textContent="⛶ Full screen"}else queueDraw()}};
  $("showLines").onclick=()=>{hiddenLines.clear();renderLegend();hideTooltip();drawChart()};$("plotAll").onclick=()=>{plotAll=!plotAll;renderChart()};$("fullscreen").onclick=()=>{const chart=$("chartSection");$("chartBody").hidden=false;const toggle=chart.querySelector('[data-target="chartBody"]');toggle.textContent="Hide";toggle.setAttribute("aria-expanded","true");const expanded=chart.classList.toggle("fullscreen");$("fullscreen").textContent=expanded?"Exit full screen":"⛶ Full screen";queueDraw()};

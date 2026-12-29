@@ -33,10 +33,15 @@ jobs:
         continue-on-error: true
         run: python update_constituents.py --workers 3 --retry-unavailable
       - name: Refresh NSE stock and index closing prices
-        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[backfill-rsi]')
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[backfill-rsi]') || contains(github.event.head_commit.message, '[backfill-volume]')
         id: prices
         continue-on-error: true
-        run: python update_prices.py --workers 5
+        run: |
+          if [[ "${{ contains(github.event.head_commit.message, '[backfill-volume]') }}" == "true" ]]; then
+            python update_prices.py --workers 5 --lookback-days 60
+          else
+            python update_prices.py --workers 5
+          fi
       - name: Regenerate pages from current verified snapshots
         run: python update_constituents.py --render-only
       - name: Validate generated snapshot and HTML
