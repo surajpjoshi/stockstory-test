@@ -13,15 +13,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Download and validate official constituent CSVs
+        if: github.event_name != 'push'
         id: sync
         continue-on-error: true
         run: python update_constituents.py --workers 5
@@ -31,9 +33,12 @@ jobs:
         continue-on-error: true
         run: python update_constituents.py --workers 3 --retry-unavailable
       - name: Refresh NSE stock and index closing prices
+        if: github.event_name != 'push'
         id: prices
         continue-on-error: true
         run: python update_prices.py --workers 5
+      - name: Regenerate pages from current verified snapshots
+        run: python update_constituents.py --render-only
       - name: Validate generated snapshot and HTML
         run: python validate_snapshot.py
       - name: Commit data and webpage
@@ -56,7 +61,7 @@ jobs:
         if: steps.prices.outcome == 'failure'
         run: echo "::warning::Some NSE price files were unavailable. Valid cached closing prices were retained."
   deploy-pages:
-    if: always() && (github.event_name == 'push' || needs.update.result == 'success')
+    if: always() && needs.update.result == 'success'
     needs: update
     runs-on: ubuntu-latest
     permissions:

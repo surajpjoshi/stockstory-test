@@ -1,6 +1,13 @@
-# Stock Story v1.0.1
+# Stock Story v1.1
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. This package is an independent rebuild; it does not overwrite or deploy to an existing GitHub repository.
+
+## v1.1 — stock relative strength and RSI
+- The new Stock Relative Strength & RSI section lists **every member of the selected group** independently of the chart period and top-N filter. It uses the latest archived NSE closing session.
+- 1M/3M/6M excess price return against Nifty 50, Nifty 500 and the selected index (or equal-weighted custom/watchlist group), in percentage points. Each horizon uses common calendar comparison boundaries.
+- Daily, weekly and monthly Wilder RSI(14), using the last market session of each calendar week/month. Current partial weekly/monthly candles are included. Missing observations and unresolved archive gaps break the RSI sequence; 15 consecutive valid closes are required. All indicator columns can be sorted and filtered by stock symbol/company, with CSV export.
+- The price downloader now uses an 800-day rolling fetch window to provide around 26 months of history, reusing successful cached sessions. Initial backfill may take time and depends on archive availability. Monthly RSI is blank until 15 monthly closes are available, including for recent IPOs. No adjustment for splits, bonus issues or dividends is applied.
+- GitHub push deployment regenerates both pages from the repository's current database, without fetching or overwriting archived prices. Scheduled/manual runs refresh the longer window.
 
 ## v1.0.1 — hover ranking
 When hovering the comparison chart, all currently visible series (including visible benchmarks) are ranked by the return at that particular trading session, from the highest positive return down through negative returns. Missing observations come last. The tooltip displays the highest 13 visible series and indicates how many more are available; hidden legend series are excluded. Highlighted points follow the same order. No historical data, ranking calculations, or downloader logic was changed.
@@ -56,7 +63,7 @@ If your existing NSE Monitor v2.1 installation already contains newer data:
 
 ## Refresh and hosting
 
-**Update Prices** on Stock Story starts the same incremental official NSE archive downloader. **Update from NSE** in the monitor refreshes constituent lists. The existing local updater checks progress and regenerates both pages, validating their embedded data. If a download fails, verified cached data are retained. The default 400-day archive window does not mean prices already cached are re-downloaded each day. You can also run:
+**Update Prices** on Stock Story starts the same incremental official NSE archive downloader. **Update from NSE** in the monitor refreshes constituent lists. The existing local updater checks progress and regenerates both pages, validating their embedded data. If a download fails, verified cached data are retained. The default 800-day archive window does not mean prices already cached are re-downloaded each day. You can also run:
 ```
 python update_prices.py
 python update_constituents.py

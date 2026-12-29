@@ -180,7 +180,7 @@ def run(args):
     if errors:print("Incomplete price dates:",", ".join(sorted(errors)),flush=True);sys.exit(2)
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--lookback-days",type=int,default=400)
+    p.add_argument("--lookback-days",type=int,default=800)
     p.add_argument("--start")
     p.add_argument("--end")
     p.add_argument("--workers",type=int,default=5,choices=range(1,9))

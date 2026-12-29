@@ -1,4 +1,4 @@
-/* Stock Story v1.0 interactive frontend. No third-party browser dependencies. */
+/* Stock Story v1.1 interactive frontend. No third-party browser dependencies. */
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),E=window.StockStoryEngine;
@@ -56,6 +56,49 @@ function renderTable(){const q=$("search").value.trim().toLowerCase(),rows=ranki
  $("rankingCount").textContent=rows.length+" of "+rankingAll.length+" selected stocks";$("downloadCsv").disabled=!rows.length;
 }
 function chooseRows(r,ranked){const result=engine.rankRows(ranked.priced,$("stockMode").value,$("stockLimit").value);rankingAll=result.rows.map((x,i)=>({...x,rank:i+1}));$("stockNote").textContent=ranked.priced.length+" priced / "+ranked.total+" members · "+result.matching+" matching";$("rankingSubtitle").textContent=(selected?.label||"Selected group")+" · "+result.rows.length+" of "+result.matching+" matching stocks · Rs closing prices, relative return in percentage points";$("missingDetails").hidden=!ranked.missing.length;$("missingTitle").textContent=ranked.missing.length+" missing comparison price(s)";$("missingList").textContent=ranked.missing.map(x=>x.label).join(", ");renderTable()}
+// Dedicated latest-close indicators, not constrained by the chart's top-N filter.
+let indicatorData=null,indicatorVisible=[];
+function indicatorValue(row,index){return index<9?row.relative[index]:row.rsi[index-9]?.value}
+function indicatorClass(v){return v>=70?"above":v>=50?"mid":v>=30?"weak":"below"}
+function renderIndicatorTable(){
+ const q=$("indicatorSearch").value.trim().toLowerCase(),sort=$("indicatorSort").value,asc=$("indicatorDirection").value==="asc";
+ const rows=(indicatorData?.rows||[]).filter(r=>!q||[r.label,r.company,r.isin].some(v=>String(v||"").toLowerCase().includes(q)));
+ rows.sort((a,b)=>{
+   if(sort==="symbol")return (asc?1:-1)*a.label.localeCompare(b.label);
+   const av=indicatorValue(a,Number(sort)),bv=indicatorValue(b,Number(sort)),af=Number.isFinite(av),bf=Number.isFinite(bv);
+   return af!==bf?af?-1:1:af&&av!==bv?(asc?av-bv:bv-av):a.label.localeCompare(b.label)
+ });
+ indicatorVisible=rows;const body=$("indicatorRows");body.replaceChildren();
+ if(!rows.length){const tr=node("tr"),td=node("td","empty",selected?"No matching member stocks.":"Select a group to view its members.");td.colSpan=13;tr.append(td);body.append(tr)}
+ for(const row of rows){
+   const tr=node("tr"),stock=node("td");stock.append(node("span","indicator-symbol",row.label),node("span","indicator-company",row.company||"—"));stock.title=row.company||row.label;tr.append(stock);
+   for(const v of row.relative){const td=node("td","num return-col "+sign(v),percent(v,""));if(!Number.isFinite(v))td.title="Missing stock or benchmark closing prices";tr.append(td)}
+   for(const rsi of row.rsi){const td=node("td","num");const v=rsi.value,valid=Number.isFinite(v);td.append(node("span",valid?"rsi-pill "+indicatorClass(v):"rsi-none",valid?v.toFixed(2):"—"));td.title=valid?rsi.bars+" consecutive closing periods":rsi.bars+" consecutive closing periods; at least 15 required";tr.append(td)}
+   body.append(tr)
+ }
+ $("indicatorCount").textContent=rows.length+" of "+(indicatorData?.rows.length||0)+" member stocks · all members, independent of chart ranking";
+ $("indicatorCsv").disabled=!rows.length;
+}
+function renderIndicators(){
+ indicatorData=selected?engine.stockIndicators(selected):null;
+ const groupName=selected?.label||"Selected group",date=engine.latest,rows=indicatorData?.rows||[];
+ $("indicatorSubtitle").textContent=groupName+" · latest NSE closing session "+dateLabel(date)+(selected?.kind==="custom"?" · equal-weighted group benchmark":" · official index benchmark");
+ $("indicatorSectorHead").textContent="vs "+groupName+" (pp)";
+ const ranges=indicatorData?.ranges||[];
+ $("indicatorWindows").textContent=ranges.map((r,i)=>E.INDICATOR_PERIODS[i]+": "+(r.error?"Unavailable":dateLabel(r.base))).join(" · ")+(date?" → "+dateLabel(date):"");
+ const available=E.RSI_PERIODS.map((frame,i)=>frame+" "+rows.filter(r=>Number.isFinite(r.rsi[i].value)).length+"/"+rows.length);
+ const completeRS=rows.filter(r=>r.relative.every(Number.isFinite)).length;
+ $("indicatorAvailability").textContent=rows.length?"Full RS coverage: "+completeRS+"/"+rows.length+" · RSI available: "+available.join(", ")+(rows.every(r=>r.rsi[2].value===null)?" · Monthly RSI requires at least 15 valid monthly closes. Run Update Prices to extend the archive.":""):"";
+ renderIndicatorTable();
+}
+function exportIndicators(){
+ if(!indicatorVisible.length)return;
+ const group=selected?.label||"",headers=["Symbol","Company","ISIN","Group","As of",...["Nifty 50","Nifty 500",group].flatMap(b=>E.INDICATOR_PERIODS.map(p=>"Vs "+b+" "+p+" (pp)")),"Daily RSI(14)","Weekly RSI(14)","Monthly RSI(14)"];
+ const precision=v=>Number.isFinite(v)?Number(v.toFixed(6)):"";
+ const data=[headers,...indicatorVisible.map(r=>[r.label,r.company,r.isin,group,engine.latest,...r.relative.map(precision),...r.rsi.map(x=>precision(x.value))])];
+ const blob=new Blob(["\uFEFF"+data.map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=node("a");
+ a.download="Stock-Story-RS-RSI-"+group.replace(/[^a-z0-9-]+/gi,"-")+"-"+engine.latest+".csv";a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 function colorForBenchmark(role){return role==="50"?"#202936":role==="500"?"#b77932":"#0b846d"}
 function makeLines(){const r=rangeState;if(!r||r.error)return [];const stockLimit=plotAll?rankingAll.length:Math.min(50,rankingAll.length),list=rankingAll.slice(0,stockLimit).map((x,i)=>({key:"stock:"+x.key,label:x.label,values:engine.stockSeries(x,r),color:colorAt(i),bench:false}));const seen=new Set();
  for(const [result,role] of [[benchmark50,"50"],[currentSelectedReturn,"selected"],[benchmark500,"500"]]){if(!result||seen.has(result.key))continue;seen.add(result.key);list.push({key:"bench:"+result.key,label:result.label,values:engine.groupSeries(result,r),color:colorForBenchmark(role),bench:true})}return list}
@@ -95,7 +138,7 @@ function render(){
  updateNavigation(r);const signature=JSON.stringify([selected?.key,r.base,r.end,$("stockLimit").value,$("stockMode").value]);if(signature!==lastSignature){plotAll=false;hiddenLines.clear();lastSignature=signature}
  const ranked=selected&&!r.error?engine.stockRanking(selected,r):{assets:[],priced:[],missing:[],total:selected?engine.members(selected).length:0};
  currentSelectedReturn=selected&&!r.error?engine.groupResult(selected,r):null;benchmark50=!r.error?engine.groupResult(engine.benchmark50,r):null;benchmark500=!r.error?engine.groupResult(engine.benchmark500,r):null;
- $("groupNote").textContent=selected?engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category+(selected.status==="monthly"?" · month-end list":"")):"Create a group using Manage indices & lists.";benchmarkCard("benchmark50",engine.benchmark50,benchmark50);benchmarkCard("benchmarkSelected",selected,currentSelectedReturn,ranked);benchmarkCard("benchmark500",engine.benchmark500,benchmark500);warnings(r,ranked);renderStrength(r);chooseRows(r,ranked);renderChart();if(stateReady)persistView();
+ $("groupNote").textContent=selected?engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category+(selected.status==="monthly"?" · month-end list":"")):"Create a group using Manage indices & lists.";benchmarkCard("benchmark50",engine.benchmark50,benchmark50);benchmarkCard("benchmarkSelected",selected,currentSelectedReturn,ranked);benchmarkCard("benchmark500",engine.benchmark500,benchmark500);warnings(r,ranked);renderStrength(r);chooseRows(r,ranked);renderChart();renderIndicators();if(stateReady)persistView();
 }
 function csvCell(v){if(typeof v==="number")return Number.isFinite(v)?String(v):"";let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function exportCSV(){if(!selectionRows.length||rangeState.error)return;const data=[["Rank","Symbol","Company","ISIN","Group","Base Date","End Date","Base Close","End Close","Return %","Vs Nifty 50 (pp)","Vs Sector (pp)"]];for(const x of selectionRows)data.push([x.rank,x.label,x.company,x.isin,selected?.label,rangeState.base,rangeState.end,x.base,x.end,Number(x.change.toFixed(6)),benchmark50?Number((x.change-benchmark50.change).toFixed(6)):"",currentSelectedReturn?Number((x.change-currentSelectedReturn.change).toFixed(6)):""]);
@@ -122,6 +165,7 @@ function init(){
  $("category").addEventListener("change",()=>{applyGroupOptions($("group").value);render()});$("group").addEventListener("change",render);$("period").addEventListener("change",()=>{resetWindow();render()});for(const id of ["from","to"])$(id).addEventListener("change",()=>{backStack=[];render()});for(const id of ["stockLimit","stockMode","strengthLimit","strengthMode"])$(id).addEventListener("change",render);
  $("prevPeriod").onclick=()=>{const w=prevWindow(rangeState);if(!w)return;backStack.push({endAnchor,from:$("from").value,to:$("to").value});applyWindow(w);render()};$("nextPeriod").onclick=()=>{const w=backStack.pop()||futureCustom();if(w){applyWindow(w);render()}};
  $("search").addEventListener("input",renderTable);$("downloadCsv").onclick=exportCSV;
+ $("indicatorSearch").addEventListener("input",renderIndicatorTable);for(const id of ["indicatorSort","indicatorDirection"])$(id).addEventListener("change",renderIndicatorTable);$("indicatorCsv").onclick=exportIndicators;
  for(const b of document.querySelectorAll(".collapse"))b.onclick=()=>{const el=$(b.dataset.target);el.hidden=!el.hidden;b.textContent=el.hidden?"Show":"Hide";b.setAttribute("aria-expanded",String(!el.hidden));if(b.dataset.target==="chartBody"){if(el.hidden){$("chartSection").classList.remove("fullscreen");$("fullscreen").textContent="⛶ Full screen"}else queueDraw()}};
  $("showLines").onclick=()=>{hiddenLines.clear();renderLegend();hideTooltip();drawChart()};$("plotAll").onclick=()=>{plotAll=!plotAll;renderChart()};$("fullscreen").onclick=()=>{const chart=$("chartSection");$("chartBody").hidden=false;const toggle=chart.querySelector('[data-target="chartBody"]');toggle.textContent="Hide";toggle.setAttribute("aria-expanded","true");const expanded=chart.classList.toggle("fullscreen");$("fullscreen").textContent=expanded?"Exit full screen":"⛶ Full screen";queueDraw()};
  $("chartCanvas").addEventListener("pointermove",e=>{if(!layout||!lineData.length)return;const b=$("chartCanvas").getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(x<layout.left||x>layout.w-layout.right||y<layout.top||y>layout.h-layout.bottom){hideTooltip();drawChart();return}showTooltip(Math.round((x-layout.left)/layout.pw*(layout.n-1)),y)});$("chartCanvas").addEventListener("pointerleave",()=>{hideTooltip();drawChart()});$("chartCanvas").addEventListener("keydown",e=>{if(!layout)return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();showTooltip((hoverIndex??0)+(e.key==="ArrowLeft"?-1:1))}if(e.key==="Escape"){hideTooltip();drawChart()}});

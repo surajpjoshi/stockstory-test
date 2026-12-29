@@ -12,6 +12,23 @@ function shiftMonths(s,n){const d=new Date(s+"T00:00:00Z"),day=d.getUTCDate();d.
 function dayDiff(a,b){return Math.round((Date.parse(b+"T00:00:00Z")-Date.parse(a+"T00:00:00Z"))/86400000)}
 function returnPct(base,end){if(!validPrice(base)||!validPrice(end))return null;const p=(end/base-1)*100;return Math.abs(p)<1e-10?0:p}
 function compare(a,b,direction){return direction==="low"?a.change-b.change||a.label.localeCompare(b.label):b.change-a.change||a.label.localeCompare(b.label)}
+// Wilder RSI: seed with the arithmetic mean of the first 14 changes,
+ // then apply Wilder smoothing. A missing observation starts a new segment.
+ function wilderRSI(closes,period=14){
+   let previous=null,gain=0,loss=0,count=0;
+   for(const close of closes){
+     if(!validPrice(close)){previous=null;gain=loss=count=0;continue}
+     if(previous===null){previous=close;continue}
+     const diff=close-previous,up=Math.max(diff,0),down=Math.max(-diff,0);previous=close;
+     if(count<period){gain+=up;loss+=down;count++;if(count===period){gain/=period;loss/=period}}
+     else {gain=(gain*(period-1)+up)/period;loss=(loss*(period-1)+down)/period}
+   }
+   if(count<period)return null;
+   if(loss===0)return gain===0?50:100;
+   return 100-100/(1+gain/loss);
+ }
+ const INDICATOR_PERIODS=["1M","3M","6M"];
+ const RSI_PERIODS=["daily","weekly","monthly"];
 function createEngine(snapshot,history){
  const official=(snapshot.indices||[]).map(i=>({...i,kind:"official",label:i.name,key:i.id})),dates=history.dates||[],datePos=new Map(dates.map((d,i)=>[d,i])),coverage=history.coverage||{},stockPrices=history.stocks||{},indexPrices=history.indices||{},latest=dates.at(-1)||null,earliest=dates[0]||null;
  const indexMap=new Map(official.map(i=>[i.id,i])),symbolMap=new Map(),aliasMap=new Map(),memberMaster=new Map();
@@ -68,7 +85,46 @@ function createEngine(snapshot,history){
  function stockSeries(x,r){return r.dates.map((_,j)=>returnPct(x.base,x.record?.closes?.[r.baseIndex+j]))}
  function strength(groups,r,mode="high",limit=10){const priced=[],missing=[];for(const g of groups){const row=groupResult(g,r);if(row)priced.push(row);else missing.push(g)}return {...rankRows(priced,mode,limit),priced,missing,total:groups.length}}
  const benchmark50=official.find(i=>nrm(i.name)==="NIFTY 50"),benchmark500=official.find(i=>nrm(i.name)==="NIFTY 500");
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered};
+ // Use the final *market session* of each calendar period, never the last
+ // available stock price when that security is missing on the final session.
+ // The current week/month is included as a live, incomplete candle.
+ const rsiCache=new Map(),rsiPlans=new Map();
+ function rsiPlan(frame){
+   if(rsiPlans.has(frame))return rsiPlans.get(frame);
+   const bucket=d=>frame==="daily"?d:frame==="monthly"?d.slice(0,7):shiftDays(d,-((new Date(d+"T00:00:00Z").getUTCDay()+6)%7));
+   const positions=[];
+   for(let j=0;j<dates.length;j++){
+     if(j===dates.length-1||bucket(dates[j])!==bucket(dates[j+1]))positions.push(j);
+   }
+   const plan=positions.map((pos,k)=>({pos,date:dates[pos],breakBefore:k>0&&!covered(dates[positions[k-1]],dates[pos])||coverage[dates[pos]]?.stocks!=="ok"}));
+   rsiPlans.set(frame,plan);return plan;
+ }
+ function stockRSI(asset,frame){
+   if(!asset?.record||!RSI_PERIODS.includes(frame))return {value:null,bars:0};
+   const key=asset.key+"|"+frame;if(rsiCache.has(key))return rsiCache.get(key);
+   const closes=[];let bars=0;
+   for(const item of rsiPlan(frame)){
+     if(item.breakBefore){closes.push(null);bars=0}
+     const close=coverage[item.date]?.stocks==="ok"?asset.record.closes?.[item.pos]:null;
+     closes.push(close);bars=validPrice(close)?bars+1:0;
+   }
+   const result={value:wilderRSI(closes),bars};rsiCache.set(key,result);return result;
+ }
+ // Same endpoint return convention as the existing ranking summary (pp).
+ // Independent of the chart period: indicators use the latest archived close.
+ function stockIndicators(group){
+   const ranges=INDICATOR_PERIODS.map(period=>range(period));
+   const benchmarks=[benchmark50,benchmark500,group].map(g=>ranges.map(r=>groupResult(g,r)));
+   const rows=members(group).map(asset=>{
+     const returns=ranges.map(r=>assetReturn(asset,r)?.change??null);
+     const relative=benchmarks.flatMap(b=>b.map((result,i)=>result&&returns[i]!==null?returns[i]-result.change:null));
+     const rsi=RSI_PERIODS.map(frame=>stockRSI(asset,frame));
+     return {...asset,returns,relative,rsi};
+   });
+   return {rows,ranges,benchmarks,asOf:latest};
+ }
+
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI};
 }
-return {PERIODS,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
+return {PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });

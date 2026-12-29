@@ -24,3 +24,40 @@ const days=["2026-01-01","2026-01-02","2026-01-03"],f=E.createEngine(fixture,{da
 const fr=f.range("Custom",null,days[0],days[2]),cg=f.customGroups([{id:"g",name:"Group",symbols:["ONE","TWO","MISSING"]}])[0],cv=f.groupResult(cg,fr);
 near(cv.change,5);assert.equal(cv.priced,2);assert.equal(cv.total,3);assert.equal(f.groupSeries(cv,fr)[1],null);near(f.groupSeries(cv,fr)[2],5);assert.equal(f.stockRanking(f.official[0],fr).missing.length,1);
 console.log("Stock Story calculations passed: exact real NSE benchmarks and ranks, all eight ranges, normalized series, gain/loss sorting, fixed-cohort custom returns, missing data, duplicate members and combined group strength.");
+
+const indicators=e.stockIndicators(pharma);
+assert.equal(indicators.rows.length,e.members(pharma).length);
+assert.equal(indicators.ranges.length,3);
+for(const stock of indicators.rows){
+ for(let k=0;k<9;k++){
+  const range=indicators.ranges[k%3],bench=[e.benchmark50,e.benchmark500,pharma][Math.floor(k/3)],actual=e.groupResult(bench,range);
+  const closes=stock.record?.closes,change=closes?E.returnPct(closes[range.baseIndex],closes[range.endIndex]):null;
+  if(actual&&change!==null)near(stock.relative[k],change-actual.change);else assert.strictEqual(stock.relative[k],null);
+ }
+ assert.equal(stock.rsi.length,3);
+ for(const x of stock.rsi)assert(x.value===null||x.value>=0&&x.value<=100);
+ assert.strictEqual(stock.rsi[2].value,null,"14 monthly closes are insufficient");
+}
+const inc=Array.from({length:20},(_,i)=>i+100),dec=[...inc].reverse();
+near(E.wilderRSI(inc),100);near(E.wilderRSI(dec),0);near(E.wilderRSI(Array(20).fill(100)),50);
+assert.strictEqual(E.wilderRSI(inc.slice(0,14)),null);
+assert.strictEqual(E.wilderRSI([...inc,null,100,101]),null);
+near(E.wilderRSI([...inc,null,...dec]),0);
+// Seed RSI and apply a single Wilder update using a hand-calculated result.
+const changes=[1,-1,2,-2,3,-3,4,-4,5,-5,6,-6,7,-7,7],seq=[100];
+for(const change of changes)seq.push(seq.at(-1)+change);
+near(E.wilderRSI(seq),100-100/(1+(2*13+7)/(2*13)));
+const allDates=[],coverage={};for(let d="2025-01-01";d<="2026-04-17";d=E.shiftDays(d,1)){
+ const dow=new Date(d+"T00:00:00Z").getUTCDay(), trading=dow!==0&&dow!==6;
+ coverage[d]={index:trading?"ok":"missing",stocks:trading?"ok":"not_checked"};if(trading)allDates.push(d)
+}
+const closes=allDates.map((_,i)=>100+i),one=e.official[0];
+const stockFixture={indices:[{id:"g",name:"Nifty 50",stocks:[{symbol:"ONE",isin:"123"}]}]};
+const re=E.createEngine(stockFixture,{dates:allDates,coverage,stocks:{"123":{symbol:"ONE",closes}},indices:{g:{closes}}});
+const a=re.members(re.official[0])[0];near(re.stockRSI(a,"daily").value,100);near(re.stockRSI(a,"weekly").value,100);near(re.stockRSI(a,"monthly").value,100);assert.equal(re.stockRSI(a,"monthly").bars,16);
+// A missing month-end stock close does not search backwards to substitute a stale price.
+const missingCloses=closes.slice();missingCloses[allDates.indexOf("2026-03-31")]=null;
+const miss=E.createEngine(stockFixture,{dates:allDates,coverage,stocks:{"123":{symbol:"ONE",closes:missingCloses}},indices:{g:{closes}}});
+assert.strictEqual(miss.stockRSI(miss.members(miss.official[0])[0],"monthly").value,null);
+assert.equal(miss.stockRSI(miss.members(miss.official[0])[0],"monthly").bars,1);
+console.log("RS and Wilder RSI verified: nine exact NSE excess returns; seed, smoothing, flat/gain/loss, missing prices, 16-month calendar candles and incomplete history.");

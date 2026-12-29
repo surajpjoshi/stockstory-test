@@ -28,7 +28,7 @@ class El{
 const ids={};
 for(const m of html.matchAll(/<([a-z][\w-]*)\b[^>]*?\bid="([^"]+)"[^>]*>/gi)){ids[m[2]]=new El(m[1]);if(/\bhidden\b/.test(m[0]))ids[m[2]].hidden=true}
 for(const m of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)){const el=ids[m[1]];for(const o of m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)){const opt=new El("option");opt.value=o[1].match(/value="([^"]*)"/)?.[1]||o[2];opt.textContent=o[2].replaceAll("&gt;",">").replaceAll("&lt;","<");el.append(opt);if(/\bselected\b/.test(o[1]))el.value=opt.value}}
-const collapses=["benchmarkBody","strengthBody","chartBody","rankingBody"].map(target=>{const el=new El("button");el.dataset.target=target;return el});
+const collapses=["benchmarkBody","strengthBody","chartBody","rankingBody","indicatorsBody"].map(target=>{const el=new El("button");el.dataset.target=target;return el});
 ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];
 const document={getElementById:id=>ids[id]||null,createElement:t=>new El(t),querySelectorAll:()=>collapses,addEventListener(){},body:new El("body")};
 const local=new Map([["nse-index-monitor.my-sectors.v1",JSON.stringify([{id:"custom-example",name:"Cyber Security",symbols:["QUICKHEAL","TAC","TECHD","EMUDHRA","IVALUE","ADSL","SECURKLOUD","SAKSOFT","UNKNOWN-SYMBOL"]}])],["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
@@ -72,13 +72,24 @@ ids.stockLimit.value="20";ids.stockLimit.fire("change");assert(ids.chartLegend.c
 assertHoverOrder(2,20);assertHoverOrder(r.dates.length-1,20);
 ids.stockLimit.value="10";ids.stockLimit.fire("change");
 console.log("Hover ranking verified: date-specific descending returns, benchmarks, hidden series, and highest-13 limit.");
+assert.equal(ids.indicatorRows.children.length,engine.members(group).length);
+assert(ids.indicatorSectorHead.textContent.includes("Nifty Pharma"));assert(ids.indicatorAvailability.textContent.includes("Monthly RSI requires"));
+const sampleIndicator=ids.indicatorRows.children[0];assert.equal(sampleIndicator.children.length,13);assert.equal(sampleIndicator.children[12].textContent,"—");
+ids.indicatorSearch.value="BIOCON";ids.indicatorSearch.fire("input");assert.equal(ids.indicatorRows.children.length,1);assert(ids.indicatorRows.children[0].children[0].textContent.includes("BIOCON"));
+ids.indicatorSearch.value="";ids.indicatorSearch.fire("input");
+ids.indicatorSort.value="9";ids.indicatorSort.fire("change");
+const finiteRSI=ids.indicatorRows.children.map(r=>Number(r.children[10].textContent)).filter(Number.isFinite);assert(finiteRSI.every((v,i)=>i===0||finiteRSI[i-1]>=v));
+ids.indicatorDirection.value="asc";ids.indicatorDirection.fire("change");
+const ascending=ids.indicatorRows.children.map(r=>Number(r.children[10].textContent)).filter(Number.isFinite);assert(ascending.every((v,i)=>i===0||ascending[i-1]<=v));
+ids.indicatorCsv.click();assert(downloadBlob);
+downloadBlob.text().then(csv=>{assert(csv.includes("Vs Nifty 500 6M (pp)"));assert(csv.includes("Monthly RSI(14)"))}).catch(e=>{console.error(e);process.exitCode=1});
 const initialRange=ids.rangeNote.textContent;ids.prevPeriod.click();assert.notEqual(ids.rangeNote.textContent,initialRange);ids.nextPeriod.click();assert.equal(ids.rangeNote.textContent,initialRange);
 ids.period.value="Custom";ids.period.fire("change");ids.from.value="2026-11-27";ids.from.fire("change");ids.to.value="2026-12-28";ids.to.fire("change");assert.equal(ids.benchmarkSelected.children[1].textContent,"+8.83%");
 ids.search.value="BIOCON";ids.search.fire("input");assert.equal(ids.rankingRows.children.length,1);assert.equal(ids.rankingRows.children[0].children[1].textContent,"BIOCON");ids.downloadCsv.click();assert(downloadBlob);ids.search.value="";ids.search.fire("input");
 ids.category.value="Sectoral";ids.category.fire("change");assert.equal(ids.group.options.length,34);ids.strengthRows.children[0].click();assert(ids.chartTitle.textContent.includes(ids.group.options[ids.group.selectedIndex].text));
 ids.category.value="custom";ids.category.fire("change");assert.equal(ids.group.options.length,1);assert(ids.benchmarkSelected.children[2].textContent.includes("8/9"));assert.equal(ids.missingDetails.hidden,false);assert(ids.missingList.textContent.includes("UNKNOWN-SYMBOL"));
 ids.period.value="1D";ids.period.fire("change");assert.equal(ids.benchmarkSelected.children[2].textContent,"Equal-weighted · 8/9 members priced");
-ids.category.value="watch";ids.category.fire("change");assert.equal(ids.group.options.length,1);assert.equal(ids.rankingRows.children.length,2);
+ids.category.value="watch";ids.category.fire("change");assert.equal(ids.group.options.length,1);assert.equal(ids.rankingRows.children.length,2);assert.equal(ids.indicatorRows.children.length,2);assert(ids.indicatorSectorHead.textContent.includes("My Stocks"));
 ids.category.value="combined";ids.category.fire("change");assert.equal(ids.group.options.length,109);
 ids.stockMode.value="loss";ids.stockMode.fire("change");for(const row of ids.rankingRows.children)if(row.children.length===8)assert(row.children[5].textContent.startsWith("-"));
 ids.fullscreen.click();assert(ids.chartSection.classList.contains("fullscreen"));ids.fullscreen.click();assert(!ids.chartSection.classList.contains("fullscreen"));collapses[0].click();assert(ids.benchmarkBody.hidden);collapses[0].click();assert(!ids.benchmarkBody.hidden);
