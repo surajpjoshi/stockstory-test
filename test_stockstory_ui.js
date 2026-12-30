@@ -25,10 +25,11 @@ class El{
  getBoundingClientRect(){return {left:0,top:0,width:1200,height:425}}
  querySelector(q){return collapses.find(x=>q.includes(x.dataset.target))}
 }
-const ids={};
+function makeControls(){const ids={};
 for(const m of html.matchAll(/<([a-z][\w-]*)\b[^>]*?\bid="([^"]+)"[^>]*>/gi)){ids[m[2]]=new El(m[1]);if(/\bhidden\b/.test(m[0]))ids[m[2]].hidden=true}
 for(const m of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)){const el=ids[m[1]];for(const o of m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)){const opt=new El("option");opt.value=o[1].match(/value="([^"]*)"/)?.[1]||o[2];opt.textContent=o[2].replaceAll("&gt;",">").replaceAll("&lt;","<");el.append(opt);if(/\bselected\b/.test(o[1]))el.value=opt.value}}
-const collapses=["benchmarkBody","strengthBody","chartBody","rankingBody","indicatorsBody"].map(target=>{const el=new El("button");el.dataset.target=target;return el});
+const collapses=["benchmarkBody","strengthBody","chartBody","rankingBody","volumeBody","indicatorsBody"].map(target=>{const el=new El("button");el.dataset.target=target;return el});return {ids,collapses}}
+let {ids,collapses}=makeControls();
 // Test-only volume fixtures; never written to the project's NSE snapshot.
 const volFixture=JSON.parse(scripts[1]),volConstituents=JSON.parse(scripts[0]);
 const volPharma=volConstituents.indices.find(i=>i.name==="Nifty Pharma"),volMembers=volPharma.stocks.filter(s=>volFixture.stocks[s.isin]).slice(0,2);
@@ -153,3 +154,35 @@ ids.fullscreen.click();assert(ids.chartSection.classList.contains("fullscreen"))
 ids.updatePrices.click();assert(ids.updateMessage.textContent.includes("start_dashboard.bat"));
 ids.manageLink.click();assert(ids.updateMessage.textContent.includes("standalone preview"));
 downloadBlob.text().then(csv=>{assert(csv.includes("BIOCON"));assert(csv.includes("Vs Nifty 50 (pp)"));console.log("Stock Story UI tests passed: real benchmark and ranking rendering, chart drawing/tooltip/legend, navigation, custom dates, filter/search/export, sector drilldown, custom groups, watchlist, combined universe, collapse/full-screen, and manual-update instructions.")}).catch(e=>{console.error(e);process.exitCode=1})
+
+// Persist and reload every group of filters on a fresh DOM and session.
+const change=(id,value,event="change")=>{ids[id].value=value;ids[id].fire(event)};
+const capture=names=>Object.fromEntries(names.map(id=>[id,ids[id].value]));
+const check=expected=>{for(const [id,v] of Object.entries(expected))assert.equal(ids[id].value,v,id)};
+function reopen(hash="",pricesSource=scripts[1],legacySession=new Map(),preferences=local){
+ ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;
+ const fresh={...context,location:{...context.location,hash},localStorage:store(preferences),sessionStorage:store(legacySession)};
+ fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[3],fresh);return fresh;
+}
+ids.dashboardTab.click();
+change("dashScope","Thematic");change("dashGroupLimit","3");change("dashStockLimit","10");change("dashRS","2");ids.dashPrev.click();
+const dashPrefs=capture(["dashScope","dashGroupLimit","dashStockLimit","dashRS","dashEnd"]);
+ids.performanceTab.click();change("category","Sectoral");change("group",group.key);change("period","Custom");change("from","2026-11-27");change("to","2026-12-24");change("stockLimit","20");change("stockMode","high");change("strengthLimit","5");change("strengthMode","low");change("search","BIOCON","input");collapses[0].click();
+const perfPrefs=capture(["category","group","period","from","to","stockLimit","stockMode","strengthLimit","strengthMode","search"]);
+const originalLegend=ids.chartLegend.children[0].children[0];originalLegend.click();
+ids.technicalTab.click();change("technicalEnd","2026-12-24");change("volumeScope","nifty500");change("volumeFactor","1.5");change("volumeSort","symbol");change("volumeSearch","TCS","input");change("indicatorSearch","BIOCON","input");change("indicatorSort","9");change("indicatorDirection","asc");
+const techPrefs=capture(["technicalEnd","volumeScope","volumeFactor","volumeSort","volumeSearch","indicatorSearch","indicatorSort","indicatorDirection"]);
+ids.historyTab.click();change("histMode","stocks");change("histScope","group");change("histGroup",group.key);change("histWindow","30D");change("histPeriod","1W");change("histTop","5");change("histEnd","2026-12-24");change("histThreshold","70");change("histFilter","leaders");change("histSort","average");change("histPageSize","10");change("histSearch","BIOCON","input");change("histSession",ids.histSession.options[5].value);
+const histPrefs=capture(["histMode","histScope","histGroup","histWindow","histPeriod","histTop","histEnd","histThreshold","histFilter","histSort","histPageSize","histSearch","histSession"]);
+reopen();assert.equal(ids.historyPage.hidden,false);check(histPrefs);ids.dashboardTab.click();check(dashPrefs);ids.performanceTab.click();check(perfPrefs);assert(ids.benchmarkBody.hidden);assert.equal(ids.chartLegend.children[0].children[0].attributes["aria-pressed"],"false");ids.technicalTab.click();check(techPrefs);ids.historyTab.click();check(histPrefs);
+// Latest dates must roll forward without changing explicit history/custom dates.
+ids.dashboardTab.click();ids.dashLatest.click();ids.technicalTab.click();ids.technicalLatest.click();ids.historyTab.click();ids.histLatest.click();
+const newer=JSON.parse(scripts[1]);const newDate=E.shiftDays(newer.dates.at(-1),1);newer.dates.push(newDate);newer.coverage[newDate]={index:"ok",stocks:"ok",volume:"ok"};for(const a of [...Object.values(newer.indices),...Object.values(newer.stocks)])a.closes.push(a.closes.at(-1));
+reopen("#history",JSON.stringify(newer));assert.equal(ids.histEnd.value,newDate);assert.equal(ids.histSession.value,newDate);ids.dashboardTab.click();assert.equal(ids.dashEnd.value,newDate);ids.technicalTab.click();assert.equal(ids.technicalEnd.value,newDate);ids.performanceTab.click();assert.equal(ids.to.value,perfPrefs.to);assert.equal(ids.from.value,perfPrefs.from);
+// Existing v1.4.2 sessionStorage settings migrate; invalid option falls back.
+const oldSession=new Map([["stockstory.view.v1",JSON.stringify({category:"Sectoral",group:group.key,period:"3M",stockLimit:"15",strengthMode:"not-valid"})]]);
+const newStorage=new Map();
+reopen("#performance",scripts[1],oldSession,newStorage);assert.equal(ids.period.value,"3M");assert.equal(ids.stockLimit.value,"15");assert.equal(ids.strengthMode.value,"high");assert(newStorage.has("stockstory.view.v1"));
+reopen("#performance",scripts[1],new Map(),newStorage);assert.equal(ids.period.value,"3M");assert.equal(ids.stockLimit.value,"15");
+reopen("#dashboard",scripts[1],new Map(),new Map([["stockstory.view.v1","malformed"]]));assert.equal(ids.dashGroupLimit.value,"5");
+console.log("Filter persistence passed: Dashboard, Performance, Technical/volume, historical ranking/session, chart visibility, new session, legacy migration and latest date rollover.");

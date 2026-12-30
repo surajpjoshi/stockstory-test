@@ -1,4 +1,4 @@
-# Stock Story v1.4.2
+# Stock Story v1.4.3
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
 
@@ -87,6 +87,12 @@ If your existing NSE Monitor v2.1 installation already contains newer data:
 3. Copy the old, newer `data/constituents.json` and `data/price_history.json` into this project's data folder, replacing the bundled baseline only. Do not overwrite newer snapshots with older ones.
 4. Run `python update_constituents.py --render-only` and then `python validate_snapshot.py` in the new folder.
 5. Launch with the same browser and localhost port (8765) to access existing localStorage lists, or restore the saved backups from the NSE Monitor module.
+
+## Remember last-used filters (v1.4.3)
+
+Filter changes are saved automatically in browser local storage and restored on refresh or a later visit; no Save button is needed. This includes the Dashboard's universe, ranking limits, date and RS period; Performance filters, timeline navigation, search and chart display options; Technical Overview date, RS/RSI sorting/search, volume universe, threshold and search; historical ranking scope, time windows, threshold, sort, search, table page and selected session; and Data Management category, index/constituent search, status, sort, personal-list search, selected sector, membership-change filters and Gainers & Losers filters.
+
+The existing shared index/group selector still applies to both Performance and Technical Overview. Latest-session selections move forward when NSE data is refreshed; explicitly chosen past dates and custom ranges remain fixed while available. Invalid saved choices (e.g. removed sectors or unavailable dates) fall back safely to valid selections. The initial defaults are used on a first visit, and clearing site data or using another browser/device starts with that browser's own settings. Nothing is uploaded to NSE or GitHub as part of preference saving. The watchlist and custom-sector storage keys are unchanged.
 
 ## Refresh and hosting
 

@@ -5,6 +5,7 @@ const html=fs.readFileSync('nse-monitor.html','utf8');
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 class El {
   constructor(tag){this.tagName=tag;this.children=[];this.textContent='';this.value='';this.className='';this.listeners={};this.attributes={};this.style={setProperty(){}}}
+  get options(){return this.children.filter(e=>e.tagName==='option')}
   append(...els){this.children.push(...els)}
   replaceChildren(...els){this.children=[...els]}
   setAttribute(k,v){this.attributes[k]=v}
@@ -15,8 +16,10 @@ class El {
   scrollIntoView(){}
   remove(){}
 }
-const ids={};for(const m of html.matchAll(/\bid="([^"]+)"/g))ids[m[1]]=new El('div');
-ids['nse-data'].textContent=scripts[0];ids['price-data'].textContent=scripts[1];ids.statusFilter.value='all';ids.sort.value='name';
+function makeControls(){const ids={};for(const m of html.matchAll(/<([a-z][\w-]*)\b[^>]*?\bid="([^"]+)"[^>]*>/gi))ids[m[2]]=new El(m[1]);
+for(const m of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)){const el=ids[m[1]];for(const o of m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)){const opt=new El("option");opt.value=o[1].match(/value="([^"]*)"/)?.[1]||o[2];opt.textContent=o[2];el.append(opt);if(!el.value||/\bselected\b/.test(o[1]))el.value=opt.value}}
+ids['nse-data'].textContent=scripts[0];ids['price-data'].textContent=scripts[1];ids.statusFilter.value='all';ids.sort.value='name';return ids}
+let ids=makeControls();
 const document={getElementById: id=>ids[id]||null,createElement: tag=>new El(tag),createTextNode:t=>t,body:new El('body')};
 const storage=new Map();
 const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
@@ -72,7 +75,7 @@ ctx.testCSV="Symbol\nINFY\nHDFCBANK";
 assert.deepEqual(Array.from(vm.runInContext("parseWatchCSV(testCSV)",ctx)),["INFY","HDFCBANK"]);
 // Return to the original index tabs; track a constituent directly via its row.
 ids.statusFilter.value="all";ids.tiles.children[0].click();
-const first=ids.indices.children[0];first.children[0].children[0].click();
+const first=ids.indices.children[0];if(first.children[0].children[0].attributes["aria-expanded"]!=="true")first.children[0].children[0].click();
 const detail=ids.indices.children[1].children[0].children[0];
 const stockWrap=detail.children.find(e=>e.className==="stock-wrap");
 const firstStock=stockWrap.children[0].children[1].children[0];
@@ -240,3 +243,22 @@ const real=vm.runInContext('sectorReturn(sectorAsset(customSectors[0]),compariso
 assert.equal(real.priced,8);assert.equal(real.total,8);
 ids.sectorPerfBtn.click();assert.equal(ids.perfMissingCount.textContent,"0");
 console.log("Bundled data check passed: all eight example symbols resolve and have valid daily comparison prices.");
+
+// Reload the actual UI on a completely fresh DOM, reusing just browser localStorage.
+const prefsStorage=new Map(),prefsStore={getItem:k=>prefsStorage.get(k)||null,setItem:(k,v)=>prefsStorage.set(k,v)};
+function reopenManagement(hash="",store=prefsStore){ids=makeControls();const ctx={document,Intl,URL,Blob,Date,console,setTimeout,localStorage:store,confirm:()=>true,location:{hash,protocol:"https:",hostname:"example.github.io",pathname:"/stockstory-test/nse-monitor.html"},history:{replaceState(){}}};vm.createContext(ctx);vm.runInContext(scripts[2],ctx);return ctx}
+const set=(id,value,event="change")=>{ids[id].value=value;ids[id].fire(event)};
+const verify=expected=>{for(const [id,v] of Object.entries(expected))assert.equal(ids[id].value,v,id)};
+const detailSearch=()=>ids.indices.children.find(t=>t.children[0].className==="details-cell").children[0].children[0].children.find(e=>e.className==="stock-filter").children[0];
+reopenManagement();ids.tabs.children[1].click();set("statusFilter","verified");set("sort","count");set("search","Nifty Pharma","input");ids.indices.children[0].children[0].children[0].click();detailSearch().value="BIOCON";detailSearch().fire("input");
+reopenManagement();assert.equal(ids.tabs.children[1].attributes["aria-pressed"],"true");verify({statusFilter:"verified",sort:"count",search:"Nifty Pharma"});assert.equal(detailSearch().value,"BIOCON");
+ids.tabs.children[4].click();set("watchSearch","TCS","input");reopenManagement();assert.equal(ids.watchlistContent.hidden,false);verify({watchSearch:"TCS"});
+ids.tabs.children[5].click();ids.sectorCreateName.value="Persistence test sector";ids.sectorCreateForm.fire("submit",{preventDefault(){}});ids.sectorSymbolInput.value="TCS,INFY";ids.sectorAddForm.fire("submit",{preventDefault(){}});set("sectorSearch","TCS","input");reopenManagement();assert.equal(ids.sectorsContent.hidden,false);assert.equal(ids.sectorDetailTitle.textContent,"Persistence test sector");verify({sectorSearch:"TCS"});assert.equal(ids.sectorMembers.children.length,1);
+ids.tabs.children[6].click();set("historyType","Added");set("historyCategory","Thematic");set("historyFrom","2026-12-01");set("historyTo","2026-12-24");set("historySearch","TCS","input");reopenManagement();assert.equal(ids.changesContent.hidden,false);verify({historyType:"Added",historyCategory:"Thematic",historyFrom:"2026-12-01",historyTo:"2026-12-24",historySearch:"TCS"});
+ids.tabs.children[7].click();set("perfUniverse","Sectoral");set("perfMode","stocks");set("perfIndex","sectoral-indices/nifty-pharma");set("perfLimit","20");ids.perfPeriods.children[7].click();set("perfFrom","2026-11-27");set("perfTo","2026-12-24");set("perfSearch","BIOCON","input");
+reopenManagement();assert.equal(ids.performanceContent.hidden,false);assert.equal(ids.perfPeriods.children[7].attributes["aria-pressed"],"true");verify({perfUniverse:"Sectoral",perfMode:"stocks",perfIndex:"sectoral-indices/nifty-pharma",perfLimit:"20",perfFrom:"2026-11-27",perfTo:"2026-12-24",perfSearch:"BIOCON"});
+ids.tabs.children[1].click();verify({statusFilter:"verified",sort:"count",search:"Nifty Pharma"});assert.equal(detailSearch().value,"BIOCON");
+reopenManagement("#performance");assert.equal(ids.performanceContent.hidden,false);verify({perfSearch:"BIOCON"});assert.equal(ids.perfPeriods.children[7].attributes["aria-pressed"],"true");
+prefsStorage.set("stockstory.management.settings.v1",JSON.stringify({active:"missing",sort:"invalid",expanded:"invalid",perfIndex:"removed",perfUniverse:"Sectoral"}));reopenManagement();assert.equal(ids.tabs.children[0].attributes["aria-pressed"],"true");verify({sort:"name",perfIndex:"all"});
+reopenManagement("",{getItem:()=>"{corrupt",setItem:()=>{throw new Error("storage disabled")}});assert.equal(ids.indices.children.length,108);
+console.log("Data Management filter persistence passed: category, expanded index and search, watchlist, custom sector, change history, Gainers & Losers and safe fallback.");
