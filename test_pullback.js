@@ -77,3 +77,35 @@ assert.equal(q.open.length,0);
 const hold=P.portfolio([a],{stop:5,target:50,rsi:0,mode:"percentage"},{capital:100000,slots:1,fee:.15});
 assert.equal(hold.open.length,1);assert(Math.abs(hold.equity-(hold.capital+hold.realized+hold.unrealized))<1e-8);
 console.log("Percentage-only exits and extended history; cash/slot limits, compounding, fees, open marks and skipped trades passed.");
+
+// Trailing stop operates on completed closes and the next verified open.
+const te=(i,close,rsi,fillPrice=close)=>["2026-01-02T"+String(10+i).padStart(2,"0")+":15:00+05:30",close,rsi,"2026-01-02T"+String(10+i).padStart(2,"0")+":15:00+05:30",fillPrice];
+let trailPoints=[te(0,1020,45),te(1,1050,55),te(2,1100,66),te(3,1200,75),te(4,1180,67),te(5,1155,60,1150)];
+const candidate={entry:{time:"2026-01-02T09:15:00+05:30",price:1000},trail:trailPoints.map((_,i)=>i)};
+const trailCfg={stop:5,target:10,mode:"trailing",trailTrigger:5,trailDistance:3};
+const tx=P.candidateExit(candidate,trailCfg,trailPoints);
+assert.equal(tx.reason,"Trailing stop");assert.equal(tx.fill.price,1150);assert.equal(tx.trailing.peak,1200);assert(Math.abs(tx.trailing.stopPrice-1164)<1e-8);assert.equal(tx.trailing.activationTime,trailPoints[1][0]);
+const init=P.candidateExit({...candidate,trail:[0]},{...trailCfg},[te(0,949,40,945)]);assert.equal(init.reason,"Stop loss");assert.equal(init.trailing.activated,false);
+const rx=P.candidateExit({...candidate,trail:[0,1,2]},{...trailCfg,trailActivation:"rsi",trailRSI:70,trailDistance:5},[te(0,1200,60),te(1,1150,70),te(2,1135,64)]);assert.equal(rx.reason,"Trailing stop");assert.equal(rx.trailing.peak,1200);assert.equal(rx.trailing.activationTime,te(1,1,1)[0]);
+const opt=P.candidateExit(candidate,{...trailCfg,trailHourlyExit:true,rsi:70},trailPoints);assert.equal(opt.reason,"Hourly RSI exit");
+const mx=P.candidateExit({...candidate,forced:{time:trailPoints[1][0],price:1040}},{...trailCfg,trailMonthlyExit:true},trailPoints);assert.equal(mx.reason,"Monthly RSI no longer above 70");
+assert(P.candidateExit({...candidate,trail:undefined},trailCfg,trailPoints).unavailable);
+// Compression equivalence against full hourly observations across varied rules.
+let seed=42;const rng=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
+for(let run=0;run<100;run++){
+ const observations=[],compact=[],keep=P.trailingFrontier();let price=1000;
+ for(let i=0;i<100;i++){price*=1+(rng()-.46)*.05;const rsi=rng()*100,stamp=new Date(Date.UTC(2026,0,2,0,i)).toISOString();observations.push([stamp,price,rsi,stamp,price*(.999+rng()*.002)]);if(keep((price/1000-1)*100,rsi))compact.push(i)}
+ for(const activation of ["profit","rsi"])for(const distance of [1,3,5,10])for(const trigger of [0,5,10,20]){
+   const cfg={...trailCfg,trailActivation:activation,trailDistance:distance,trailTrigger:trigger,trailRSI:40+trigger*2,trailHourlyExit:run%2===0,rsi:90};
+   const full=P.candidateExit({...candidate,trail:observations.map((_,i)=>i)},cfg,observations),mini=P.candidateExit({...candidate,trail:compact},cfg,observations);
+   assert.deepEqual(mini,full);
+ }
+}
+const ddP={capital:1000,trades:[],open:[{key:"A",entry:"2026-01-02T09:15:00+05:30",price:100,qty:10,entryFee:0}]};
+const ddDates=["2026-01-02","2026-01-05","2026-01-06"],dd=P.dailyDrawdown(ddP,ddDates,(_,date)=>[110,90,120][ddDates.indexOf(date)]);
+assert(Math.abs(dd.drawdown-(-18.1818181818))<1e-7);assert.equal(dd.days,3);
+assert.equal(P.dailyDrawdown(ddP,ddDates,(_,date)=>date===ddDates[1]?null:100).drawdown,null);
+assert.deepEqual(P.comparisonConfigs(trailCfg).map(v=>v.id),["A","B","C","D"]);
+const cut=P.comparisonRows2026([{scenario:{mark:{time:"2027-01-04T10:15:00+05:30",price:150},yearEndMark:{time:"2026-12-31T15:30:00+05:30",price:120},candidates:[{signal:{time:"2026-12-31T14:15:00+05:30"},entry:{time:"2026-12-31T14:15:00+05:30",price:100},frontier:[],trail:[0,1]}],trailEvents:[["2026-12-31T15:30:00+05:30",120,72,"2027-01-04T09:15:00+05:30",110],["2027-01-04T10:15:00+05:30",150,80,null,null]]}}])[0].scenario;
+assert.equal(cut.mark.price,120);assert.deepEqual(cut.candidates[0].trail,[0]);assert.equal(cut.trailEvents[0][3],null);
+console.log("Trailing stop activation, monotonic ratchet, optional RSI exits, no target, 3200 compressed/full replay comparisons, daily drawdown, 2026 cutoff passed.");

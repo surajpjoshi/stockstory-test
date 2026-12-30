@@ -104,7 +104,21 @@ if pb_path.exists():
                 assert event["rsi"]>event["previousRSI"] and event["setupTime"]<event["time"]
         for t in stock["trades"]:
             assert t["signal"]<=t["entry"]<t["exit"] and t["price"]>0 and t["exitPrice"]>0
-    print("Strategy 3 report validated:",pb["covered"],"stocks with hourly candles")
+        if pb.get("scenario_version",0)>=3:
+            scenario=stock["scenario"]
+            assert scenario["version"]==3
+            points=scenario["trailEvents"]
+            for point in points:
+                assert len(point)==5 and isinstance(point[0],str) and point[1]>0
+                assert point[2] is None or 0<=point[2]<=100
+                assert (point[3] is None and point[4] is None) or (point[3]>=point[0] and point[4]>0)
+            for c in scenario["candidates"]:
+                refs=c["trail"]
+                assert all(type(i)==int and 0<=i<len(points) for i in refs)
+                times=[points[i][0] for i in refs]
+                assert times==sorted(set(times))
+                if c["entry"] is None:assert not refs
+    print("Strategy 3 report validated:",pb["covered"],"stocks with hourly candles; replay version",pb.get("scenario_version",1))
 
 # Stock Analysis derived metrics must match the embedded report.
 sa_embedded=re.search(r'<script id="stock-analysis-data" type="application/json">(.*?)</script>',html,re.S)

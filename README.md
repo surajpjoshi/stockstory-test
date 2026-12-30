@@ -1,6 +1,13 @@
-# Stock Story v2.1
+# Stock Story v2.2
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.2 — Trailing profit and 2026 exit comparison
+- Strategy → Monthly RSI >70 · Hourly RSI Pullback → Exit mode → Trailing profit. Initial stop (default 5%), activation by profit (default 5%) or hourly RSI (default 70), and trailing distance (default 3%) are adjustable. No fixed profit target in trailing mode. Optional independent monthly and hourly RSI exits are off by default. Apply settings to save and replay; previously saved exit modes are preserved.
+- The high-water mark is the highest verified completed hourly close since entry (or entry price if higher); the active stop is the greater of the initial stop and the high-water mark × (1 − trail distance). It never decreases. A breach at a completed close triggers a next verified opening fill, not a fill at the stop price.
+- Four independent 2026 cash-constrained paper portfolios compare A: fixed 10% target; B: 5% activation/3% trail; C: 10% activation/5% trail; D: hourly RSI 70 activation/5% trail. All use the selected starting capital, max slots, fees, initial stop and universe; no monthly/hourly RSI exit in comparison portfolios. Select any variant with its Use button. Ending equity, net return, daily maximum drawdown, closed trades, net win rate, average net closed-trade P&L and open holdings are downloadable.
+- Drawdown uses verified NSE daily closing marks and actual modeled cash; if marks are missing, drawdown is unavailable. The comparison is frozen at 31 December 2026 and excludes later executions. Candidate threshold-event data v3 is regenerated from the existing private hourly cache (push marker [trailing-report]), without a new candle collection. If the cache is unavailable, the old report is retained and trailing results remain unavailable until the next successful hourly report.
+- All results are simulations, subject to incomplete coverage, corporate actions, survivorship bias, price gaps and estimated fees; no real orders. A trailing stop is not guaranteed to preserve profit.
 
 ## v1.9 — Adjustable capital portfolio and percentage-only exits
 - Strategy 3 defaults to ₹1,00,000 starting capital and five maximum concurrent positions, both adjustable and saved. At each verified entry, available cash is divided by vacant slots; fees are reserved and only affordable whole shares are purchased, no borrowing. Existing holdings are retained; simultaneous entries use stable ISIN order. Exit proceeds replenish cash. Signals skipped for capital/slots do not create phantom holdings.

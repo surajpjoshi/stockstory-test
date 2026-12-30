@@ -320,5 +320,25 @@ assert(!ids.pullbackExitRSI.disabled);assert(ids.pbPortfolioRows.textContent.inc
 ids.pbPortfolioCsv.click();assert(downloadBlob);
 console.log("Capital and percentage-only mode UI, portfolio ledger, reload persistence, combined mode and CSV passed.");
 
+// Derived v3 trail events are replayed without additional network requests.
+testReplay.scenario_version=3;const ts=testReplay.rows[0].scenario;ts.version=3;
+ts.trailEvents=[
+ ["2025-04-07T12:15:00+05:30",265,45,"2025-04-07T12:15:00+05:30",265],
+ ["2025-04-07T13:15:00+05:30",290,75,"2025-04-07T13:15:00+05:30",290],
+ ["2025-04-07T14:15:00+05:30",275,60,"2025-04-07T14:15:00+05:30",274]
+];ts.candidates[0].trail=[0,1,2];ts.yearEndMark=ts.mark;
+scripts[4]=JSON.stringify(testReplay);reopen("#strategy",strategyFixture,new Map(),pbPrefs);
+change("pullbackExitMode","trailing");assert(!ids.pbTrailActivationField.hidden&&ids.pullbackTarget.disabled);
+ids.pullbackTrailTrigger.value="5";ids.pullbackTrailDistance.value="3";ids.pullbackApply.click();
+assert(ids.pullbackTradeRows.textContent.includes("Trailing stop"));
+assert.equal(ids.pbCompareRows.children.length,4);assert(ids.pbCompareRows.textContent.includes("Hourly RSI 70"));
+assert(!ids.pbCompareCsv.disabled);ids.pbCompareCsv.click();assert(downloadBlob);
+reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackExitMode.value,"trailing");assert.equal(ids.pullbackTrailDistance.value,"3");
+change("pullbackTrailActivation","rsi");assert(ids.pbTrailTriggerField.hidden&&!ids.pbTrailRSIField.hidden);
+ids.pullbackTrailRSI.value="65";ids.pullbackTrailHourlyExit.value="on";ids.pullbackTrailHourlyExit.fire("change");assert(!ids.pullbackExitRSI.disabled);
+ids.pullbackTrailMonthlyExit.value="on";ids.pullbackApply.click();
+reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackTrailActivation.value,"rsi");assert.equal(ids.pullbackTrailRSI.value,"65");assert.equal(ids.pullbackTrailMonthlyExit.value,"on");
+console.log("Trailing UI controls, dynamic exits, four-way comparison, CSV, and saved settings passed.");
+
 reopen("#analysis",scripts[1],new Map(),new Map());assert(!ids.analysisPage.hidden&&ids.strategyPage.hidden);assert.equal(ids.saRankRows.children.length,20);assert(ids.saStockTitle.textContent.length>0);assert(ids.saWarning.textContent.includes("unavailable"));change("saUniverse","Nifty 500");change("saPeriod","1M");assert.equal(ids.saRankRows.children.length,20);const saChoice=ids.saStock.options[2].value;change("saStock",saChoice);ids.saStop.value="7.5";ids.saStop.fire("change");assert(ids.saScenarios.textContent.includes("7.5%"));ids.saExport.click();assert(downloadBlob);assert(ids.saRankRows.children[2].className.includes("sa-selected"));
 console.log("Stock Analysis tab, independent index selection, ranking period, stock detail, stop and CSV passed.");
