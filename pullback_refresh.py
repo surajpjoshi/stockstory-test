@@ -13,6 +13,8 @@ from urllib.error import HTTPError
 ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/".pullback-cache"/"hourly.json"
 IST=timezone(timedelta(hours=5,minutes=30))
+DEFER_REPORT=False
+REPORT_STATE=ROOT/".pullback-cache"/"report-state.json"
 BASE="https://api.upstox.com/v3/historical-candle/"
 def load():
     if CACHE.exists():return json.loads(CACHE.read_text(encoding="utf-8"))
@@ -21,6 +23,10 @@ def save(d):
     CACHE.parent.mkdir(parents=True,exist_ok=True)
     tmp=CACHE.with_suffix(".tmp");tmp.write_text(json.dumps(d,separators=(",",":")),encoding="utf-8");tmp.replace(CACHE)
 def report(state):
+    if DEFER_REPORT:
+        REPORT_STATE.parent.mkdir(parents=True,exist_ok=True)
+        REPORT_STATE.write_text(json.dumps({"state":state}),encoding="utf-8")
+        return
     prior=ROOT/"data"/"pullback_report.json"
     # Losing the Actions cache or token must not erase an existing derived ledger.
     if state in ("needs_token","authentication_required") and prior.exists() and not CACHE.exists():
@@ -135,7 +141,19 @@ def collect_2026(cache,token,today,budget):
     state="authentication_required" if auth_rejected else "partial" if errors or cache["backfill_2026"]["remaining_chunks"] else "ready"
     report(state);print("2026 backfill result:",cache["backfill_2026"],"errors:",len(errors),flush=True)
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--csv");p.add_argument("--historical",action="store_true");p.add_argument("--max-requests",type=int,default=600);p.add_argument("--resume-2026",action="store_true");a=p.parse_args()
+    global DEFER_REPORT
+    p=argparse.ArgumentParser();p.add_argument("--csv");p.add_argument("--historical",action="store_true");p.add_argument("--max-requests",type=int,default=600);p.add_argument("--resume-2026",action="store_true");p.add_argument("--collect-only",action="store_true");p.add_argument("--report-only",action="store_true");a=p.parse_args()
+    if a.collect_only and a.report_only:p.error("Choose one stage")
+    if a.report_only:
+        if REPORT_STATE.exists():
+            state=json.loads(REPORT_STATE.read_text(encoding="utf-8"))["state"];report(state);REPORT_STATE.unlink(missing_ok=True)
+        elif CACHE.exists():
+            prior=ROOT/"data"/"pullback_report.json";state=json.loads(prior.read_text(encoding="utf-8")).get("state","partial") if prior.exists() else "partial";report(state)
+        else:
+            print("No hourly cache available; keeping previous strategy report");raise SystemExit(2)
+        return
+    DEFER_REPORT=a.collect_only
+    if DEFER_REPORT:REPORT_STATE.unlink(missing_ok=True)
     cache=load()
     if a.csv:return import_csv(a.csv,cache)
     token=os.getenv("UPSTOX_ACCESS_TOKEN","").strip()

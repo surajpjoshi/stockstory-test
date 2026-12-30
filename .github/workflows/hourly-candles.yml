@@ -1,0 +1,21 @@
+name: Hourly Candle Update
+run-name: Stock Story hourly ${{ inputs.slot || 'manual' }}
+on:
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Optional scheduled slot in IST (YYYY-MM-DDTHH:MM)"
+        type: string
+        default: ""
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+jobs:
+  refresh:
+    uses: ./.github/workflows/update-nse.yml
+    with:
+      mode: hourly
+      slot: ${{ inputs.slot }}
+    secrets: inherit

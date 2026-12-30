@@ -1,27 +1,48 @@
 name: Refresh NSE constituents and prices
+run-name: Stock Story ${{ inputs.mode || 'auto' }} ${{ inputs.slot || github.event_name }}
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Select refresh mode"
+        type: choice
+        options: [auto, daily, hourly, strategy, analysis, publish, full]
+        default: auto
+      slot:
+        description: "Optional scheduled slot in IST (YYYY-MM-DDTHH:MM)"
+        type: string
+        default: ""
       pullback_history:
-        description: "Backfill Strategy 3 hourly history (2026 only; December 2025 warm-up)"
-        required: false
+        description: "Backfill Strategy 3 hourly history (2026)"
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: auto
+      slot:
+        type: string
+        default: ""
+      pullback_history:
+        type: boolean
+        default: false
+    secrets:
+      UPSTOX_ACCESS_TOKEN:
+        required: false
   push:
     branches: [master]
-  schedule:
-    # 4:45 PM IST, Monday–Friday; GitHub may delay scheduled runs.
-    - cron: '15 11 * * 1-5'
-    # 10:20–15:20 IST, plus final short candle at 15:35 IST.
-    - cron: '50 4-9 * * 1-5'
-    - cron: '5 10 * * 1-5'
 permissions:
   contents: write
+  actions: read
+  pages: write
+  id-token: write
 concurrency:
   group: nse-constituent-refresh
   cancel-in-progress: false
 jobs:
   update:
+    name: Coordinated data refresh
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -31,8 +52,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download and validate official constituent CSVs
-        if: github.event_name != 'push' && (github.event_name != 'schedule' || github.event.schedule == '15 11 * * 1-5')
+      - name: Select and deduplicate requested update
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          REQUEST_MODE: ${{ inputs.mode }}
+          REQUEST_SLOT: ${{ inputs.slot }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          HISTORICAL: ${{ inputs.pullback_history || contains(github.event.head_commit.message, '[pullback-2026]') }}
+        run: python workflow_plan.py
+      - name: NSE Daily Update — download and validate constituents
+        if: steps.plan.outputs.daily == 'true'
         id: sync
         continue-on-error: true
         run: python update_constituents.py --workers 5
@@ -41,64 +72,85 @@ jobs:
         id: retry
         continue-on-error: true
         run: python update_constituents.py --workers 3 --retry-unavailable
-      - name: Refresh NSE stock and index closing prices
-        if: (github.event_name != 'push' && (github.event_name != 'schedule' || github.event.schedule == '15 11 * * 1-5')) || contains(github.event.head_commit.message, '[backfill-rsi]')
+      - name: NSE Daily Update — stock and index closing prices and volume
+        if: steps.plan.outputs.daily == 'true'
         id: prices
         continue-on-error: true
         run: python update_prices.py --workers 5
-      - name: Refresh momentum inputs and virtual portfolios
-        if: (github.event_name != 'schedule' || github.event.schedule == '15 11 * * 1-5') && !contains(github.event.head_commit.message, '[pages-only]')
-        id: momentum
-        continue-on-error: true
-        run: python momentum_refresh.py --workers 5
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: '22'
       - name: Restore hourly candle cache
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[pages-only]')
+        if: steps.plan.outputs.hourly == 'true' || steps.plan.outputs.strategy == 'true'
         uses: actions/cache/restore@v4
         with:
           path: .pullback-cache
           key: pullback-hourly-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: pullback-hourly-v1-
-      - name: Refresh Strategy 3 hourly watchlist and paper report
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[pages-only]')
-        id: pullback
+      - name: Hourly Candle Update — collect Upstox candles
+        if: steps.plan.outputs.hourly == 'true'
+        id: hourly
         continue-on-error: true
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          BACKFILL_HOURLY: ${{ inputs.pullback_history }}
-          START_2026_BACKFILL: ${{ contains(github.event.head_commit.message, '[pullback-2026]') }}
+          HISTORICAL: ${{ steps.plan.outputs.historical }}
+          RESUME: ${{ steps.plan.outputs.resume }}
         run: |
-          if [ "$BACKFILL_HOURLY" = "true" ] || [ "$START_2026_BACKFILL" = "true" ]; then
-            python pullback_refresh.py --historical --max-requests 1200
+          if [ "$HISTORICAL" = "true" ]; then
+            python pullback_refresh.py --collect-only --historical --max-requests 1200
+          elif [ "$RESUME" = "true" ]; then
+            python pullback_refresh.py --collect-only --resume-2026
           else
-            python pullback_refresh.py --resume-2026
+            python pullback_refresh.py --collect-only
           fi
+      - name: Strategy Update — RSI signals and paper trading
+        if: steps.plan.outputs.strategy == 'true'
+        id: strategy
+        continue-on-error: true
+        run: python pullback_refresh.py --report-only
       - name: Save hourly candle cache
-        if: hashFiles('.pullback-cache/hourly.json') != ''
+        if: steps.plan.outputs.hourly == 'true' && hashFiles('.pullback-cache/hourly.json') != ''
         uses: actions/cache/save@v4
         with:
           path: .pullback-cache
           key: pullback-hourly-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Refresh Stock Analysis technical indicators
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[pages-only]') || contains(github.event.head_commit.message, '[stock-analysis]')
+      - name: Strategy Update — monthly momentum and virtual portfolios
+        if: steps.plan.outputs.momentum == 'true'
+        id: momentum
+        continue-on-error: true
+        run: python momentum_refresh.py --workers 5
+      - name: Stock Analysis Update — Top 20 technical indicators
+        if: steps.plan.outputs.analysis == 'true'
         id: stock_analysis
         continue-on-error: true
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
         run: python stock_analysis_refresh.py
-      - name: Regenerate pages from current verified snapshots
+      - name: Record refresh state and source freshness
+        if: steps.plan.outputs.mode != 'publish'
+        env:
+          REFRESH_MODE: ${{ steps.plan.outputs.mode }}
+          REFRESH_SLOT: ${{ steps.plan.outputs.slot }}
+          REFRESH_KEY: ${{ steps.plan.outputs.key }}
+          DUPLICATE: ${{ steps.plan.outputs.duplicate }}
+          CONSTITUENTS_OUTCOME: ${{ steps.sync.outcome }}
+          CONSTITUENTS_RETRY_OUTCOME: ${{ steps.retry.outcome }}
+          PRICES_OUTCOME: ${{ steps.prices.outcome }}
+          HOURLY_OUTCOME: ${{ steps.hourly.outcome }}
+          STRATEGY_OUTCOME: ${{ steps.strategy.outcome }}
+          MOMENTUM_OUTCOME: ${{ steps.momentum.outcome }}
+          ANALYSIS_OUTCOME: ${{ steps.stock_analysis.outcome }}
+        run: python workflow_status.py
+      - name: Website Publishing — regenerate pages
         run: python update_constituents.py --render-only
       - name: Validate generated snapshot and HTML
         run: python validate_snapshot.py
-      - name: Commit data and webpage
+      - name: Commit verified data and webpage
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/constituents.json index.html nse-monitor.html
-          if [ -f data/price_history.json ]; then git add data/price_history.json; fi
-          for f in data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json; do
+          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/update_status.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if git diff --cached --quiet; then
@@ -107,19 +159,10 @@ jobs:
             git commit -m "Refresh NSE constituents and closing prices"
             git push
           fi
-      - name: Warn if any index could not be refreshed
-        if: steps.sync.outcome == 'failure' && steps.retry.outcome == 'failure'
-        run: |
-          echo "::warning::One or more indices were unavailable or stale. Previously verified lists were retained."
-      - name: Warn if momentum files were incomplete
-        if: steps.momentum.outcome == 'failure'
-        run: echo "::warning::Some momentum inputs were unavailable. Verified cache and any partial report were retained."
-      - name: Warn if price files were incomplete
-        if: steps.prices.outcome == 'failure'
-        run: echo "::warning::Some NSE price files were unavailable. Valid cached closing prices were retained."
   deploy-pages:
     if: always() && needs.update.result == 'success'
     needs: update
+    name: Website Publishing
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -138,6 +181,7 @@ jobs:
         run: |
           mkdir -p site
           cp index.html nse-monitor.html site/
+          if [ -f data/update_status.json ]; then cp data/update_status.json site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -162,4 +206,3 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
-

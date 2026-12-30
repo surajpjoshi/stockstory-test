@@ -1,4 +1,4 @@
-# Stock Story v2.0
+# Stock Story v2.1
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
 
@@ -169,3 +169,6 @@ node test_ui.js
 ## Stock Analysis (v2.0)
 The new tab independently ranks the current Nifty 200 and Nifty 500 by the selected period (default 3M; Daily, Weekly, 1M, 3M, 6M, 1Y, YTD). Select any of the Top 20 for an individual report, or export the ranking and indicators as CSV. Filters persist locally. Price and returns use the NSE closing archive. Daily Upstox OHLC, where synchronized with the latest close, supplies intraday 52-week high/low, Wilder ADX(14), Supertrend(10,3), volume and longer indicator warm-up (up to four years). Hourly RSI(14) and MACD(12,26,9) use completed candles and reset across missing intervals. Monthly and weekly RSI include the latest available period, which may be unfinished. Data from providers can differ because of corporate actions and warm-up. Missing/stale data stays unverified; when no aligned OHLC exists, only close-based indicators and explicitly labeled closing-price high/low are shown.
 The refresh uses the existing Upstox token and fetches only the deduplicated union of Top 20 ranked stocks across the supported periods and the two universes. Run `python stock_analysis_refresh.py` then `python update_constituents.py --render-only` locally. Rule scores are descriptive, not predictive or backtested. Support and resistance are calculated references from swing levels and averages; hypothetical stops and 1R/2R/3R targets are not orders or forecasts. Review provider terms before public redistribution.
+
+## v2.1 — Google Apps Script scheduler
+Five independently selectable workflow entrypoints share one serialized coordinator to avoid divergent data commits. Normal hourly runs collect candles, derive strategy signals, compute stock analysis and publish; daily runs additionally update NSE archives and momentum portfolios. See [Apps Script setup](apps-script/SETUP.md) and [Code.gs](apps-script/Code.gs). The existing schedule remains active until `APPS_SCRIPT_PRIMARY=true` is configured after verifying the external scheduler. Source freshness and run-stage outcomes are published as `data/update_status.json`. A successful deployment does not imply all market data is fresh; partial status and timestamps explicitly indicate missing data.

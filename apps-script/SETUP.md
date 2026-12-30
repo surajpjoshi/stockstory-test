@@ -1,0 +1,23 @@
+# Stock Story — Apps Script scheduler
+
+The five Actions workflows are independently dispatchable. The shared coordinator serializes all writes and automatically runs downstream stages:
+- **NSE Daily Update:** NSE constituents, prices/volume → hourly data → RSI paper trading and monthly momentum → analysis → website.
+- **Hourly Candle Update:** Upstox candles → RSI strategy report → Top 20 analysis → website.
+- **Strategy Update:** cached hourly RSI report and monthly momentum → website.
+- **Stock Analysis Update:** Top 20 OHLC/indicators → website.
+- **Website Publishing:** validate existing data and publish without downloads.
+
+Scheduled Apps Script checks run every five minutes, use Asia/Kolkata and select the most recent due candle. The hourly targets are 10:20, 11:20, 12:20, 13:20, 14:20, 15:20, 15:35; NSE daily is 16:45, Mon–Fri. It does not dispatch when a pipeline is active; up to two attempts per slot, spaced at least 10 minutes apart. Holidays can show stale/partial because the scheduler is weekday-based, not a market holiday calendar. Delayed triggers are possible; hourly fetching catches up from provider history. The pipeline publishes source freshness and partial status in data/update_status.json and at https://surajpjoshi.github.io/stockstory-test/update_status.json after deployment.
+
+## Setup (owner must perform authorization)
+1. On GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Select only repository `surajpjoshi/stockstory-test`. Repository permissions **Actions: Read and write**, **Contents: Read-only**. Choose a reasonable expiration. Keep token private (no source code or chat).
+2. Open https://script.google.com/home/projects/create and name project Stock Story Scheduler. Paste all contents of `Code.gs` into the editor and save.
+3. In Project Settings → Script properties, create `GITHUB_TOKEN` with the token value. Set project timezone Asia/Kolkata. Do not share the project with untrusted editors.
+4. Select and run `testConnection`; approve Google authorization prompts. Check execution log. This only tests read access. Then run `runWebsitePublishing` to test an actual GitHub dispatch without downloading market data. Wait for GitHub Actions workflow to complete.
+5. Select and run `installScheduler` once. It replaces only its own trigger. Verify a scheduled hourly or daily workflow and data freshness in Actions. No laptop is needed.
+6. **Only once verified:** in the repository Settings → Secrets and variables → Actions → Variables, add repository variable `APPS_SCRIPT_PRIMARY` with value `true`. Until then the original GitHub schedule remains unchanged through Stock Story Scheduled Fallback. Once true, GitHub schedules become backup checks at 10:35–14:35 hourly, 15:32, 15:45 and 17:05 IST. The coordinator deduplicates already-ready slots. App Script skips active workflows.
+7. To disable Apps Script, run `removeScheduler` and remove/set `APPS_SCRIPT_PRIMARY` to false. Existing scheduling resumes.
+
+Backup times (IST): 10:35, 11:35, 12:35, 13:35, 14:35, 15:32, 15:45, 17:05 (daily).
+
+The data provider remains Upstox; maintain the existing `UPSTOX_ACCESS_TOKEN` GitHub secret. Google Apps Script's token is separate and does not access brokerage data. The scheduler is best effort; it reduces dependence on GitHub cron but cannot guarantee exact start times, API availability, runner availability or publication duration. No real trades are submitted. If GitHub returns a terminal failure, check the logs; expired tokens must be rotated manually.

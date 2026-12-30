@@ -1,0 +1,28 @@
+name: Stock Story Scheduled Fallback
+run-name: Stock Story auto scheduled
+on:
+  schedule:
+    # Original schedules remain active until APPS_SCRIPT_PRIMARY=true.
+    - cron: '15 11 * * 1-5'
+    - cron: '50 4-9 * * 1-5'
+    - cron: '5 10 * * 1-5'
+    # Backup-only schedules when the Apps Script primary has been verified.
+    - cron: '5 5-9 * * 1-5'
+    - cron: '2 10 * * 1-5'
+    - cron: '15 10 * * 1-5'
+    - cron: '35 11 * * 1-5'
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+jobs:
+  refresh:
+    if: >-
+      github.event_name != 'schedule' ||
+      (vars.APPS_SCRIPT_PRIMARY != 'true' && contains(fromJSON('["15 11 * * 1-5","50 4-9 * * 1-5","5 10 * * 1-5"]'), github.event.schedule)) ||
+      (vars.APPS_SCRIPT_PRIMARY == 'true' && contains(fromJSON('["5 5-9 * * 1-5","2 10 * * 1-5","15 10 * * 1-5","35 11 * * 1-5"]'), github.event.schedule))
+    uses: ./.github/workflows/update-nse.yml
+    with:
+      mode: auto
+    secrets: inherit
