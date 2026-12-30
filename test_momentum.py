@@ -1,4 +1,7 @@
-import csv,io,json,unittest,zipfile
+import csv,io,json,unittest,zipfile,tempfile
+from pathlib import Path
+from unittest.mock import patch
+import momentum_refresh as refresh_module
 from datetime import date
 from momentum_engine import *
 from momentum_refresh import parse_stock_file,parse_nifty
@@ -79,6 +82,23 @@ class MomentumTests(unittest.TestCase):
         snapshot["indices"][0]["stocks"]=[]
         build_report(cache2,snapshot,paper,"test3")
         self.assertEqual(before,json.dumps(paper["signals"],sort_keys=True))
+    def test_refresh_paths_and_persist_report(self):
+        self.assertEqual(refresh_module.DATA,refresh_module.ROOT/"data")
+        cache,mem=fixture()
+        snapshot={"indices":[{"name":u,"stocks":[{"isin":k,**v} for k,v in mem.items()]} for u in UNIVERSES]+[{"id":"n50","name":"Nifty 50"}]}
+        ds=sorted(cache["index"])
+        history={"dates":ds,"coverage":{},"indices":{"n50":{"closes":[cache["index"][d] for d in ds]}}}
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            (folder/"constituents.json").write_text(json.dumps(snapshot));(folder/"price_history.json").write_text(json.dumps(history))
+            with patch.multiple(refresh_module,DATA=folder,CACHE=folder/"momentum_market.json.gz",PAPER=folder/"momentum_paper.json",REPORT=folder/"momentum_report.json",render=lambda s:None):
+                refresh_module.save_cache(cache)
+                self.assertEqual(refresh_module.load_cache()["index"],cache["index"])
+                self.assertEqual(refresh_module.refresh(1),0)
+                report=json.loads((folder/"momentum_report.json").read_text())
+                self.assertEqual(len(report["sections"]["backtest"]),4)
+                self.assertTrue((folder/"momentum_paper.json").is_file())
+                self.assertTrue(report["stock_sessions"]>0)
     def test_udiff_legacy_parsers(self):
         for legacy in (False,True):
             d=date(2024,6,28) if legacy else date(2026,12,29)

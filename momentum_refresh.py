@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor,as_completed
 from datetime import date,datetime,timedelta
 from pathlib import Path
 from update_prices import ARCHIVE, get_file,close_value,SERIES_PRIORITY,IST,normal
-from update_constituents import ROOT,DATA,atomic_json,now,render,update_lock
+from update_constituents import ROOT,atomic_json,now,render,update_lock
+DATA=ROOT/"data"
 from momentum_engine import build_report,days,valid
 
 CACHE=DATA/"momentum_market.json.gz"
