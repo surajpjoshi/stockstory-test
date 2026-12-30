@@ -182,6 +182,10 @@ def render(snapshot):
             momentum=report.read_text(encoding="utf-8") if report.exists() else '{"schema":1,"sections":{"backtest":[],"paper":[]},"preview":{},"limitations":[]}'
             momentum=momentum.replace("<","\\u003c").replace("\u2028","\\u2028").replace("\u2029","\\u2029")
             source=source.replace("__MOMENTUM_DATA__",momentum)
+            pullback_path=ROOT/"data"/"pullback_report.json"
+            pullback=pullback_path.read_text(encoding="utf-8") if pullback_path.exists() else '{"schema":1,"state":"needs_token","rows":[]}'
+            pullback=pullback.replace("<","\\u003c").replace("\u2028","\\u2028").replace("\u2029","\\u2029")
+            source=source.replace("__PULLBACK_DATA__",pullback)
             source=source.replace("__STOCKSTORY_ENGINE__",(ROOT/"stockstory_engine.js").read_text(encoding="utf-8")).replace("__STOCKSTORY_UI__",(ROOT/"stockstory_ui.js").read_text(encoding="utf-8"))
         output=ROOT/output_name
         tmp=output.with_suffix(".html.tmp")

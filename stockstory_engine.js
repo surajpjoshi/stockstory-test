@@ -116,7 +116,7 @@ function createEngine(snapshot,history){
  // without using a future month-end price. Only a completed month advances
  // Wilder's monthly sequence; daily closes within a month replace its last bar.
  // A crossing requires two consecutive known market-session RSI values.
- function monthlyRSIStrategy(assets,anchor=latest,threshold=70){
+ function monthlyRSIStrategy(assets,anchor=latest,threshold=70,includeTimeline=false){
    const resolved=boundary(anchor),end=resolved.date||null;
    const source=[...new Map((assets||[]).filter(a=>a&&a.key).map(a=>[a.key,a])).values()];
    if(resolved.error)return {rows:[],total:source.length,qualified:0,asOf:end,error:resolved.error};
@@ -129,7 +129,7 @@ function createEngine(snapshot,history){
      plan.push({date,newMonth,adjacent,breakBefore:monthGap,valid:coverage[date]?.stocks==="ok"});
    }
    const rows=source.map(asset=>{
-     const prices=asset.record?.closes||[],finished=[];let lastClose=null,lastBreak=false,previousRSI=null,current=null,crossDate=null,crossRSI=null,crossPos=null,prior=null;
+     const prices=asset.record?.closes||[],finished=[],timeline=[];let lastClose=null,lastBreak=false,previousRSI=null,current=null,crossDate=null,crossRSI=null,crossPos=null,prior=null;
      for(let j=0;j<plan.length;j++){
        const item=plan[j];
        if(item.newMonth){
@@ -147,10 +147,11 @@ function createEngine(snapshot,history){
          crossDate=item.date;crossRSI=current;crossPos=j;
        }
        previousRSI=current;
+       if(includeTimeline)timeline.push({date:item.date,rsi:current,crossDate});
      }
      return {...asset,monthlyRSI:current,previousRSI:prior,crossDate,crossRSI,
        sessionsAbove:crossPos===null?null:endPos-crossPos+1,
-       crossedToday:crossDate===end,close:plan[endPos]?.valid&&validPrice(prices[endPos])?prices[endPos]:null};
+       crossedToday:crossDate===end,...(includeTimeline?{timeline}:{}),close:plan[endPos]?.valid&&validPrice(prices[endPos])?prices[endPos]:null};
    });
    return {rows,total:source.length,qualified:rows.filter(r=>Number.isFinite(r.monthlyRSI)).length,asOf:end,threshold,error:null};
  }

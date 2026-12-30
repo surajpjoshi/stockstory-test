@@ -89,3 +89,19 @@ if report.exists():
                 assert m["cash"] is None or m["cash"]>=0
                 if m["status"]=="unavailable":assert not m["trades"]
     print("Momentum report validated:",mr.get("stock_sessions",0),"equity archive sessions")
+
+# Published Strategy 3 report must match the derived report, never raw candles.
+pb_path=ROOT/"data"/"pullback_report.json"
+pb_embedded=re.search(r'<script id="pullback-data" type="application/json">(.*?)</script>',html,re.S)
+assert pb_embedded, "Missing Strategy 3 report"
+pb=json.loads(pb_embedded.group(1))
+if pb_path.exists():
+    assert pb==json.loads(pb_path.read_text(encoding="utf-8"))
+    assert pb.get("schema")==1
+    for stock in pb["rows"]:
+        for event in stock["events"]:
+            if event["type"]=="BUY SIGNAL":
+                assert event["rsi"]>event["previousRSI"] and event["setupTime"]<event["time"]
+        for t in stock["trades"]:
+            assert t["signal"]<=t["entry"]<t["exit"] and t["price"]>0 and t["exitPrice"]>0
+    print("Strategy 3 report validated:",pb["covered"],"stocks with hourly candles")

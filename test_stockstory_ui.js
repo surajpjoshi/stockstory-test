@@ -2,7 +2,7 @@
 const fs=require("fs"),vm=require("vm"),assert=require("assert");
 const html=fs.readFileSync("index.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
-assert.equal(scripts.length,5);
+assert.equal(scripts.length,6);
 let drawCalls=0,downloadBlob=null;
 const ctx2d=new Proxy({}, {get:(target,key)=>key in target?target[key]:(...args)=>{if(key==="lineTo")drawCalls++},set:(target,key,value)=>{target[key]=value;return true}});
 class El{
@@ -38,12 +38,12 @@ volFixture.volume_dates=volFixture.dates.slice(-21);volFixture.volumes={};
 for(const date of volFixture.volume_dates)volFixture.coverage[date].volume="ok";
 volMembers.forEach((stock,i)=>volFixture.volumes[stock.isin]=[...Array(20).fill(100),i===0?300:150]);
 scripts[1]=JSON.stringify(volFixture);
-ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];ids["momentum-data"].textContent=scripts[3];
+ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];ids["momentum-data"].textContent=scripts[3];ids["pullback-data"].textContent=scripts[4];
 const document={getElementById:id=>ids[id]||null,createElement:t=>new El(t),querySelectorAll:()=>collapses,addEventListener(){},body:new El("body")};
 const local=new Map([["nse-index-monitor.my-sectors.v1",JSON.stringify([{id:"custom-example",name:"Cyber Security",symbols:["QUICKHEAL","TAC","TECHD","EMUDHRA","IVALUE","ADSL","SECURKLOUD","SAKSOFT","UNKNOWN-SYMBOL"]}])],["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
 const session=new Map(),store=map=>({getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)});
 const context={document,console,Intl,Date,Blob,URL:{createObjectURL:b=>{downloadBlob=b;return "blob:test"},revokeObjectURL(){}},location:{protocol:"file:",hostname:"",pathname:"/Stock-Story-v1.0.html"},localStorage:store(local),sessionStorage:store(session),setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:cb=>cb(),ResizeObserver:class{observe(){}},devicePixelRatio:1,addEventListener(){}};
-context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[4],context);
+context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[5],context);
 assert.equal(ids.dashboardPage.hidden,false);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.technicalPage.hidden,true);
 assert.equal(ids.dashGroupRows.children.length,6);assert.equal(ids.dashStockCards.children.length,5);
 assert(ids.dashMarketCards);assert(ids.dashRange.textContent.includes("5 trading intervals"));
@@ -160,9 +160,9 @@ const change=(id,value,event="change")=>{ids[id].value=value;ids[id].fire(event)
 const capture=names=>Object.fromEntries(names.map(id=>[id,ids[id].value]));
 const check=expected=>{for(const [id,v] of Object.entries(expected))assert.equal(ids[id].value,v,id)};
 function reopen(hash="",pricesSource=scripts[1],legacySession=new Map(),preferences=local){
- ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;ids["momentum-data"].textContent=scripts[3];
+ ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;ids["momentum-data"].textContent=scripts[3];ids["pullback-data"].textContent=scripts[4];
  const fresh={...context,location:{...context.location,hash},localStorage:store(preferences),sessionStorage:store(legacySession)};
- fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[4],fresh);return fresh;
+ fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[5],fresh);return fresh;
 }
 ids.dashboardTab.click();
 change("dashScope","Thematic");change("dashGroupLimit","3");change("dashStockLimit","10");change("dashRS","2");ids.dashPrev.click();
@@ -277,3 +277,15 @@ reopen("#strategy",scripts[1],new Map(),momPrefs);check(mPrefs);assert(!ids.mome
 change("momentumMode","paper");assert(ids.momentumMonthlyRows.children[0].textContent.includes("No forward paper trade month yet"));
 change("strategyRule","monthly-rsi-70");assert(ids.momentumPanel.hidden);assert(!ids.rsiStrategyPanel.hidden);
 console.log("Momentum UI passed: comparison, selected monthly report, holdings/trades, Chartink links, export, provisional ranking, separate paper view and filter persistence.");
+
+// Strategy 3: genuine watchlist calculation plus test-only derived hourly report.
+// No synthetic records are written to the real site.
+const pbAsset=stratPair.find(a=>a.label==="TCS");
+scripts[4]=JSON.stringify({schema:1,state:"ready",hourly_as_of:"2025-04-07T12:15:00+05:30",first_hour:"2025-04-07T09:15:00+05:30",rows:[{key:pbAsset.key,symbol:"TCS",monthlyAsOf:"2025-04-07",hourlyRSI:27,previousHourlyRSI:24,hourlyAsOf:"2025-04-07T12:15:00+05:30",setup:{time:"2025-04-07T11:15:00+05:30"},signal:{time:"2025-04-07T12:15:00+05:30",price:250},status:"BUY SIGNAL",events:[{type:"BUY SIGNAL",time:"2025-04-07T12:15:00+05:30"}],trades:[]}],notes:["Test only"]});
+const pbPrefs=new Map(strategyStorage);reopen("#strategy",strategyFixture,new Map(),pbPrefs);
+change("strategyRule","monthly-hourly-pullback");assert(!ids.pullbackPanel.hidden&&ids.rsiStrategyPanel.hidden&&ids.momentumPanel.hidden);
+change("pullbackUniverse","watch");assert(ids.pullbackRows.textContent.includes("BUY SIGNAL"));assert(ids.pullbackRows.textContent.includes("CROSS DATE UNKNOWN"));assert(ids.pullbackMonthlyRows.textContent.includes("2025-04"));chartLink(ids.pullbackRows.children[0].children[0].children[0],"TCS");
+change("pullbackStatus","BUY SIGNAL");change("pullbackSearch","TCS","input");change("pullbackMonth","2025-04");
+const pPrefs=capture(["strategyRule","pullbackUniverse","pullbackStatus","pullbackSearch","pullbackMonth"]);reopen("#strategy",strategyFixture,new Map(),pbPrefs);check(pPrefs);assert.equal(ids.pullbackRows.children.length,1);
+scripts[4]=JSON.stringify({schema:1,state:"needs_token",rows:[]});reopen("#strategy",strategyFixture,new Map(),pbPrefs);change("pullbackStatus","all");assert(ids.pullbackWarning.textContent.includes("Hourly data not connected"));assert(ids.pullbackRows.textContent.includes("NO HOURLY DATA"));assert(ids.pullbackTradesCsv.disabled);
+console.log("Pullback UI passed: third independent strategy, saved filters, Chartink links, monthly report, and unavailable-hourly-data state.");

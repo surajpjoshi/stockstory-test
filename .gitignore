@@ -2,3 +2,5 @@ __pycache__/
 *.tmp
 .DS_Store
 .nse-update.lock
+
+.pullback-cache/
