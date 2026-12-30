@@ -228,3 +228,33 @@ reopen("#dashboard",scripts[1],new Map(),periodStorage);assert.equal(ids.dashPer
 ids.dashNext.click();assert.equal(ids.dashEnd.value,periodEnd);
 change("dashPeriod","YTD");reopen("#dashboard",scripts[1],new Map(),periodStorage);assert.equal(ids.dashPeriod.value,"YTD");
 console.log("Dashboard period UI passed: all six periods, consistent labels/returns, Chartink pairs, matching drill-down dates, persistent period and date navigation.");
+
+// Strategy UI: synthetic price series only, using real constituent symbols.
+const strategyStorage=new Map([["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
+const stratSnapshot=JSON.parse(scripts[0]),stratHistory=JSON.parse(scripts[1]),stratDates=[],stratCoverage={};
+for(let d="2024-01-01";d<="2025-04-07";d=E.shiftDays(d,1)){
+ const dow=new Date(d+"T00:00:00Z").getUTCDay(),isSession=dow!==0&&dow!==6;stratCoverage[d]={index:isSession?"ok":"missing",stocks:isSession?"ok":"not_checked"};if(isSession)stratDates.push(d);
+}
+const stratPair=engine.members(engine.benchmark50).filter(a=>["TCS","RELIANCE"].includes(a.label));
+assert.equal(stratPair.length,2);
+const stratPrices={};for(const a of stratPair){
+ const closes=stratDates.map((d,i)=>a.label==="RELIANCE"?100+i:d>="2025-04-04"?250:d==="2025-04-02"?250:d==="2025-04-03"?110:d==="2025-04-01"?100:((Number(d.slice(0,4))-2024)*12+Number(d.slice(5,7))-1)%2===0?100:110);
+ stratPrices[a.key]={symbol:a.label,company:a.company,isin:a.isin,closes};
+}
+const strategyFixture=JSON.stringify({...stratHistory,dates:stratDates,coverage:stratCoverage,stocks:stratPrices,indices:{},volume_dates:[],volumes:{}});
+reopen("#strategy",strategyFixture,new Map(),strategyStorage);
+assert.equal(ids.strategyPage.hidden,false);assert.equal(ids.dashboardPage.hidden,true);assert.equal(ids.analysisFilters.hidden,true);
+change("strategyScope","watch");
+assert.equal(ids.strategyRows.children.length,2);
+assert(ids.strategyRows.children[0].textContent.includes("TCS"));assert(ids.strategyRows.children[0].textContent.includes("04 Apr 25"));assert(ids.strategyRows.children[0].textContent.includes("Above 70"));
+chartLink(ids.strategyRows.children[0].children[0].children[0],"TCS");chartLink(ids.strategyRows.children[0].children[0].children[1],"TCS");
+assert(ids.strategyRows.children[1].textContent.includes("Date unavailable"));
+change("strategyCrossWindow","1");assert(ids.strategyRows.children[0].textContent.includes("No stocks match"));
+change("strategyEnd","2025-04-04");assert.equal(ids.strategyRows.children.length,1);assert(ids.strategyRows.children[0].textContent.includes("New crossover"));
+ids.strategyCsv.click();downloadBlob.text().then(csv=>{assert(csv.includes("2025-04-04"));assert(csv.includes("TCS"));assert(csv.includes("Crossed above 70 date"))}).catch(e=>{console.error(e);process.exitCode=1});
+change("strategySearch","TCS","input");change("strategySort","rsi");
+const savedStrategy=capture(["strategyRule","strategyScope","strategyGroup","strategyEnd","strategyCrossWindow","strategySort","strategySearch"]);
+reopen("",strategyFixture,new Map(),strategyStorage);assert(!ids.strategyPage.hidden);check(savedStrategy);
+change("strategyScope","group");assert(!ids.strategyGroupField.hidden);change("strategyGroup",engine.benchmark50.key);assert(ids.strategyAsOf.textContent.includes("Nifty 50"));
+ids.strategyLatest.click();assert.equal(ids.strategyEnd.value,"2025-04-07");ids.dashboardTab.click();assert(ids.strategyPage.hidden);
+console.log("Strategy UI passed: tab navigation, scope and date, new and unknown crossings, Chartink links, CSV, saved filters, and latest date.");

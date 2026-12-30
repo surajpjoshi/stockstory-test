@@ -1,6 +1,12 @@
-# Stock Story v1.4.4
+# Stock Story v1.5
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.5 — Strategy scanners
+- Separate Strategy tab (also accessible from Data Management). First strategy: Monthly RSI (14) above 70. All unique monitored stocks, Nifty 500, individual groups, official constituent categories, My Stocks and My Sectors are supported.
+- Current monthly RSI uses the evolving monthly candle at each NSE closing session and matches Technical Overview. A crossover requires previous session RSI ≤ 70 and current RSI > 70; the reported date is the latest verifiable crossing in the current uninterrupted above-70 run. The partial candle may reverse before month-end. If the first valid value was already above 70, or missing observations interrupt the run, the date is unknown until a later crossing is verified.
+- Latest date follows newly archived closes; historical dates, universe, strategy, crossover window, search and sort persist in browser storage. New-crossovers-only and recent session filters, coverage summaries, Chartink links and CSV export are included. No additional feed or refresh schedule is required. At least 15 valid monthly closes are needed; raw closing prices can be affected by corporate actions.
+- Run `node test_strategy_engine.js` to verify crossover dates, repeat crossing, missing data, and parity with Technical Overview. `node test_stockstory_ui.js` exercises scanner navigation, saved settings, results and export.
 
 ## v1.4.4 — flexible Market Dashboard
 - Select Weekly (1W), 1M, 3M, 6M, YTD or Yearly (1Y). Nifty 50/500 benchmarks, strongest group, breadth, leading groups and their member-stock rankings all use the selected period and closing date.

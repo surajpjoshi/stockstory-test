@@ -112,6 +112,48 @@ function createEngine(snapshot,history){
    }
    const result={value:wilderRSI(closes),bars};if(rsiCache.size>30000)rsiCache.clear();rsiCache.set(key,result);return result;
  }
+ // Reconstruct the evolving monthly candle at EVERY archived market close
+ // without using a future month-end price. Only a completed month advances
+ // Wilder's monthly sequence; daily closes within a month replace its last bar.
+ // A crossing requires two consecutive known market-session RSI values.
+ function monthlyRSIStrategy(assets,anchor=latest,threshold=70){
+   const resolved=boundary(anchor),end=resolved.date||null;
+   const source=[...new Map((assets||[]).filter(a=>a&&a.key).map(a=>[a.key,a])).values()];
+   if(resolved.error)return {rows:[],total:source.length,qualified:0,asOf:end,error:resolved.error};
+   const endPos=datePos.get(end),plan=[];let monthGap=false;
+   for(let j=0;j<=endPos;j++){
+     const date=dates[j],newMonth=j>0&&date.slice(0,7)!==dates[j-1].slice(0,7);
+     const adjacent=j>0&&covered(dates[j-1],date);
+     if(newMonth)monthGap=false;
+     if(j>0&&!adjacent)monthGap=true;
+     plan.push({date,newMonth,adjacent,breakBefore:monthGap,valid:coverage[date]?.stocks==="ok"});
+   }
+   const rows=source.map(asset=>{
+     const prices=asset.record?.closes||[],finished=[];let lastClose=null,lastBreak=false,previousRSI=null,current=null,crossDate=null,crossRSI=null,crossPos=null,prior=null;
+     for(let j=0;j<plan.length;j++){
+       const item=plan[j];
+       if(item.newMonth){
+         if(lastBreak)finished.push(null);
+         finished.push(lastClose);
+       }
+       lastClose=item.valid&&validPrice(prices[j])?prices[j]:null;
+       lastBreak=item.breakBefore||!item.valid;
+       // Missing month-end closes reset Wilder's series, as in stockRSI.
+       current=wilderRSI(lastBreak?[...finished,null,lastClose]:[...finished,lastClose]);
+       prior=item.adjacent?previousRSI:null;
+       if(current===null||current<=threshold||prior===null){
+         crossDate=null;crossRSI=null;crossPos=null;
+       } else if(prior<=threshold){
+         crossDate=item.date;crossRSI=current;crossPos=j;
+       }
+       previousRSI=current;
+     }
+     return {...asset,monthlyRSI:current,previousRSI:prior,crossDate,crossRSI,
+       sessionsAbove:crossPos===null?null:endPos-crossPos+1,
+       crossedToday:crossDate===end,close:plan[endPos]?.valid&&validPrice(prices[endPos])?prices[endPos]:null};
+   });
+   return {rows,total:source.length,qualified:rows.filter(r=>Number.isFinite(r.monthlyRSI)).length,asOf:end,threshold,error:null};
+ }
  // Same endpoint return convention as the existing ranking summary (pp).
  // Technical overview defaults to latest close; a historical end uses only data known on that date.
  function stockIndicators(group,anchor=latest,assets=members(group)){
@@ -252,7 +294,7 @@ function createEngine(snapshot,history){
    return {window:w,rows,sessions,validSessions,topN,rankingPeriod,mode,eligibleAssets:rows.filter(r=>r.eligible>0).length,leaders:rows.filter(r=>r.appearances>0).length};
  }
 
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,volumeScan,dashboardSummary,dashboardAdjacent,historyWindow,uniqueMembers,historicalRanking};
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,monthlyRSIStrategy,volumeScan,dashboardSummary,dashboardAdjacent,historyWindow,uniqueMembers,historicalRanking};
 }
 return {PERIODS,DASHBOARD_PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });
