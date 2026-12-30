@@ -207,7 +207,7 @@
      <div><span class="pullback-stage">Stage 3</span><strong>Hourly RSI falls below 30</strong><p>Activate the entry setup and wait for RSI recovery.</p></div>
      <div><span class="pullback-stage">Stage 4</span><strong>Hourly RSI starts rising</strong><p>Generate a simulated BUY signal, provided monthly RSI is still above 70.</p></div>
     </div>
-    <p class="section-foot">The hourly RSI must rise on a subsequent completed candle (e.g. 24 → 27), even if below 30. A confirmed signal enters at the next verified candle open. Exit after monthly RSI is at or below 70. The monthly gate uses the last verified daily close, and the current month can still reverse before month-end. No real orders.</p>
+    <p class="section-foot">The hourly RSI must rise on a subsequent completed candle (e.g. 24 → 27), even if below 30. A confirmed signal enters at the next verified candle open. Exit at the first enabled stop-loss, profit target or hourly RSI threshold on a completed candle; monthly RSI at or below 70 remains the fallback. A fresh below-30 setup is required for re-entry. The monthly gate uses the last verified daily close, and the current month can still reverse before month-end. No real orders.</p>
    </details>
    <div class="momentum-controls">
     <div class="dash-field"><label class="field-title" for="pullbackUniverse">Stock universe</label><select id="pullbackUniverse"><option value="all">All monitored stocks</option><option value="nifty200">Nifty 200</option><option value="nifty500">Nifty 500</option><option value="watch">My Stocks</option><option value="custom">My Sectors</option></select></div>
@@ -215,6 +215,14 @@
     <div class="dash-field"><label class="field-title" for="pullbackSearch">Search stocks</label><input id="pullbackSearch" type="search" placeholder="Symbol or company"></div>
     <div class="dash-field"><label class="field-title" for="pullbackMonth">Report month</label><select id="pullbackMonth"><option value="all">All available months</option></select></div>
    </div>
+   <h3 style="margin:16px 0 8px;font-size:14px">Paper trade exit settings</h3>
+   <div class="momentum-controls">
+    <div class="dash-field"><label class="field-title" for="pullbackStop">Stop loss (%)</label><input id="pullbackStop" type="number" min="0" max="99.99" step="any" value="5"></div>
+    <div class="dash-field"><label class="field-title" for="pullbackTarget">Profit target (%)</label><input id="pullbackTarget" type="number" min="0" max="10000" step="any" value="10"></div>
+    <div class="dash-field"><label class="field-title" for="pullbackExitRSI">Hourly RSI exit</label><input id="pullbackExitRSI" type="number" min="0" max="100" step="any" value="70"></div>
+    <div class="dash-field"><label class="field-title" for="pullbackApply">Recalculate 2026</label><button id="pullbackApply" class="button" type="button">Apply exit settings</button></div>
+   </div>
+   <p class="section-foot" id="pullbackExitNote" role="status">0 disables that exit. First condition wins; monthly RSI ≤70 remains active. Signals use completed hourly closes; fills use the next verified open, not the threshold price.</p>
    <div class="alert" id="pullbackWarning" role="status"></div>
    <div class="market-cards momentum-cards"><div class="market-card" id="pullbackAbove"></div><div class="market-card" id="pullbackCoverage"></div><div class="market-card" id="pullbackSetup"></div><div class="market-card" id="pullbackBuy"></div></div>
   </section>
@@ -231,7 +239,7 @@
  </div>
 </section>
 
-<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.7</span></footer>
+<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.8</span></footer>
 </main>
 <script id="nse-data" type="application/json">__NSE_EMBEDDED_DATA__</script>
 <script id="price-data" type="application/json">__NSE_PRICE_DATA__</script>

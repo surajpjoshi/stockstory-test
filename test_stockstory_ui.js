@@ -289,3 +289,14 @@ change("pullbackStatus","BUY SIGNAL");change("pullbackSearch","TCS","input");cha
 const pPrefs=capture(["strategyRule","pullbackUniverse","pullbackStatus","pullbackSearch","pullbackMonth"]);reopen("#strategy",strategyFixture,new Map(),pbPrefs);check(pPrefs);assert.equal(ids.pullbackRows.children.length,1);
 scripts[4]=JSON.stringify({schema:1,state:"needs_token",rows:[]});reopen("#strategy",strategyFixture,new Map(),pbPrefs);change("pullbackStatus","all");assert(ids.pullbackWarning.textContent.includes("Hourly data not connected"));assert(ids.pullbackRows.textContent.includes("NO HOURLY DATA"));assert(ids.pullbackTradesCsv.disabled);
 console.log("Pullback UI passed: third independent strategy, saved filters, Chartink links, monthly report, and unavailable-hourly-data state.");
+
+// Replay a derived entry opportunity when the percentage / RSI controls change.
+const testReplay=JSON.parse(JSON.stringify({schema:1,scenario_version:1,state:"ready",hourly_as_of:"2025-04-07T15:30:00+05:30",first_hour:"2025-04-07T09:15:00+05:30",rows:[{key:pbAsset.key,symbol:"TCS",monthlyAsOf:"2025-04-07",monthlyRSI:75,crossDate:"2025-04-04",hourlyRSI:72,previousHourlyRSI:55,hourlyAsOf:"2025-04-07T15:30:00+05:30",scenario:{tail:[],mark:{time:"2025-04-07T15:30:00+05:30",price:280,day:"2025-04-07"},candidates:[{signal:{type:"BUY SIGNAL",time:"2025-04-07T11:15:00+05:30",price:250,rsi:27,previousRSI:24,crossDate:"2025-04-04"},setups:[{time:"2025-04-07T10:15:00+05:30",rsi:24}],entry:{time:"2025-04-07T11:15:00+05:30",price:250},frontier:[{time:"2025-04-07T12:15:00+05:30",ret:5,rsi:45,fill:{time:"2025-04-07T12:15:00+05:30",price:262.5}},{time:"2025-04-07T13:15:00+05:30",ret:8,rsi:70,fill:{time:"2025-04-07T13:15:00+05:30",price:270}}]}]}}],notes:["Test only"]}));
+scripts[4]=JSON.stringify(testReplay);reopen("#strategy",strategyFixture,new Map(),pbPrefs);
+assert.equal(ids.pullbackStop.value,"5");assert.equal(ids.pullbackTarget.value,"10");assert.equal(ids.pullbackExitRSI.value,"70");
+assert(ids.pullbackTradeRows.textContent.includes("Hourly RSI exit"));
+ids.pullbackTarget.value="4";ids.pullbackApply.click();assert(ids.pullbackTradeRows.textContent.includes("Profit target"));
+ids.pullbackStop.value="7.5";ids.pullbackExitRSI.value="80";ids.pullbackApply.click();
+reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackStop.value,"7.5");assert.equal(ids.pullbackTarget.value,"4");assert.equal(ids.pullbackExitRSI.value,"80");assert(ids.pullbackTradeRows.textContent.includes("Profit target"));
+ids.pullbackStop.value="-1";ids.pullbackApply.click();assert(ids.pullbackExitNote.textContent.includes("Previous settings retained"));
+console.log("Strategy 3 flexible exits, instant recalculation, validation and saved settings passed.");

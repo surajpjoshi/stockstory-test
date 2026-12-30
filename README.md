@@ -1,6 +1,11 @@
-# Stock Story v1.7
+# Stock Story v1.8
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.8 — Flexible Strategy 3 exits
+- Strategy → Monthly RSI >70 · Hourly RSI Pullback: enter stop-loss (default 5%), profit target (initial editable default 10%) and hourly RSI exit (default 70). A value of 0 disables that individual trigger. Click **Apply exit settings** to immediately replay the available 2026 history, including re-entries and the watchlist. Applied settings persist in this browser across refreshes. Other strategies are unchanged.
+- First threshold met on a completed hourly close wins (stop, target, then hourly RSI for simultaneous triggers). Monthly RSI ≤70 still exits at the next verified opening. Exit execution is the next contiguous verified candle open; a gap can delay execution, so a 5% stop is not a guaranteed maximum loss. No intrabar high/low touch simulation. Re-entry requires a fresh below-30 dip after exiting.
+- The upstream cache remains private; the report includes derived potential entry opportunities and running return/RSI threshold-crossing events only, not the full hourly candle archive. This enables local recalculation without a new Upstox API call. CSVs include the applied settings and the trade ledger shows exit reason. All scenarios are one-share gross hypothetical trades, not capital-allocated portfolios or real orders.
 
 ## v1.7 — Strategy 3: Monthly RSI >70 / Hourly RSI pullback
 

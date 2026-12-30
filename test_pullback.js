@@ -9,15 +9,15 @@ function stub(cross="2025-01-01",exit=null){
  const timeline=dates.map(date=>({date,rsi:date<cross||exit&&date>=exit?68:75,crossDate:date<cross||exit&&date>=exit?null:cross}));
  return {latest:dates.at(-1),dates,monthlyRSIStrategy:()=>({rows:[{...asset,monthlyRSI:timeline.at(-1).rsi,crossDate:timeline.at(-1).crossDate,timeline}],total:1,qualified:1}),stockRSI:()=>({value:60}),latestOnOrBefore:d=>dates.filter(x=>x<=d).at(-1),covered:()=>true};
 }
-const asOf="2025-01-09T16:00:00+05:30";
-let r=P.evaluate(stub(),asset,bars,asOf);
+const asOf="2025-01-09T16:00:00+05:30",legacy={stop:0,target:0,rsi:0};
+let r=P.evaluate(stub(),asset,bars,asOf,"2025-01-01",legacy);
 const signals=r.events.filter(x=>x.type==="BUY SIGNAL"),entry=r.events.find(x=>x.type==="ENTRY");
 assert.equal(signals.length,1);assert(signals[0].rsi>signals[0].previousRSI&&signals[0].previousRSI<30);assert(signals[0].setupTime<signals[0].time);assert(entry&&entry.time>=signals[0].time);assert.equal(r.position.signal,signals[0].time);
 assert.equal(r.status,"PAPER HOLDING");
-let exit=P.evaluate(stub("2025-01-01","2025-01-07"),asset,bars,asOf);assert.equal(exit.trades.length,1);assert.equal(exit.trades[0].exit,"2025-01-08T09:15:00+05:30");assert(!exit.position);
-let late=P.evaluate(stub("2025-01-06"),asset,bars,asOf);assert.equal(late.events.filter(x=>x.type==="BUY SIGNAL").length,0,"no pre-crossover dip may trigger a buy");
+let exit=P.evaluate(stub("2025-01-01","2025-01-07"),asset,bars,asOf,"2025-01-01",legacy);assert.equal(exit.trades.length,1);assert.equal(exit.trades[0].exit,"2025-01-08T09:15:00+05:30");assert(!exit.position);
+let late=P.evaluate(stub("2025-01-06"),asset,bars,asOf,"2025-01-01",legacy);assert.equal(late.events.filter(x=>x.type==="BUY SIGNAL").length,0,"no pre-crossover dip may trigger a buy");
 let partial=P.evaluate(stub(),asset,bars,"2025-01-06T11:30:00+05:30");assert(partial.events.every(x=>Date.parse(x.time)<=Date.parse("2025-01-06T11:30:00+05:30")));
-let gap=P.evaluate(stub(),asset,bars.filter((x,i)=>i!==16),asOf);assert.equal(gap.events.filter(x=>x.type==="ENTRY").length,0,"missing next candle blocks fill");
+let gap=P.evaluate(stub(),asset,bars.filter((x,i)=>i!==16),asOf,"2025-01-01",legacy);assert.equal(gap.events.filter(x=>x.type==="ENTRY").length,0,"missing next candle blocks fill");
 assert.equal(P.cleanBars([bars[0],bars[0],["2025-01-02T10:15:00+05:30",1,1]],"2025-01-02T10:20:00+05:30").length,1);
 assert.equal(P.cleanBars([["2025-01-02T15:15:00+05:30",1,1]],"2025-01-02T15:29:00+05:30").length,0);
 assert.equal(P.cleanBars([["2025-01-02T15:15:00+05:30",1,1]],"2025-01-02T15:30:00+05:30").length,1);
@@ -38,3 +38,18 @@ assert.deepEqual(target.map(x=>x.key),["A","C"]);assert.equal(target[0].from,"20
 assert.equal(target[0].to,"2026-01-05");assert.equal(target[1].from,"2025-12-03");assert.equal(target[1].to,"2026-01-06");
 assert.equal(P.evaluate(stub(),asset,bars,asOf,"2026-01-01").events.length,0);
 console.log("2026 planner passed: excludes old-only and unknown crossings; warm-up capped at December 2025; two exit sessions; no pre-start trades.");
+
+// Dynamic thresholds share exactly the same verified entry opportunities.
+const prepared=P.prepare(stub(),asset,bars,asOf);
+const pt=P.replay(prepared,{stop:0,target:2,rsi:0});
+assert.equal(pt.trades[0].reason,"Profit target");
+assert(pt.trades[0].trigger<=pt.trades[0].exit);
+const rsiExit=P.replay(prepared,{stop:0,target:0,rsi:40});
+assert.equal(rsiExit.trades[0].reason,"Hourly RSI exit");
+const modified=bars.map((b,i)=>i>=17?[b[0],b[1]*.8,b[2]*.8]:b);
+const stopped=P.evaluate(stub(),asset,modified,asOf,"2025-01-01",{stop:5,target:0,rsi:0});
+assert.equal(stopped.trades[0].reason,"Stop loss");
+assert(stopped.trades[0].return<0);
+assert.equal(P.replay(prepared,legacy).trades.length,0);
+assert.equal(P.settings({stop:5,target:0,rsi:70}).target,0);
+console.log("Flexible stop, target, hourly RSI exits and first-next-open fills passed.");
