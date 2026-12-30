@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       pullback_history:
-        description: "Backfill Strategy 3 hourly history (2025–26; bounded batch, repeat until complete)"
+        description: "Backfill Strategy 3 hourly history (2026 only; December 2025 warm-up)"
         required: false
         type: boolean
         default: false
@@ -68,11 +68,12 @@ jobs:
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           BACKFILL_HOURLY: ${{ inputs.pullback_history }}
+          START_2026_BACKFILL: ${{ contains(github.event.head_commit.message, '[pullback-2026]') }}
         run: |
-          if [ "$BACKFILL_HOURLY" = "true" ]; then
-            python pullback_refresh.py --historical
+          if [ "$BACKFILL_HOURLY" = "true" ] || [ "$START_2026_BACKFILL" = "true" ]; then
+            python pullback_refresh.py --historical --max-requests 1200
           else
-            python pullback_refresh.py
+            python pullback_refresh.py --resume-2026
           fi
       - name: Save hourly candle cache
         if: hashFiles('.pullback-cache/hourly.json') != ''
@@ -137,3 +138,4 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+

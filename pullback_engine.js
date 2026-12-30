@@ -57,7 +57,7 @@ function evaluate(engine,asset,raw,asOf,from="2025-01-01"){
    prevClose=b.close;lastRSI=n<14?null:loss===0?(gain===0?50:100):100-100/(1+gain/loss);
    if(eligible&&Number.isFinite(lastRSI)){
      // Arm on a strict dip; one setup per cycle until a recovery, with re-entry disabled during a position.
-     if(!position&&!pending&&lastRSI<30&&!setup)setup={time:b.end,rsi:lastRSI,crossDate:gate.crossDate};
+     if(b.day>=from&&!position&&!pending&&lastRSI<30&&!setup)setup={time:b.end,rsi:lastRSI,crossDate:gate.crossDate};
      if(setup&&setup.time<b.end&&!position&&!pending&&cont&&Number.isFinite(prevRSI)&&lastRSI>prevRSI&&b.day>=from){
        signal={type:"BUY SIGNAL",time:b.end,price:b.close,rsi:lastRSI,previousRSI:prevRSI,crossDate:gate.crossDate,setupTime:setup.time};
        events.push(signal);pending=signal;setup=null;
@@ -75,5 +75,28 @@ function scan(engine,assets,data,asOf,from="2025-01-01"){
  const initial=engine.monthlyRSIStrategy(assets,engine.latest),candidates=initial.rows.filter(r=>r.monthlyRSI>70||data[r.key]?.length);
  return {total:initial.total,qualified:initial.qualified,rows:candidates.map(a=>evaluate(engine,a,data[a.key],asOf,from)).filter(Boolean)};
 }
-return {cleanBars,evaluate,scan};
+// Plan the requested calendar-year backtest. A stock must have a verified
+// above-70 run that is usable by a session in 2026. Include warm-up before
+// its first qualifying date and sessions after its last qualifying close
+// so a simulated position can exit without fetching all inactive symbols.
+function plan2026(engine,assets){
+ const first="2026-01-01",last="2026-12-31",warm="2025-12-01";
+ const end=engine.latest&&engine.latest<last?engine.latest:last;
+ if(!end||end<first)return [];
+ const data=engine.monthlyRSIStrategy(assets,engine.latest,70,true),days=engine.dates;
+ const maxPos=days.findLastIndex(d=>d<=end);
+ const prevPos=days.findLastIndex(d=>d<first);
+ const out=[];
+ for(const a of data.rows){
+   const matches=(a.timeline||[]).map((t,i)=>({t,i})).filter(({t,i})=>i>=prevPos&&i<=maxPos&&t.rsi>70&&t.crossDate&&t.date<=end);
+   if(!matches.length)continue;
+   const firstMatch=matches[0],lastMatch=matches.at(-1);
+   const startDate=new Date(firstMatch.t.date+"T00:00:00Z");startDate.setUTCDate(startDate.getUTCDate()-30);
+   const requestedStart=startDate.toISOString().slice(0,10);
+   const to=days[Math.min(maxPos,lastMatch.i+2)]||end;
+   out.push({key:a.key,symbol:a.label,from:requestedStart<warm?warm:requestedStart,to,first_qualified:firstMatch.t.date,last_qualified:lastMatch.t.date});
+ }
+ return out.sort((a,b)=>a.key.localeCompare(b.key));
+}
+return {cleanBars,evaluate,scan,plan2026};
 });

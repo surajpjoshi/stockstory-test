@@ -23,3 +23,18 @@ assert.equal(P.cleanBars([["2025-01-02T15:15:00+05:30",1,1]],"2025-01-02T15:29:0
 assert.equal(P.cleanBars([["2025-01-02T15:15:00+05:30",1,1]],"2025-01-02T15:30:00+05:30").length,1);
 assert.equal(P.evaluate(stub(),asset,[],asOf).status,"NO HOURLY DATA");
 console.log("Pullback engine passed: strict below-30 setup, later rising completed candle, next-open fill, monthly exit, no lookahead, missing candles, no hourly data.");
+
+// 2026-only history plan: exclude stocks that qualified solely before 2026,
+// keep qualifying carried-in runs, include two sessions for a potential exit.
+const yrDays=["2025-11-28","2025-12-01","2025-12-30","2025-12-31","2026-01-01","2026-01-02","2026-01-05","2026-01-06","2026-01-07"];
+const rows=[
+ {key:"A",label:"A",timeline:yrDays.map((date,i)=>({date,rsi:i===3||i===4?75:65,crossDate:i===3||i===4?"2025-12-31":null}))},
+ {key:"B",label:"B",timeline:yrDays.map((date,i)=>({date,rsi:i===1?75:65,crossDate:i===1?date:null}))},
+ {key:"C",label:"C",timeline:yrDays.map((date,i)=>({date,rsi:i===5?75:65,crossDate:i===5?date:null}))},
+ {key:"D",label:"D",timeline:yrDays.map(date=>({date,rsi:75,crossDate:null}))}
+];
+const target=P.plan2026({latest:yrDays.at(-1),dates:yrDays,monthlyRSIStrategy:()=>({rows})},[]);
+assert.deepEqual(target.map(x=>x.key),["A","C"]);assert.equal(target[0].from,"2025-12-01");
+assert.equal(target[0].to,"2026-01-05");assert.equal(target[1].from,"2025-12-03");assert.equal(target[1].to,"2026-01-06");
+assert.equal(P.evaluate(stub(),asset,bars,asOf,"2026-01-01").events.length,0);
+console.log("2026 planner passed: excludes old-only and unknown crossings; warm-up capped at December 2025; two exit sessions; no pre-start trades.");

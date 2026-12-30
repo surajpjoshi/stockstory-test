@@ -3,7 +3,8 @@
 Raw hour cache is local / optional Actions cache. Publish the derived report only.
 """
 from __future__ import annotations
-import argparse,csv,json,math,os,re,subprocess,time
+import argparse,csv,json,math,os,re,subprocess,time,threading
+from concurrent.futures import ThreadPoolExecutor,as_completed
 from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -60,37 +61,107 @@ def import_csv(p,cache):
     for k,values in batch.items():cache["stocks"][k]=merge(cache["stocks"].get(k,[]),values)
     cache["source"]="User imported hourly NSE candles (and cached Upstox candles, if any)"
     cache["errors"]=[];cache["updated_at"]=datetime.now(timezone.utc).isoformat();save(cache);report("imported")
+def history_plan():
+    return json.loads(subprocess.check_output(["node","pullback_report.js","--plan-2026"],cwd=ROOT))
+def plan_chunks(plan,today):
+    jobs=[]
+    for row in plan:
+        d=date.fromisoformat(row["from"]);last=min(date.fromisoformat(row["to"]),today-timedelta(days=1))
+        while d<=last:
+            end=min(d+timedelta(days=79),last)
+            jobs.append((row["key"],str(d),str(end)))
+            d=end+timedelta(days=1)
+    return jobs
+def completed(fetched,job):
+    key,start,end=job
+    # Successful ranges may overlap or cover a later, shorter plan.
+    ranges=sorted(v.split("/") for v in fetched.get(key,[]) if "/" in v)
+    cursor=date.fromisoformat(start);last=date.fromisoformat(end)
+    for left,right in ranges:
+        a,b=date.fromisoformat(left),date.fromisoformat(right)
+        if b<cursor:continue
+        if a>cursor:return False
+        cursor=b+timedelta(days=1)
+        if cursor>last:return True
+    return False
+def collect_2026(cache,token,today,budget):
+    plan=history_plan()
+    jobs=plan_chunks(plan,today)
+    fetched=cache.setdefault("historical_chunks",{})
+    empty=cache.setdefault("historical_empty",{})
+    missing=[job for job in jobs if not completed(fetched,job)]
+    stop=threading.Event();lock=threading.Lock();next_request=[0.0]
+    errors=[];auth_rejected=False;calls=0
+    def progress():
+        checked=sum(completed(fetched,j) for j in jobs)
+        return {"year":2026,"from":"2026-01-01","through":max((j[2] for j in jobs),default=None),
+                "warmup_from":"2025-12-01","candidate_count":len(plan),"planned_chunks":len(jobs),
+                "completed_chunks":checked,"remaining_chunks":len(jobs)-checked,
+                "empty_responses":sum(len(v) for v in empty.values()),"requested":True}
+    cache["backfill_2026"]=progress();save(cache)
+    print("2026 plan:",len(plan),"qualifying instruments;",len(jobs),"chunks;",len(missing),"pending",flush=True)
+    def request(job):
+        key,first,last=job
+        if stop.is_set():return job,None,"stopped"
+        # Limit aggregate request starts to ~240/min, below the provider's 500/min.
+        with lock:
+            wait=max(0,next_request[0]-time.monotonic())
+            if wait:time.sleep(wait)
+            if stop.is_set():return job,None,"stopped"
+            next_request[0]=time.monotonic()+.25
+        instr=quote("NSE_EQ|"+key,safe="")
+        try:return job,get(token,BASE+f"{instr}/hours/1/{last}/{first}"),None
+        except HTTPError as exc:
+            if exc.code in (401,403,429):stop.set()
+            return job,None,f"HTTP {exc.code}"
+        except Exception as exc:return job,None,type(exc).__name__
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for future in as_completed([pool.submit(request,job) for job in missing[:budget]]):
+            job,bars,error=future.result();key,first,last=job
+            if error=="stopped":continue
+            calls+=1
+            if error:
+                errors.append({"isin":key,"from":first,"to":last,"message":error})
+                if error in ("HTTP 401","HTTP 403"):auth_rejected=True
+            else:
+                cache["stocks"][key]=merge(cache["stocks"].get(key,[]),bars)
+                fetched.setdefault(key,[]).append(f"{first}/{last}")
+                if not bars:empty.setdefault(key,[]).append(f"{first}/{last}")
+            if calls%50==0:
+                cache["backfill_2026"]=progress();save(cache)
+                print(f"2026 backfill: {calls} requests this run; {cache['backfill_2026']['completed_chunks']}/{len(jobs)} chunks checked; {len(errors)} errors",flush=True)
+    cache["backfill_2026"]=progress()
+    cache["errors"]=errors;cache["updated_at"]=datetime.now(IST).isoformat();save(cache)
+    state="authentication_required" if auth_rejected else "partial" if errors or cache["backfill_2026"]["remaining_chunks"] else "ready"
+    report(state);print("2026 backfill result:",cache["backfill_2026"],"errors:",len(errors),flush=True)
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--csv");p.add_argument("--historical",action="store_true");p.add_argument("--max-requests",type=int,default=400);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--csv");p.add_argument("--historical",action="store_true");p.add_argument("--max-requests",type=int,default=400);p.add_argument("--resume-2026",action="store_true");a=p.parse_args()
     cache=load()
     if a.csv:return import_csv(a.csv,cache)
     token=os.getenv("UPSTOX_ACCESS_TOKEN","").strip()
     if not token:
         print("No UPSTOX_ACCESS_TOKEN configured; hourly signals unavailable until connected or imported.")
         report("needs_token");return
-    keys=json.loads(subprocess.check_output(["node","pullback_report.js","--list"]+(["--historical"] if a.historical else []),cwd=ROOT))
-    asof=datetime.now(IST);today=asof.date();budget=min(400,max(1,a.max_requests));errors=[];calls=0
-    # Incremental recent refresh, optional historical chunks <= 80 days (API permits a quarter).
-    start=date(2024,12,1) if a.historical else today-timedelta(days=60)
-    auth_rejected=False
+    asof=datetime.now(IST);today=asof.date()
+    if a.historical:
+        return collect_2026(cache,token,today,min(1200,max(1,a.max_requests)))
+    keys=json.loads(subprocess.check_output(["node","pullback_report.js","--list"],cwd=ROOT))
+    budget=min(400,max(1,a.max_requests));errors=[];calls=0
+    start=max(date(2025,12,1),today-timedelta(days=60));auth_rejected=False
     fetched=cache.setdefault("historical_chunks",{})
     for key in keys:
         if calls>=budget:break
         old=cache["stocks"].get(key,[]);added=[];first=start
-        chunks=fetched.setdefault(key,[])
-        if old and not a.historical:first=max(first,date.fromisoformat(old[-1][0][:10])-timedelta(days=2))
+        if old:first=max(first,date.fromisoformat(old[-1][0][:10])-timedelta(days=2))
         instr=quote("NSE_EQ|"+key,safe="")
         try:
             d=first
             while d<today and calls<budget:
                 end=min(d+timedelta(days=79),today-timedelta(days=1))
-                # Historical already-covered ranges can be skipped on repeated manual runs.
-                if a.historical and f"{d}/{end}" in chunks:
-                    d=end+timedelta(days=1);continue
                 calls+=1;added+=get(token,BASE+f"{instr}/hours/1/{end}/{d}")
-                if a.historical:chunks.append(f"{d}/{end}")
+                fetched.setdefault(key,[]).append(f"{d}/{end}")
                 time.sleep(.15);d=end+timedelta(days=1)
-            if calls<budget and not a.historical:
+            if calls<budget:
                 calls+=1;added+=get(token,BASE+f"intraday/{instr}/hours/1");time.sleep(.15)
         except HTTPError as exc:
             errors.append({"isin":key,"message":f"HTTP {exc.code}"})
@@ -99,9 +170,12 @@ def main():
         except Exception as exc:errors.append({"isin":key,"message":type(exc).__name__})
         cache["stocks"][key]=merge(old,added)
         if calls%50==0:save(cache)
-    cache["errors"]=errors
-    cache["updated_at"]=asof.isoformat()
+    cache["errors"]=errors;cache["updated_at"]=asof.isoformat()
     if cache["stocks"] or not auth_rejected:save(cache)
     report("authentication_required" if auth_rejected else "partial" if errors or calls>=budget else "ready")
     print("Hourly requests:",calls,"candidate instruments:",len(keys),"errors:",len(errors))
+    # Resume remaining one-time 2026 backfill after normal live updates. Keep
+    # the incremental candles and avoid fetching completed historical windows.
+    if a.resume_2026 and not auth_rejected and not errors and cache.get("backfill_2026",{}).get("requested") and (cache["backfill_2026"].get("remaining_chunks") or (today.year==2026 and cache["backfill_2026"].get("through") and cache["backfill_2026"]["through"]<str(today-timedelta(days=1)))):
+        collect_2026(cache,token,today,min(400,max(1,budget-calls)))
 if __name__=="__main__":main()

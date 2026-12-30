@@ -679,7 +679,7 @@ function pullbackRowsForScope(){
  const rows=d.rows.filter(a=>a.monthlyRSI>70||lookup.get(a.key)?.position||lookup.get(a.key)?.events?.length).map(a=>{
    const h=lookup.get(a.key),current=a.monthlyRSI>70,cross=a.crossDate,hasHours=!!h?.hourlyAsOf;
    const stale=hasHours&&(h.hourlyAsOf.slice(0,10)<engine.latest||h.monthlyAsOf!==engine.latest||["needs_token","authentication_required"].includes(pullbackReport.state));
-   const status=stale?"STALE HOURLY":!current?(h?.position?"EXIT WATCH":"NOT ELIGIBLE"):!cross?"CROSS DATE UNKNOWN":!hasHours?"NO HOURLY DATA":h.status;
+   const status=!current&&!h?.position?"NOT ELIGIBLE":stale?"STALE HOURLY":!current?"EXIT WATCH":!cross?"CROSS DATE UNKNOWN":!hasHours?"NO HOURLY DATA":h.status;
    return {...h,key:a.key,symbol:a.label,company:a.company,isin:a.isin,monthlyRSI:a.monthlyRSI,crossDate:cross,weeklyRSI:engine.stockRSI(a,"weekly").value,dailyRSI:engine.stockRSI(a,"daily").value,status};
  });
  return pullbackMemo={key,rows,total:d.total,qualified:d.qualified};
@@ -691,6 +691,7 @@ function renderPullback(){
  if(state==="needs_token"||!hrs)warning.push("Hourly data not connected: add UPSTOX_ACCESS_TOKEN as a GitHub Actions repository secret or import actual hourly candles. Monthly watchlist is available; no BUY signals are assumed.");
  if(state==="authentication_required")warning.push("Upstox authentication failed or expired. Renew the GitHub secret; cached historical signals are not current.");
  if(state==="partial")warning.push("Hourly collection is partial; only verified candles are used.");
+ const bf=pullbackReport.backfill_2026;if(bf)warning.push("2026 historical data: "+bf.completed_chunks+" / "+bf.planned_chunks+" date ranges checked across "+bf.candidate_count+" qualifying stocks. "+(bf.remaining_chunks?bf.remaining_chunks+" ranges pending; report results are provisional.":"All planned API date ranges checked; missing or empty candles may still limit results."));
  if(hrs&&hrs.slice(0,10)<engine.latest)warning.push("Hourly report is older than the latest NSE closing snapshot.");
  warning.push("Latest monthly close: "+dateLabel(engine.latest)+" · Latest completed hourly candle: "+pbTime(hrs)+" IST. Paper trade history reflects available candles only.");
  $("pullbackWarning").textContent=warning.join(" ");
@@ -700,7 +701,7 @@ function renderPullback(){
  dashCard("pullbackSetup","Active setups",above.filter(r=>r.status==="SETUP").length,"Hourly RSI below 30");
  dashCard("pullbackBuy","BUY signals / holdings",above.filter(r=>r.status==="BUY SIGNAL").length+" / "+all.filter(r=>r.status==="PAPER HOLDING").length,"Pending simulated fills / holdings");
  const query=$("pullbackSearch").value.trim().toLowerCase(),filter=$("pullbackStatus").value,priority={"BUY SIGNAL":0,"SETUP":1,"PAPER HOLDING":2,"EXIT WATCH":3,"WATCH":4,"NO HOURLY DATA":5,"WARM-UP":6,"CROSS DATE UNKNOWN":7,"STALE HOURLY":8,"NOT ELIGIBLE":9};
- pullbackVisible=all.filter(r=>(filter==="all"||r.status===filter)&&(!query||[r.symbol,r.company,r.isin].some(v=>String(v||"").toLowerCase().includes(query)))).sort((a,b)=>(priority[a.status]??99)-(priority[b.status]??99)||(b.monthlyRSI??-1)-(a.monthlyRSI??-1)||a.symbol.localeCompare(b.symbol));
+ pullbackVisible=all.filter(r=>(r.monthlyRSI>70||r.position||r.status==="BUY SIGNAL")&&(filter==="all"||r.status===filter)&&(!query||[r.symbol,r.company,r.isin].some(v=>String(v||"").toLowerCase().includes(query)))).sort((a,b)=>(priority[a.status]??99)-(priority[b.status]??99)||(b.monthlyRSI??-1)-(a.monthlyRSI??-1)||a.symbol.localeCompare(b.symbol));
  const body=$("pullbackRows");body.replaceChildren();
  if(!pullbackVisible.length)historyEmpty(body,12,"No stocks match this filter or valid monthly RSI data is unavailable.");
  for(const r of pullbackVisible){
@@ -727,7 +728,7 @@ function renderPullback(){
  const tradeBody=$("pullbackTradeRows");tradeBody.replaceChildren();
  if(!pullbackTrades.length)historyEmpty(tradeBody,9,"No verified simulated trade fills.");
  for(const t of pullbackTrades){const tr=node("tr");tr.append(momStockCell(t),momCell(pbTime(t.signal)),momCell(pbTime(t.entry)),momCell(numMoney(t.price),"num"),momCell(pbTime(t.exit||t.markTime)),momCell(numMoney(t.exitPrice??t.mark),"num"),momCell(numMoney(t.pnl),"num "+sign(t.pnl)),momCell(percent(t.return),"num "+sign(t.return)),momCell(t.status));tradeBody.append(tr)}
- $("pullbackReportSub").textContent="Available hourly history: "+pbTime(pullbackReport.first_hour)+" → "+pbTime(hrs)+" · "+pullbackTrades.length+" displayed trades";
+ $("pullbackReportSub").textContent="Historical test from 1 Jan 2026 · Available candle data: "+pbTime(pullbackReport.first_hour)+" → "+pbTime(hrs)+" · "+pullbackTrades.length+" displayed trades"+(bf&&bf.remaining_chunks?" · provisional / backfill pending":"");
  $("pullbackNotes").textContent=(pullbackReport.notes||["No hourly history has been connected."]).join(" ");
  $("pullbackReportCsv").disabled=!selectedMonths.length;$("pullbackTradesCsv").disabled=!pullbackTrades.length;
  savePullbackPrefs();
