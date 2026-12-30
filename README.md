@@ -1,6 +1,12 @@
-# Stock Story v1.4.3
+# Stock Story v1.4.4
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.4.4 — flexible Market Dashboard
+- Select Weekly (1W), 1M, 3M, 6M, YTD or Yearly (1Y). Nifty 50/500 benchmarks, strongest group, breadth, leading groups and their member-stock rankings all use the selected period and closing date.
+- Period-ending date navigation moves backward to the previous comparison window and forward by the selected horizon; Previous/Next remembers exact visited dates. YTD uses calendar-year boundaries. Latest always returns to the newest verified close. Unavailable historical windows are disabled or show the existing archive warning.
+- Performance drill-down retains the selected dashboard period, group and closing session; Technical drill-down retains that group and closing session. The independent 1M/3M/6M RS horizon and Daily/Weekly/Monthly RSI are unchanged.
+- The chosen dashboard period and prior date navigation are remembered alongside all v1.4.3 filters. Stock symbols and company names are vertically aligned on separate lines, with clickable Chartink links and wrapping company names on mobile.
 
 ## v1.4.2 — Chartink stock links
 - Click a stock symbol or company name in dashboards, rankings, technical scans, leadership history, or data management to open its Chartink chart in a new browser tab. The comparison chart's colored line markers still toggle series; stock names open Chartink. Click a comparison-chart point to pin its tooltip and follow the stock links.
@@ -22,11 +28,11 @@ Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the a
 - No changes to the NSE download schedules or databases.
 
 ## v1.2 — split dashboard workspace
-- **Dashboard** (default): Nifty 50 and Nifty 500 weekly returns, strongest group, breadth, top sector/index rankings and top stocks within each leader. Defaults to the 34 sectoral indices, top five groups and top five stocks each. Choose other universes, top three/five/ten groups, five/ten stocks and 1M/3M/6M RS horizon.
+- **Dashboard** (default): Nifty 50 and Nifty 500 selected-period returns, strongest group, breadth, top sector/index rankings and top stocks within each leader. Defaults to the 34 sectoral indices, top five groups and top five stocks each. Choose other universes, top three/five/ten groups, five/ten stocks and 1M/3M/6M RS horizon.
 - **Performance**: existing benchmark cards, sector strength, comparison chart and stock ranking with all eight period options.
-- **Technical Overview**: complete sortable/searchable/exportable nine-column RS and three-column RSI table, with separate as-of date. Direct links from the dashboard preserve the group and selected weekly close. Historical RSI plans end at the selected closing date (no future weekly or monthly close is included).
+- **Technical Overview**: complete sortable/searchable/exportable nine-column RS and three-column RSI table, with separate as-of date. Direct links from the dashboard preserve the group and selected closing session. Historical RSI plans end at the selected closing date (no future weekly or monthly close is included).
 - **Data Management**: existing NSE Monitor and its constituent lists, My Stocks, My Sectors, stock import/export and update controls, accessible through the same application navigation. Existing monitor features remain available.
-- Weekly ranking uses the preceding five trading-session intervals, not a strict Monday-Friday calendar week. Previous/next controls move by five sessions. Historical groups use the saved current constituent snapshot, not point-in-time membership.
+- Weekly ranking uses the preceding five trading-session intervals, not a strict Monday-Friday calendar week. Weekly previous/next controls move by five sessions. Historical groups use the saved current constituent snapshot, not point-in-time membership.
 - Bookmark the individual views at `index.html#dashboard`, `index.html#performance`, `index.html#technical` and `nse-monitor.html`. Only the selected view is visible.
 
 ## v1.1 — stock relative strength and RSI
@@ -90,7 +96,7 @@ If your existing NSE Monitor v2.1 installation already contains newer data:
 
 ## Remember last-used filters (v1.4.3)
 
-Filter changes are saved automatically in browser local storage and restored on refresh or a later visit; no Save button is needed. This includes the Dashboard's universe, ranking limits, date and RS period; Performance filters, timeline navigation, search and chart display options; Technical Overview date, RS/RSI sorting/search, volume universe, threshold and search; historical ranking scope, time windows, threshold, sort, search, table page and selected session; and Data Management category, index/constituent search, status, sort, personal-list search, selected sector, membership-change filters and Gainers & Losers filters.
+Filter changes are saved automatically in browser local storage and restored on refresh or a later visit; no Save button is needed. This includes the Dashboard's universe, return period, ranking limits, date and RS period; Performance filters, timeline navigation, search and chart display options; Technical Overview date, RS/RSI sorting/search, volume universe, threshold and search; historical ranking scope, time windows, threshold, sort, search, table page and selected session; and Data Management category, index/constituent search, status, sort, personal-list search, selected sector, membership-change filters and Gainers & Losers filters.
 
 The existing shared index/group selector still applies to both Performance and Technical Overview. Latest-session selections move forward when NSE data is refreshed; explicitly chosen past dates and custom ranges remain fixed while available. Invalid saved choices (e.g. removed sectors or unavailable dates) fall back safely to valid selections. The initial defaults are used on a first visit, and clearing site data or using another browser/device starts with that browser's own settings. Nothing is uploaded to NSE or GitHub as part of preference saving. The watchlist and custom-sector storage keys are unchanged.
 

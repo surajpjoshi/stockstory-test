@@ -186,3 +186,45 @@ reopen("#performance",scripts[1],oldSession,newStorage);assert.equal(ids.period.
 reopen("#performance",scripts[1],new Map(),newStorage);assert.equal(ids.period.value,"3M");assert.equal(ids.stockLimit.value,"15");
 reopen("#dashboard",scripts[1],new Map(),new Map([["stockstory.view.v1","malformed"]]));assert.equal(ids.dashGroupLimit.value,"5");
 console.log("Filter persistence passed: Dashboard, Performance, Technical/volume, historical ranking/session, chart visibility, new session, legacy migration and latest date rollover.");
+
+
+// The dashboard period is independent of the RS horizon and follows the
+// selected date into both analysis views. Exercise every filter on reload.
+const periodStorage=new Map();
+reopen("#dashboard",scripts[1],new Map(),periodStorage);
+assert.equal(ids.dashPeriod.value,"1W");
+change("dashRS","2");change("dashGroupLimit","3");change("dashStockLimit","5");
+for(const period of E.DASHBOARD_PERIODS){
+ change("dashPeriod",period);
+ const data=engine.dashboardSummary(engine.official.filter(g=>g.category==="Sectoral"),engine.latest,3,5,period);
+ const label=period==="1W"?"Weekly":period,top=data.groups[0],card=ids.dashStockCards.children[0];
+ const pct=v=>(v>0?"+":"")+v.toFixed(2)+"%";
+ assert.equal(ids.dashNifty50.children[1].textContent,pct(data.benchmark50.change));
+ assert.equal(ids.dashNifty500.children[1].textContent,pct(data.benchmark500.change));
+ assert(ids.dashLeadersTitle.textContent.includes(label));assert(ids.dashLeadersSub.textContent.includes(label));assert(ids.dashStockSub.textContent.includes(label));assert(ids.dashBreadth.children[2].textContent.includes(label));
+ assert(ids.dashRange.textContent.includes((data.range.dates.length-1)+" trading intervals"));
+ assert.equal(card.children[0].children[0].children[0].children[0].textContent,top.group.label);
+ const table=card.children[1].children[0],header=table.children[0].children[0],first=table.children[1].children[0],nameCell=first.children[0];
+ assert.equal(header.children[1].textContent,label+" return");
+ assert.equal(header.children[2].textContent,"RS 6M vs Nifty 50");
+ assert.equal(first.children[1].textContent,pct(top.stocks[0].change));
+ assert.equal(nameCell.children[0].textContent,top.stocks[0].label);
+ assert(nameCell.children[0].className.includes("indicator-symbol"));
+ assert(nameCell.children[1].className.includes("indicator-company"));
+ chartLink(nameCell.children[0],top.stocks[0].label);
+ if(top.stocks[0].company)chartLink(nameCell.children[1],top.stocks[0].label);
+ card.children[0].children[1].children[0].click();
+ assert.equal(ids.period.value,period);assert.equal(ids.performancePage.hidden,false);assert(ids.chartTitle.textContent.includes(top.group.label));
+ assert.equal(ids.rangeNote.textContent,ids.dashRange.textContent,"drill-down endpoints differ");
+ ids.dashboardTab.click();
+ ids.dashStockCards.children[0].children[0].children[1].children[1].click();
+ assert.equal(ids.technicalEnd.value,data.range.end);assert(ids.indicatorSubtitle.textContent.includes(top.group.label));
+ ids.dashboardTab.click();
+}
+// A monthly Previous/Next round trip is exact after refreshing mid-navigation.
+change("dashPeriod","1M");const periodEnd=ids.dashEnd.value;
+ids.dashPrev.click();const previousEnd=ids.dashEnd.value;assert.notEqual(previousEnd,periodEnd);
+reopen("#dashboard",scripts[1],new Map(),periodStorage);assert.equal(ids.dashPeriod.value,"1M");assert.equal(ids.dashEnd.value,previousEnd);
+ids.dashNext.click();assert.equal(ids.dashEnd.value,periodEnd);
+change("dashPeriod","YTD");reopen("#dashboard",scripts[1],new Map(),periodStorage);assert.equal(ids.dashPeriod.value,"YTD");
+console.log("Dashboard period UI passed: all six periods, consistent labels/returns, Chartink pairs, matching drill-down dates, persistent period and date navigation.");

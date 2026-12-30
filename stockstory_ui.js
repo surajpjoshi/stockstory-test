@@ -1,4 +1,4 @@
-/* Stock Story v1.4.3 interactive frontend. No third-party browser dependencies. */
+/* Stock Story v1.4.4 interactive frontend. No third-party browser dependencies. */
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),E=window.StockStoryEngine;
@@ -33,9 +33,9 @@ let lineData=[],hiddenLines=new Set(),hoverIndex=null,layout=null,resizePending=
 const palette=["#2563eb","#d43e38","#008e78","#d17b13","#7945d2","#098b9b","#ce3970","#6b9a20","#9f45bc","#596579","#ad6b16","#1973a5","#9b5748","#4869b2","#1c9273","#d259a1","#687b2d","#7846a0","#25849d","#ad4744"];
 const colorAt=i=>i<palette.length?palette[i]:"hsl("+Math.round((i*137.507)%360)+" 63% 43%)";
 let stateReady=false,lastSignature="";
-let activeView="dashboard",dashboardData=null;
+let activeView="dashboard",dashboardData=null,dashBackStack=[];
 // Persist the last-used filters on this browser, not in the NSE snapshots.
-const viewSelects=["category","period","stockLimit","stockMode","strengthLimit","strengthMode","dashScope","dashGroupLimit","dashStockLimit","dashRS","indicatorSort","indicatorDirection"];
+const viewSelects=["category","period","stockLimit","stockMode","strengthLimit","strengthMode","dashScope","dashPeriod","dashGroupLimit","dashStockLimit","dashRS","indicatorSort","indicatorDirection"];
 const viewSearches=["search","indicatorSearch"];
 function readPrefs(key,session=false){try{const p=JSON.parse((session?sessionStorage:localStorage).getItem(key)||"null");return p&&typeof p==="object"&&!Array.isArray(p)?p:null}catch(e){return null}}
 function readView(){return readPrefs(storage.view)||readPrefs(storage.view,true)||{}}
@@ -43,7 +43,7 @@ function validDate(d){return E.dateOK(d)&&d>=engine.earliest&&d<=engine.latest}
 function restoreDate(id,d,latestSeen,followLatest=false){if(followLatest&&d&&d===latestSeen)$(id).value=engine.latest;else if(validDate(d))$(id).value=d}
 function restoreChoice(id,value){if(typeof value==="string"&&[...$(id).options].some(o=>o.value===value))$(id).value=value}
 function readSearch(id,prefs){if(typeof prefs[id]==="string")$(id).value=prefs[id]}
-function snapshotView(){return {latestSeen:engine.latest,activeView,technicalEnd:$("technicalEnd").value,dashEnd:$("dashEnd").value,group:$("group").value,endAnchor,from:$("from").value,to:$("to").value,backStack,plotAll,hiddenLines:[...hiddenLines],collapsed:[...document.querySelectorAll(".collapse")].filter(b=>$(b.dataset.target).hidden).map(b=>b.dataset.target),...Object.fromEntries([...viewSelects,...viewSearches].map(id=>[id,$(id).value]))}}
+function snapshotView(){return {latestSeen:engine.latest,activeView,technicalEnd:$("technicalEnd").value,dashEnd:$("dashEnd").value,dashBackStack,group:$("group").value,endAnchor,from:$("from").value,to:$("to").value,backStack,plotAll,hiddenLines:[...hiddenLines],collapsed:[...document.querySelectorAll(".collapse")].filter(b=>$(b.dataset.target).hidden).map(b=>b.dataset.target),...Object.fromEntries([...viewSelects,...viewSearches].map(id=>[id,$(id).value]))}}
 function persistView(){if(!stateReady)return;try{localStorage.setItem(storage.view,JSON.stringify(snapshotView()))}catch(e){}}
 function updateAndSave(fn){return (...args)=>{fn(...args);persistView()}}
 function groupsFor(scope){switch(scope){case "all":return engine.official;case "custom":return custom;case "watch":return [watch];case "combined":return [...engine.official,...custom];default:return engine.official.filter(i=>i.category===scope)}}
@@ -259,40 +259,51 @@ function dashCard(id,label,value,detail,cls=""){
 }
 function dashButton(label,callback,cls="small-btn"){const b=node("button",cls,label);b.type="button";b.onclick=callback;return b}
 function drillGroup(g,tab,range){
- // Preserve the exact summary week and index when opening a detailed view.
+ // Preserve the selected dashboard period, its exact closing date and index.
  const scope=$("dashScope").value;let groupScope=scope;
  if(!groupsFor(scope).some(x=>x.key===g.key))groupScope=g.kind==="official"?"all":g.key==="mine:watchlist"?"watch":"custom";
  $("category").value=groupScope;applyGroupOptions(g.key);$("group").value=g.key;
- if(tab==="performance"){$("period").value="1W";endAnchor=range.end;backStack=[]}
+ if(tab==="performance"){$("period").value=range.period;endAnchor=range.end;backStack=[]}
  if(tab==="technical"){$("technicalEnd").value=range.end;$("indicatorSearch").value=""}
  setView(tab,true);
 }
-function dashboardDateStep(step){
- const r=dashboardData?.range;if(!r||r.error)return;
- const pos=Math.max(0,Math.min(engine.dates.length-1,r.endIndex+step));
- $("dashEnd").value=engine.dates[pos];renderDashboard();persistView();
+function dashboardTarget(direction){
+ const period=$("dashPeriod").value,end=$("dashEnd").value;
+ if(direction>0&&dashBackStack.length){
+   const target=dashBackStack.at(-1);
+   if(validDate(target)&&target>end&&!engine.range(period,target).error)return target;
+ }
+ return engine.dashboardAdjacent(period,end,direction);
+}
+function dashboardDateStep(direction){
+ const target=dashboardTarget(direction);if(!target)return;
+ if(direction<0)dashBackStack.push($("dashEnd").value);
+ else if(dashBackStack.at(-1)===target)dashBackStack.pop();else dashBackStack=[];
+ $("dashEnd").value=target;renderDashboard();persistView();
 }
 function renderDashboard(){
  const universe=groupsFor($("dashScope").value),groupLimit=Number($("dashGroupLimit").value)||5,stockLimit=Number($("dashStockLimit").value)||5,rsIndex=Number($("dashRS").value)||0,rsLabel=E.INDICATOR_PERIODS[rsIndex];
- dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,stockLimit);
+ const period=$("dashPeriod").value,periodLabel=period==="1W"?"Weekly":period;
+ dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,stockLimit,period);
  const {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500}=dashboardData;
  const list=$("dashGroupRows"),stockCards=$("dashStockCards"),error=$("dashWarning");list.replaceChildren();stockCards.replaceChildren();
- $("dashPrev").disabled=!!r.error||r.endIndex-5<5;$("dashNext").disabled=!!r.error||r.endIndex>=engine.dates.length-1;$("dashLatest").disabled=$("dashEnd").value===engine.latest;
- $("dashRange").textContent=r.error?"No valid weekly window":dateLabel(r.base)+" → "+dateLabel(r.end)+" · 5 trading intervals";
+ $("dashPrev").disabled=!dashboardTarget(-1);$("dashNext").disabled=!dashboardTarget(1);$("dashLatest").disabled=$("dashEnd").value===engine.latest;
+ $("dashRange").textContent=r.error?"No valid "+periodLabel+" window":dateLabel(r.base)+" → "+dateLabel(r.end)+" · "+(r.dates.length-1)+" trading intervals";
  const message=r.error||(!universe.length?"No groups available. Add a custom sector or stocks in Data Management.":r.stockGap?"Some stock archives are incomplete. Missing closing prices and technical values are not filled.":"");
  error.hidden=!message;error.textContent=message;
  const name=$("dashScope").options[$("dashScope").selectedIndex]?.text||"Selected universe";
- $("dashLeadersTitle").textContent=$("dashScope").value==="Sectoral"?"Weekly leading sectors":"Weekly leading groups";
- $("dashLeadersSub").textContent=name+" · highest weekly return first";
+ $("dashLeadersTitle").textContent=($("dashScope").value==="Sectoral"?"Leading sectors":"Leading groups")+" · "+periodLabel;
+ $("dashLeadersSub").textContent=name+" · highest "+periodLabel+" return first";
+ $("dashStockSub").textContent="Ranked by "+periodLabel+" return, with RS and RSI as of "+(r.error?"the selected closing date":dateLabel(r.end))+".";
  $("dashCoverage").textContent=ranked?ranked.priced.length+" of "+ranked.total+" groups priced":"No valid comparison";
- dashCard("dashNifty50","Nifty 50 · weekly",percent(b50?.change),"Official index close",sign(b50?.change));
- dashCard("dashNifty500","Nifty 500 · weekly",percent(b500?.change),"Official index close",sign(b500?.change));
+ dashCard("dashNifty50","Nifty 50 · "+periodLabel,percent(b50?.change),"Official index close",sign(b50?.change));
+ dashCard("dashNifty500","Nifty 500 · "+periodLabel,percent(b500?.change),"Official index close",sign(b500?.change));
  const top=leaders[0]?.group;
  dashCard("dashStrongest","Leading group",percent(top?.change),top?.label||"No priced groups",sign(top?.change));
  const positive=ranked?.priced.filter(g=>g.change>0).length;
- dashCard("dashBreadth","Groups advancing",ranked?positive+" / "+ranked.priced.length:"—",ranked?"Positive weekly returns among priced groups":"No valid comparison");
+ dashCard("dashBreadth","Groups advancing",ranked?positive+" / "+ranked.priced.length:"—",ranked?"Positive "+periodLabel+" returns among priced groups":"No valid comparison");
  if(!leaders.length){list.append(node("div","empty",r.error?r.error:"No priced groups in this universe."));stockCards.append(node("div","empty","No stock leaders to show."));return}
- const hh=node("div","dash-group-row dash-group-head");hh.append(node("div","","#"),node("div","","Group"),node("div","dash-bar-cell","Return"),node("div","dash-num","Weekly %"),node("div","dash-num","vs Nifty 50"));list.append(hh);
+ const hh=node("div","dash-group-row dash-group-head");hh.append(node("div","","#"),node("div","","Group"),node("div","dash-bar-cell","Return"),node("div","dash-num",periodLabel+" %"),node("div","dash-num","vs Nifty 50"));list.append(hh);
  const lo=Math.min(0,...leaders.map(x=>x.group.change)),hi=Math.max(0,...leaders.map(x=>x.group.change)),span=hi-lo||1,zero=100*(0-lo)/span;
  leaders.forEach((entry,i)=>{
    const g=entry.group,groupRow=node("div","dash-group-row"),name=node("div","dash-group-name"),barCell=node("div","dash-bar-cell"),track=node("div","strength-track"),bar=node("span","strength-fill"+(g.change<0?" down":"")),axis=node("span","zero");
@@ -305,7 +316,7 @@ function renderDashboard(){
    tools.append(dashButton("Performance ↗",()=>drillGroup(g,"performance",r)),dashButton("RS & RSI ↗",()=>drillGroup(g,"technical",r)));
    head.append(titleBox,tools);card.append(head);
    const wrap=node("div","table-wrap"),table=node("table","dash-stock-table"),thead=node("thead"),tr=node("tr"),tbody=node("tbody");
-   for(const heading of ["Stock","Weekly return","RS "+rsLabel+" vs Nifty 50","RS "+rsLabel+" vs Nifty 500","RS "+rsLabel+" vs group","Daily RSI","Weekly RSI","Monthly RSI"])tr.append(node("th","",heading));
+   for(const heading of ["Stock",periodLabel+" return","RS "+rsLabel+" vs Nifty 50","RS "+rsLabel+" vs Nifty 500","RS "+rsLabel+" vs group","Daily RSI","Weekly RSI","Monthly RSI"])tr.append(node("th","",heading));
    thead.append(tr);
    for(const stock of entry.stocks){
      const row=node("tr"),label=node("td");label.append(...chartinkStockPair(stock));label.title=stock.company||stock.label;
@@ -314,7 +325,7 @@ function renderDashboard(){
      for(const metric of stock.rsi){const td=node("td","num"),v=metric.value;td.append(node("span",Number.isFinite(v)?"rsi-pill "+indicatorClass(v):"rsi-none",Number.isFinite(v)?v.toFixed(2):"—"));td.title=metric.bars+" consecutive closing periods";row.append(td)}
      tbody.append(row)
    }
-   if(!entry.stocks.length){const row=node("tr"),td=node("td","empty","No members have both weekly closing prices.");td.colSpan=8;row.append(td);tbody.append(row)}
+   if(!entry.stocks.length){const row=node("tr"),td=node("td","empty","No members have both comparison closing prices.");td.colSpan=8;row.append(td);tbody.append(row)}
    table.append(thead,tbody);wrap.append(table);card.append(wrap);stockCards.append(card);
  });
 }
@@ -452,6 +463,7 @@ function init(){
  const prior=readView();
  for(const key of viewSelects)restoreChoice(key,prior[key]);for(const id of viewSearches)readSearch(id,prior);
  for(const id of ["dashEnd","technicalEnd"])restoreDate(id,prior[id],prior.latestSeen,true);
+ if(E.DASHBOARD_PERIODS.includes(prior.dashPeriod)&&Array.isArray(prior.dashBackStack))dashBackStack=prior.dashBackStack.filter(validDate);
  if(validDate(prior.endAnchor))endAnchor=prior.endAnchor===prior.latestSeen&&!prior.backStack?.length?latest:prior.endAnchor;
  for(const id of ["from","to"])restoreDate(id,prior[id],prior.latestSeen);
  if(Array.isArray(prior.backStack))backStack=prior.backStack.filter(x=>x&&typeof x==="object"&&(validDate(x.endAnchor)||validDate(x.from)&&validDate(x.to)));
@@ -480,8 +492,9 @@ function init(){
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
  for(const v of ["dashboard","performance","technical","history"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
- for(const id of ["dashScope","dashEnd","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
- $("dashPrev").onclick=()=>dashboardDateStep(-5);$("dashNext").onclick=()=>dashboardDateStep(5);$("dashLatest").onclick=()=>{$("dashEnd").value=engine.latest;renderDashboard();persistView()};
+ for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
+ for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
+ $("dashPrev").onclick=()=>dashboardDateStep(-1);$("dashNext").onclick=()=>dashboardDateStep(1);$("dashLatest").onclick=()=>{dashBackStack=[];$("dashEnd").value=engine.latest;renderDashboard();persistView()};
  $("technicalEnd").addEventListener("change",()=>{renderIndicators();persistView()});$("technicalLatest").onclick=()=>{$("technicalEnd").value=engine.latest;renderIndicators();persistView()};
  updateHistoryChoices(true);restoreHistoryPrefs();
  $("histMode").addEventListener("change",()=>{updateHistoryChoices(true);renderHistory(true)});

@@ -2,6 +2,7 @@
 (function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.StockStoryEngine=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
 "use strict";
 const PERIODS=[["1D","Daily"],["1W","Weekly"],["1M","Monthly"],["3M","3 Months"],["6M","6 Months"],["1Y","Yearly"],["YTD","YTD"],["Custom","Custom"]];
+const DASHBOARD_PERIODS=["1W","1M","3M","6M","YTD","1Y"];
 const nrm=s=>String(s??"").trim().toUpperCase();
 const validSymbol=s=>/^[A-Z0-9][A-Z0-9&._-]{0,39}$/.test(s);
 const validPrice=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
@@ -152,10 +153,10 @@ function createEngine(snapshot,history){
    return {rows,total:source.length,qualified,asOf:end,base,lastBase:previous[19],availableSessions,error:null};
  }
 
- // Weekly market dashboard: ranks sectors by five-session return and then
- // ranks their current members over precisely the same comparison interval.
- function dashboardSummary(groups,anchor=latest,groupLimit=5,stockLimit=5){
-   const r=range("1W",anchor);
+ // Dashboard groups, benchmarks and their stock leaders all use the same
+ // period endpoints. Technical indicators use the resolved end session.
+ function dashboardSummary(groups,anchor=latest,groupLimit=5,stockLimit=5,period="1W"){
+   const r=DASHBOARD_PERIODS.includes(period)?range(period,anchor):{error:"Invalid dashboard period."};
    if(r.error)return {range:r,groups:[],ranked:null,benchmark50:null,benchmark500:null};
    const ranked=strength(groups,r,"high",groupLimit);
    const b50=groupResult(benchmark50,r),b500=groupResult(benchmark500,r);
@@ -165,6 +166,27 @@ function createEngine(snapshot,history){
      return {group:g,relative50:b50?g.change-b50.change:null,stocks:technical.rows,priced:stocks.priced.length,total:stocks.total};
    });
    return {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500};
+ }
+
+ // The previous period ends at the current base. Forwards step by the same
+ // nominal period (YTD uses calendar-year boundaries), capped at latest data.
+ // The UI separately remembers exact dates visited with Previous.
+ function dashboardAdjacent(period,anchor,direction){
+   if(!DASHBOARD_PERIODS.includes(period)||!dateOK(anchor)||!latest||anchor<earliest||anchor>latest)return null;
+   const end=latestOnOrBefore(anchor);if(!end)return null;
+   let target;
+   if(direction<0){
+     const current=range(period,anchor);if(current.error)return null;
+     target=current.base;
+   }else{
+     if(end>=latest)return null;
+     if(period==="1W")target=dates[Math.min(dates.length-1,datePos.get(end)+5)];
+     else if(period==="YTD")target=String(Number(end.slice(0,4))+1)+"-12-31";
+     else target=shiftMonths(end,{"1M":1,"3M":3,"6M":6,"1Y":12}[period]);
+     target=latestOnOrBefore(target>latest?latest:target);
+   }
+   if(!target||target===end||range(period,target).error)return null;
+   return target;
  }
 
  // Historical ranking uses the same current constituent universe at every
@@ -230,7 +252,7 @@ function createEngine(snapshot,history){
    return {window:w,rows,sessions,validSessions,topN,rankingPeriod,mode,eligibleAssets:rows.filter(r=>r.eligible>0).length,leaders:rows.filter(r=>r.appearances>0).length};
  }
 
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,volumeScan,dashboardSummary,historyWindow,uniqueMembers,historicalRanking};
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,volumeScan,dashboardSummary,dashboardAdjacent,historyWindow,uniqueMembers,historicalRanking};
 }
-return {PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
+return {PERIODS,DASHBOARD_PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });

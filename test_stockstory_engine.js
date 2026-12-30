@@ -93,7 +93,43 @@ assert.deepEqual(oldTech.rows[0].rsi,truncTech.rows[0].rsi);
 assert.equal(oldTech.asOf,midEnd);
 assert(e.dashboardSummary(universe,"2035-01-01").range.error);
 assert(e.stockIndicators(pharma,"2035-01-01").error);
-console.log("Dashboard tests passed: exact 5-session leader ranking, per-sector top stocks, full matching RS/RSI, earlier weeks, invalid dates, and no historical look-ahead.");
+// The same period must drive benchmarks, group ranking, stock ranking and
+// indicator as-of dates for all six dashboard horizons.
+assert.deepEqual(E.DASHBOARD_PERIODS,["1W","1M","3M","6M","YTD","1Y"]);
+for(const period of E.DASHBOARD_PERIODS){
+ const window=e.range(period,e.latest),data=e.dashboardSummary(universe,e.latest,5,5,period);
+ assert.deepEqual(data.range,window,period);
+ near(data.benchmark50.change,e.groupResult(e.benchmark50,window).change);
+ near(data.benchmark500.change,e.groupResult(e.benchmark500,window).change);
+ const leaders=e.strength(universe,window,"high",5).rows;
+ assert.deepEqual(data.groups.map(x=>x.group.key),leaders.map(x=>x.key),period);
+ for(const entry of data.groups){
+   const candidates=e.stockRanking(entry.group,window),top=e.rankRows(candidates.priced,"high",5).rows;
+   assert.deepEqual(entry.stocks.map(x=>[x.key,x.change]),top.map(x=>[x.key,x.change]));
+   near(entry.relative50,entry.group.change-data.benchmark50.change);
+   assert.deepEqual(entry.stocks.map(x=>x.rsi),e.stockIndicators(entry.group,window.end,top).rows.map(x=>x.rsi));
+ }
+ const previous=e.dashboardAdjacent(period,e.latest,-1);
+ if(previous){assert.equal(previous,window.base);assert(!e.range(period,previous).error);assert(e.dashboardAdjacent(period,previous,1)>previous)}
+ else assert(e.range(period,window.base).error);
+ assert.equal(e.dashboardAdjacent(period,e.latest,1),null);
+}
+assert(e.dashboardSummary(universe,e.latest,5,5,"Custom").range.error);
+assert.equal(e.dashboardAdjacent("Custom",e.latest,-1),null);
+assert.equal(re.dashboardAdjacent("YTD","2026-04-17",-1),null); // earlier YTD has no 2024 baseline
+assert.equal(e.dashboardAdjacent("1W","2035-01-01",1),null);
+// Multi-year fixture exercises year/YTD navigation where both windows exist.
+const longDates=[],longCoverage={};
+for(let d="2023-01-01";d<="2026-12-28";d=E.shiftDays(d,1)){
+ const dow=new Date(d+"T00:00:00Z").getUTCDay(),trade=dow!==0&&dow!==6;
+ longCoverage[d]={index:trade?"ok":"missing",stocks:trade?"ok":"not_checked"};if(trade)longDates.push(d);
+}
+const longer=E.createEngine(stockFixture,{dates:longDates,coverage:longCoverage,stocks:{},indices:{}});
+assert.equal(longer.dashboardAdjacent("YTD","2026-12-28",-1),"2025-12-31");
+assert.equal(longer.dashboardAdjacent("YTD","2025-12-31",1),"2026-12-28");
+assert.equal(longer.dashboardAdjacent("1Y","2026-12-28",-1),"2025-12-26");
+assert.equal(longer.dashboardAdjacent("1Y","2025-12-26",1),"2026-12-25");
+console.log("Dashboard tests passed: all six periods, benchmarks, exact group and stock ranks, RS/RSI as of end, valid period navigation, missing archive warnings, and no historical look-ahead.");
 
 // Hand-checkable daily rankings: A leads 7 of 10 sessions, B leads 3,
 // C is missing at two adjacent comparisons. No missing ranks are filled.
