@@ -116,6 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -134,6 +135,22 @@ jobs:
         with:
           path: site
           name: github-pages-${{ github.run_attempt }}
+      - name: Wait for Pages artifact registration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+        run: |
+          for attempt in {1..12}; do
+            count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -f "name=$ARTIFACT_NAME" --jq '.artifacts | length' || echo 0)
+            if [ "$count" = "1" ]; then
+              echo "Pages artifact registered."
+              sleep 5
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Pages artifact was not registered in time." >&2
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
         with:
