@@ -231,13 +231,13 @@ function renderPerformance(){
  $("groupNote").textContent=selected?engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category+(selected.status==="monthly"?" · month-end list":"")):"Create a group using Manage indices & lists.";benchmarkCard("benchmark50",engine.benchmark50,benchmark50);benchmarkCard("benchmarkSelected",selected,currentSelectedReturn,ranked);benchmarkCard("benchmark500",engine.benchmark500,benchmark500);warnings(r,ranked);renderStrength(r);chooseRows(r,ranked);renderChart();
 }
 // Dashboard and analysis tabs share the same data engine and existing personal lists.
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical","history","strategy"].includes(view)?view:"dashboard";
+ activeView=["dashboard","performance","technical","history","strategy","analysis"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical","history","strategy"]){
+ for(const v of ["dashboard","performance","technical","history","strategy","analysis"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -251,6 +251,7 @@ function render(){
  if(activeView==="dashboard")renderDashboard();
  else if(activeView==="history")renderHistory();
  else if(activeView==="strategy")renderStrategy();
+ else if(activeView==="analysis")renderStockAnalysis();
  else if(activeView==="technical")renderIndicators();
  else renderPerformance();
  if(stateReady)persistView();
@@ -834,6 +835,62 @@ function showStatus(s){const running=s.phase==="running",done=s.phase==="complet
 async function poll(){try{showStatus(await status())}catch(e){$("updatePrices").disabled=false;$("updateDismiss").disabled=false;updateBox("Connection interrupted. Keep the local Python terminal open and reload the page.","error")}}
 async function manualUpdate(){if(!localDashboard()){const link=githubWorkflow();updateBox(link?"Open the repository workflow, select Run workflow, then reload after the deployment finishes.":"For one-click updates, extract the full Stock Story project and double-click start_dashboard.bat. On GitHub Pages, run the configured Refresh NSE constituents and prices workflow from your repository Actions tab.","info",link||"http://127.0.0.1:8765/",link?"Open GitHub update workflow ↗":"Open local dashboard ↗");return}
  $("updatePrices").disabled=true;try{const before=await status();if(before.phase==="running"){showStatus(before);return}const res=await fetch("/api/prices/start",{method:"POST",headers:{"X-NSE-Update-Token":before.token},credentials:"same-origin"});if(!res.ok&&res.status!==409)throw Error("Unable to start update.");showStatus(await res.json())}catch(e){$("updatePrices").disabled=false;updateBox("Could not start the local updater. Run start_dashboard.bat and try again.","error")}}
+// Stock Analysis — independent ranking and report filters.
+const SA=window.StockStoryAnalysis,saPrefsKey="stockstory.analysis.settings.v1",saData=JSON.parse($("stock-analysis-data").textContent);
+let saRows=[],saSelectedBy={},saStop=5;
+const saNum=v=>Number.isFinite(v)?v.toFixed(2):"—";
+function saSave(){try{localStorage.setItem(saPrefsKey,JSON.stringify({universe:$("saUniverse").value,period:$("saPeriod").value,selected:saSelectedBy,stop:saStop}))}catch(e){}}
+function saRestore(){const p=readPrefs(saPrefsKey)||{};restoreChoice("saUniverse",p.universe);restoreChoice("saPeriod",p.period);saSelectedBy=p.selected&&typeof p.selected==="object"?p.selected:{};if(Number.isFinite(p.stop)&&p.stop>=.1&&p.stop<=99)saStop=p.stop;$("saStop").value=String(saStop)}
+function saRow(body,values){const tr=node("tr");for(const [v,cls] of values)tr.append(momCell(v,cls));body.append(tr)}
+function saMetric(body,label,value,detail,width,kind){
+ const row=node("div","sa-metric"),head=node("div","sa-metric-head");head.append(node("span","",label),node("span","",value+(detail?" · "+detail:"")));row.append(head);
+ const track=node("div","sa-track"+(kind==="rsi"?" sa-rsi-track":""));if(Number.isFinite(width)){const fill=node("div",kind==="rsi"?"sa-marker":"sa-fill "+(kind||""));fill.style[kind==="rsi"?"left":"width"]=Math.max(0,Math.min(100,width))+"%";track.append(fill)}row.append(track);body.append(row)
+}
+function saRSI(v){return !Number.isFinite(v)?"Unavailable":v>=70?"Above 70":v>=60?"Bullish":v>=50?"Positive":v<=30?"Oversold":"Below 50"}
+function saLevel(body,level,kind){const row=node("div","sa-level "+kind);row.append(node("strong","",rsMoney(level[1])),node("span","",level[0]));body.append(row)}
+function renderStockAnalysis(){
+ const universe=$("saUniverse").value,period=$("saPeriod").value,key=universe+"|"+period,ranked=SA.leaders(engine,universe,period);
+ saRows=ranked.rows.map((asset,i)=>({...SA.report(engine,asset,saData.rows?.[asset.key]||{}),rank:i+1}));
+ $("saCoverage").textContent=ranked.error||universe+" · "+dateLabel(ranked.range.base)+" → "+dateLabel(ranked.range.end)+" · "+ranked.priced+"/"+ranked.total+" members priced · "+saRows.length+" ranked · "+saRows.filter(r=>r.hrFresh&&Number.isFinite(r.hourly?.rsi)).length+" with current hourly RSI";
+ addOptions($("saStock"),saRows.map(r=>[r.asset.key,r.rank+". "+r.asset.label+" — "+r.asset.company]),saSelectedBy[key]);const selectedKey=$("saStock").value;
+ const body=$("saRankRows");body.replaceChildren();$("saExport").disabled=!saRows.length;$("saDetail").hidden=!saRows.length;
+ if(!saRows.length){historyEmpty(body,9,ranked.error||"No ranked stocks available.");saSave();return}
+ saSelectedBy[key]=selectedKey;
+ for(const r of saRows){const tr=node("tr",r.asset.key===selectedKey?"sa-selected":"");const cell=node("td");cell.append(dashButton("View report",()=>{saSelectedBy[key]=r.asset.key;renderStockAnalysis();$("saReportHeading").scrollIntoView?.({block:"start"})}));tr.append(momStockCell({symbol:r.asset.label,company:r.asset.company}),momCell(r.rank,"num"),momCell(percent(r.asset.change),"num "+sign(r.asset.change)),momCell(saNum(r.rsi.monthly),"num"),momCell(saNum(r.rsi.weekly),"num"),momCell(saNum(r.rsi.daily),"num"),momCell(r.hrFresh?saNum(r.hourly?.rsi):"—","num"),momCell(r.status),cell);body.append(tr)}
+ const r=saRows.find(x=>x.asset.key===selectedKey)||saRows[0];renderSAReport(r);saSave();
+}
+function renderSAReport(r){
+ const a=r.asset,d=r.daily,h=r.hourly,actual=r.ohlc,highLabel=actual?"52-week high":"52-week closing high",lowLabel=actual?"52-week low":"52-week closing low",highPeriod=d.full52?"Full year coverage":"Partial history";
+ $("saStockTitle").replaceChildren(chartinkLabel(a.label,"",a.label+" — "+a.company));
+ $("saMeta").textContent="Rank "+r.rank+" · NSE close "+dateLabel(r.end)+" · Hourly candle "+pbTime(h?.asOf)+" IST · "+(actual?"Upstox OHLC aligned; RSI uses provider warm-up":"NSE closing prices only");
+ $("saStatus").textContent=r.status;
+ const warnings=[];if(!actual)warnings.push("Synchronized daily OHLC unavailable: high/low and swing levels use closing prices only; ADX and Supertrend are unavailable.");
+ if(!r.hrFresh||!Number.isFinite(h?.rsi))warnings.push(h?"Hourly RSI is stale, incomplete for the NSE close, or has insufficient contiguous candle history. It is excluded from current strategy validation.":"Hourly candles unavailable. Hourly indicators and conditions remain unverified.");
+ if(!d.full52)warnings.push("52-week coverage incomplete; displayed extremes cover available history only.");
+ const extra=saData.rows?.[a.key];if(extra?.errors?.length)warnings.push("Data refresh: "+extra.errors.join("; ")+".");
+ $("saWarning").hidden=!warnings.length;$("saWarning").textContent=warnings.join(" ");
+ dashCard("saPrice","Latest close",rsMoney(r.close),percent(r.dayReturn)+" daily · "+r.trend,sign(r.dayReturn));dashCard("saHigh",highLabel,rsMoney(d.high),highPeriod+" · from "+dateLabel(d.highLowFrom));dashCard("saLow",lowLabel,rsMoney(d.low),highPeriod);dashCard("saCorrection","Correction from available high",percent(r.correct),actual?"Intraday high reference":"Closing high reference",sign(r.correct));
+ let body=$("saRsiRows");body.replaceChildren();for(const [label,value] of [["Monthly RSI",r.rsi.monthly],["Weekly RSI",r.rsi.weekly],["Daily RSI",r.rsi.daily],["Hourly RSI",r.hrFresh?h?.rsi:null]])saMetric(body,label,saNum(value),saRSI(value),value,"rsi");
+ $("saHourlyObs").textContent=r.hrFresh&&Number.isFinite(h?.rsi)?(h.dip?"Recent oversold candle: "+saNum(h.dip.value)+" ("+pbTime(h.dip.time)+" IST) → latest "+saNum(h.rsi)+" ("+pbTime(h.asOf)+" IST). "+(h.recovering?"RSI rising from recent oversold setup.":"Recovery condition not confirmed."):"No RSI below 30 observed in the previous 20 completed candles. Latest RSI "+saNum(h.rsi)+" · "+pbTime(h.asOf)+" IST."):"Latest synchronized hourly RSI observation unavailable.";
+ body=$("saLevels");body.replaceChildren();for(const level of [...r.resist].reverse())saLevel(body,level,"res");saLevel(body,["Latest close",r.close],"current");for(const level of r.support)saLevel(body,level,"sup");
+ $("saLevelNote").textContent=actual?"Daily OHLC: 20/60-session swings, moving averages and verified available high/low.":"Close-based reference levels; true intraday highs/lows unavailable.";
+ body=$("saIndicators");body.replaceChildren();const priceStatus=v=>Number.isFinite(v)&&Number.isFinite(r.close)?r.close>v?"Above":"Below":"Unavailable",trendStatus=v=>Number.isFinite(v)?v>0?"Positive":v<0?"Negative":"Flat":"Unavailable";
+ for(const [name,v,status,isPrice] of [["20 EMA",d.ema20,priceStatus(d.ema20),true],["50 EMA",d.ema50,priceStatus(d.ema50),true],["200 EMA",d.ema200,priceStatus(d.ema200),true],["200 DMA",d.sma200,priceStatus(d.sma200),true],["Supertrend (10,3)",d.supertrend?.value,d.supertrend?.bull===true?"Uptrend":d.supertrend?.bull===false?"Downtrend":"Unavailable",true],["ADX (14)",d.adx,Number.isFinite(d.adx)?d.adx>=25?"Strong trend":"Weak trend":"Unavailable",false],["+DI / -DI",null,Number.isFinite(d.plusDI)&&Number.isFinite(d.minusDI)?saNum(d.plusDI)+" / "+saNum(d.minusDI):"Unavailable",false],["Daily MACD line",d.macd?.line,trendStatus(d.macd?.hist),false],["Daily MACD histogram",d.macd?.hist,trendStatus(d.macd?.hist),false],["Hourly MACD line",r.hrFresh?h?.macd?.line:null,trendStatus(r.hrFresh?h?.macd?.hist:null),false],["Hourly MACD histogram",r.hrFresh?h?.macd?.hist:null,trendStatus(r.hrFresh?h?.macd?.hist:null),false]])saRow(body,[[name],[isPrice?rsMoney(v):saNum(v),"num"],[status]]);
+ $("saIndicatorNote").textContent=(actual?"Daily OHLC as of "+dateLabel(d.asOf):"EMA, SMA and MACD calculated from NSE consecutive closes")+" · MACD (12,26,9)";
+ body=$("saPerformance");body.replaceChildren();const scale=Math.max(1,...Object.values(r.ret).filter(Number.isFinite).map(Math.abs));for(const p of SA.periods){const v=r.ret[p];saMetric(body,p,percent(v),"",Number.isFinite(v)?100*Math.abs(v)/scale:null,sign(v))}
+ body=$("saValidation");body.replaceChildren();for(const [label,v,ok] of r.validation)saRow(body,[[label],[label.includes("200 DMA")?rsMoney(v):saNum(v)+(Number.isFinite(v)&&label.includes("volume")?"×":""),"num"],[ok===true?"Pass":ok===false?"Not met":"Unverified",ok===true?"pos":ok===false?"neg":"sa-muted"]]);
+ const passed=r.validation.filter(x=>x[2]===true).length,unknown=r.validation.filter(x=>x[2]===null).length;
+ $("saAssessment").textContent=r.status+" · "+passed+" of "+r.validation.length+" checks met; "+unknown+" unverified. Monthly RSI, weekly RSI and hourly recovery are strict conditions; the checklist is a research screen, not an automatic order.";
+ const pull=r.support[0]?.[1],breakout=r.resist[0]?.[1]??(d.high>r.close?d.high:null),risk=x=>Number.isFinite(x)?x*saStop/100:null,project=(x,k)=>Number.isFinite(x)?rsMoney(x+k*risk(x)):"—";
+ body=$("saScenarios");body.replaceChildren();
+ for(const [label,p,b] of [["Reference price",rsMoney(pull),rsMoney(breakout)],["Reference source",r.support[0]?.[0]||"Unavailable",r.resist[0]?.[0]||"Available high / unavailable"],["Confirmation","Support holds; bullish reversal","Completed daily close above level"],["Stop loss",saStop+"% · "+project(pull,-1),saStop+"% · "+project(breakout,-1)],["Target 1 (1R)",project(pull,1),project(breakout,1)],["Target 2 (2R)",project(pull,2),project(breakout,2)],["Target 3 (3R)",project(pull,3),project(breakout,3)]])saRow(body,[[label],[p],[b]]);
+ body=$("saRatings");body.replaceChildren();for(const [label,s] of r.ratings)saMetric(body,label,Number.isFinite(s.value)?s.value.toFixed(1)+"/10":"Unavailable",s.known+"/"+s.total+" inputs known",Number.isFinite(s.value)?s.value*10:null,s.value>=7.5?"pos":s.value!==null?"neutral":"");
+ $("saOverall").textContent=Number.isFinite(r.overall)?r.overall.toFixed(1)+"/10":"Not rated";$("saScoreNote").textContent="Equal-weighted categories, each based on the proportion of its predefined tests passed. A score is shown only when all inputs in that category are known; no missing inputs are counted as failures or fabricated. Overall requires all five scores.";
+}
+function exportSA(){if(!saRows.length)return;const cols=["Rank","Symbol","Company","Date","Return %","Monthly RSI","Weekly RSI","Daily RSI","Hourly RSI","Hourly candle IST","52w high / available high","52w low / available low","Intraday OHLC","52w full coverage","Correction %","EMA20","EMA50","EMA200","SMA200","ADX","Supertrend","Daily MACD","Hourly MACD","Status","Score /10",...saRows[0].validation.map(x=>x[0])];
+ momentumDownload([cols,...saRows.map(r=>[r.rank,r.asset.label,r.asset.company,r.end,r.asset.change,r.rsi.monthly,r.rsi.weekly,r.rsi.daily,r.hrFresh?r.hourly?.rsi:null,r.hourly?.asOf,r.daily.high,r.daily.low,r.ohlc,r.daily.full52,r.correct,r.daily.ema20,r.daily.ema50,r.daily.ema200,r.daily.sma200,r.daily.adx,r.daily.supertrend?.value,r.daily.macd?.line,r.hrFresh?r.hourly?.macd?.line:null,r.status,r.overall,...r.validation.map(x=>x[2]===true?"Pass":x[2]===false?"Not met":"Unverified")])],"Stock-Story-Analysis-"+$("saUniverse").value.replace(" ","-")+"-"+$("saPeriod").value+".csv")
+}
+
 function init(){
  const latest=engine.latest;$("latestDate").textContent="Latest NSE close: "+(latest?dateLabel(latest):"not available");$("updatedAt").textContent="Price snapshot updated: "+(prices.generated_at&&Number.isFinite(Date.parse(prices.generated_at))?ist.format(new Date(prices.generated_at))+" IST":"—");
  for(const id of ["from","to","dashEnd","technicalEnd","histEnd","strategyEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
@@ -870,7 +927,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical","history","strategy"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","performance","technical","history","strategy","analysis"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
@@ -899,6 +956,7 @@ function init(){
  $("strategySearch").addEventListener("input",()=>{renderStrategyTable();saveStrategyPrefs()});
  $("strategyLatest").onclick=()=>{$("strategyEnd").value=engine.latest;renderStrategy()};
  $("strategyCsv").onclick=exportStrategy;
+ saRestore();for(const id of ["saUniverse","saPeriod"])$(id).addEventListener("change",renderStockAnalysis);$("saStock").addEventListener("change",()=>{saSelectedBy[$("saUniverse").value+"|"+$("saPeriod").value]=$("saStock").value;renderStockAnalysis()});$("saStop").addEventListener("change",()=>{const v=Number($("saStop").value);if(Number.isFinite(v)&&v>=.1&&v<=99)saStop=v;$("saStop").value=String(saStop);renderStockAnalysis()});$("saExport").onclick=exportSA;
  stateReady=true;setView(viewForHash());
 }
 init();

@@ -105,3 +105,14 @@ if pb_path.exists():
         for t in stock["trades"]:
             assert t["signal"]<=t["entry"]<t["exit"] and t["price"]>0 and t["exitPrice"]>0
     print("Strategy 3 report validated:",pb["covered"],"stocks with hourly candles")
+
+# Stock Analysis derived metrics must match the embedded report.
+sa_embedded=re.search(r'<script id="stock-analysis-data" type="application/json">(.*?)</script>',html,re.S)
+assert sa_embedded, "Missing Stock Analysis report"
+sa=json.loads(sa_embedded.group(1))
+assert sa.get("schema")==1 and isinstance(sa.get("rows"),dict)
+sa_path=ROOT/"data"/"stock_analysis_report.json"
+if sa_path.exists():
+    assert sa==json.loads(sa_path.read_text(encoding="utf-8"))
+    assert len(sa["rows"])==sa["planned"]
+print("Stock Analysis report validated:",len(sa["rows"]),"unique ranked leaders")

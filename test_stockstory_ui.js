@@ -2,7 +2,7 @@
 const fs=require("fs"),vm=require("vm"),assert=require("assert");
 const html=fs.readFileSync("index.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
-assert.equal(scripts.length,6);
+assert.equal(scripts.length,7);
 let drawCalls=0,downloadBlob=null;
 const ctx2d=new Proxy({}, {get:(target,key)=>key in target?target[key]:(...args)=>{if(key==="lineTo")drawCalls++},set:(target,key,value)=>{target[key]=value;return true}});
 class El{
@@ -38,12 +38,12 @@ volFixture.volume_dates=volFixture.dates.slice(-21);volFixture.volumes={};
 for(const date of volFixture.volume_dates)volFixture.coverage[date].volume="ok";
 volMembers.forEach((stock,i)=>volFixture.volumes[stock.isin]=[...Array(20).fill(100),i===0?300:150]);
 scripts[1]=JSON.stringify(volFixture);
-ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];ids["momentum-data"].textContent=scripts[3];ids["pullback-data"].textContent=scripts[4];
+ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];ids["momentum-data"].textContent=scripts[3];ids["pullback-data"].textContent=scripts[4];ids["stock-analysis-data"].textContent=scripts[5];
 const document={getElementById:id=>ids[id]||null,createElement:t=>new El(t),querySelectorAll:()=>collapses,addEventListener(){},body:new El("body")};
 const local=new Map([["nse-index-monitor.my-sectors.v1",JSON.stringify([{id:"custom-example",name:"Cyber Security",symbols:["QUICKHEAL","TAC","TECHD","EMUDHRA","IVALUE","ADSL","SECURKLOUD","SAKSOFT","UNKNOWN-SYMBOL"]}])],["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
 const session=new Map(),store=map=>({getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)});
 const context={document,console,Intl,Date,Blob,URL:{createObjectURL:b=>{downloadBlob=b;return "blob:test"},revokeObjectURL(){}},location:{protocol:"file:",hostname:"",pathname:"/Stock-Story-v1.0.html"},localStorage:store(local),sessionStorage:store(session),setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:cb=>cb(),ResizeObserver:class{observe(){}},devicePixelRatio:1,addEventListener(){}};
-context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[5],context);
+context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[6],context);
 assert.equal(ids.dashboardPage.hidden,false);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.technicalPage.hidden,true);
 assert.equal(ids.dashGroupRows.children.length,6);assert.equal(ids.dashStockCards.children.length,5);
 assert(ids.dashMarketCards);assert(ids.dashRange.textContent.includes("5 trading intervals"));
@@ -160,9 +160,9 @@ const change=(id,value,event="change")=>{ids[id].value=value;ids[id].fire(event)
 const capture=names=>Object.fromEntries(names.map(id=>[id,ids[id].value]));
 const check=expected=>{for(const [id,v] of Object.entries(expected))assert.equal(ids[id].value,v,id)};
 function reopen(hash="",pricesSource=scripts[1],legacySession=new Map(),preferences=local){
- ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;ids["momentum-data"].textContent=scripts[3];ids["pullback-data"].textContent=scripts[4];
+ ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;ids["momentum-data"].textContent=scripts[3];ids["pullback-data"].textContent=scripts[4];ids["stock-analysis-data"].textContent=scripts[5];
  const fresh={...context,location:{...context.location,hash},localStorage:store(preferences),sessionStorage:store(legacySession)};
- fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[5],fresh);return fresh;
+ fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[6],fresh);return fresh;
 }
 ids.dashboardTab.click();
 change("dashScope","Thematic");change("dashGroupLimit","3");change("dashStockLimit","10");change("dashRS","2");ids.dashPrev.click();
@@ -319,3 +319,6 @@ ids.pullbackExitMode.value="combined";ids.pullbackExitMode.fire("change");ids.pu
 assert(!ids.pullbackExitRSI.disabled);assert(ids.pbPortfolioRows.textContent.includes("Hourly RSI exit"));
 ids.pbPortfolioCsv.click();assert(downloadBlob);
 console.log("Capital and percentage-only mode UI, portfolio ledger, reload persistence, combined mode and CSV passed.");
+
+reopen("#analysis",scripts[1],new Map(),new Map());assert(!ids.analysisPage.hidden&&ids.strategyPage.hidden);assert.equal(ids.saRankRows.children.length,20);assert(ids.saStockTitle.textContent.length>0);assert(ids.saWarning.textContent.includes("unavailable"));change("saUniverse","Nifty 500");change("saPeriod","1M");assert.equal(ids.saRankRows.children.length,20);const saChoice=ids.saStock.options[2].value;change("saStock",saChoice);ids.saStop.value="7.5";ids.saStop.fire("change");assert(ids.saScenarios.textContent.includes("7.5%"));ids.saExport.click();assert(downloadBlob);assert(ids.saRankRows.children[2].className.includes("sa-selected"));
+console.log("Stock Analysis tab, independent index selection, ranking period, stock detail, stop and CSV passed.");
