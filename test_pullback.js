@@ -53,3 +53,27 @@ assert(stopped.trades[0].return<0);
 assert.equal(P.replay(prepared,legacy).trades.length,0);
 assert.equal(P.settings({stop:5,target:0,rsi:70}).target,0);
 console.log("Flexible stop, target, hourly RSI exits and first-next-open fills passed.");
+
+// Pure percentage exits must ignore both monthly and hourly RSI. Continuing
+// after the monthly gate has failed must still permit a later profit target.
+const afterGate=P.prepare(stub("2025-01-01","2025-01-06"),asset,bars,asOf);
+const combined=P.replay(afterGate,{stop:0,target:0,rsi:0,mode:"combined"});
+const perc=P.replay(afterGate,{stop:0,target:0,rsi:1,mode:"percentage"});
+assert.equal(combined.trades[0].reason,"Monthly RSI no longer above 70");
+assert.equal(perc.trades.length,0);assert(perc.position);
+const laterTarget=P.replay(afterGate,{stop:0,target:15,rsi:1,mode:"percentage"});
+assert.equal(laterTarget.trades[0].reason,"Profit target");
+assert(laterTarget.trades[0].exit>combined.trades[0].exit);
+assert.equal(P.plan2026({latest:yrDays.at(-1),dates:yrDays,monthlyRSIStrategy:()=>({rows})},[],true)[0].to,"2026-01-07");
+
+const make=(key,entry,exit,price,exitPrice)=>({key,symbol:key,scenario:{mark:{time:"2026-01-20T15:30:00+05:30",price:exitPrice,day:"2026-01-20"},candidates:[{signal:{time:entry,type:"BUY SIGNAL",price,rsi:28,previousRSI:24},setups:[{time:entry.replace("10:15","09:15"),rsi:24}],entry:{time:entry,price},frontier:[{time:exit,ret:(exitPrice/price-1)*100,rsi:71,fill:{time:exit,price:exitPrice}}]}]}});
+const start="2026-01-02T10:15:00+05:30",end="2026-01-05T10:15:00+05:30",start2="2026-01-06T10:15:00+05:30",end2="2026-01-07T10:15:00+05:30";
+const a=make("A",start,end,100,110),b=make("B",start,end,100,110),c=make("C",start2,end2,100,110);
+const p=P.portfolio([a,b,c],{stop:5,target:10,rsi:0,mode:"percentage"},{capital:100000,slots:1,fee:0});
+assert.equal(p.fills,2);assert.equal(p.skipped,1);assert.equal(p.trades[0].qty,1000);assert.equal(p.trades[1].qty,1100);assert.equal(p.equity,121000);assert(Math.abs(p.return-21)<1e-8);
+const q=P.portfolio([a,b],{stop:5,target:10,rsi:0,mode:"percentage"},{capital:100000,slots:2,fee:.15});
+assert.equal(q.fills,2);assert(q.cash>=0);assert.equal(q.trades[0].qty,499);assert.equal(q.trades[1].qty,499);assert(Math.abs(q.equity-(100000+q.realized))<1e-8);
+assert.equal(q.open.length,0);
+const hold=P.portfolio([a],{stop:5,target:50,rsi:0,mode:"percentage"},{capital:100000,slots:1,fee:.15});
+assert.equal(hold.open.length,1);assert(Math.abs(hold.equity-(hold.capital+hold.realized+hold.unrealized))<1e-8);
+console.log("Percentage-only exits and extended history; cash/slot limits, compounding, fees, open marks and skipped trades passed.");

@@ -95,7 +95,7 @@ def collect_2026(cache,token,today,budget):
     def progress():
         checked=sum(completed(fetched,j) for j in jobs)
         return {"year":2026,"from":"2026-01-01","through":max((j[2] for j in jobs),default=None),
-                "warmup_from":"2025-12-01","candidate_count":len(plan),"planned_chunks":len(jobs),
+                "warmup_from":"2025-12-01","extended_for_percentage_exits":True,"candidate_count":len(plan),"planned_chunks":len(jobs),
                 "completed_chunks":checked,"remaining_chunks":len(jobs)-checked,
                 "empty_responses":sum(len(v) for v in empty.values()),"requested":True}
     cache["backfill_2026"]=progress();save(cache)
@@ -135,7 +135,7 @@ def collect_2026(cache,token,today,budget):
     state="authentication_required" if auth_rejected else "partial" if errors or cache["backfill_2026"]["remaining_chunks"] else "ready"
     report(state);print("2026 backfill result:",cache["backfill_2026"],"errors:",len(errors),flush=True)
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--csv");p.add_argument("--historical",action="store_true");p.add_argument("--max-requests",type=int,default=400);p.add_argument("--resume-2026",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--csv");p.add_argument("--historical",action="store_true");p.add_argument("--max-requests",type=int,default=600);p.add_argument("--resume-2026",action="store_true");a=p.parse_args()
     cache=load()
     if a.csv:return import_csv(a.csv,cache)
     token=os.getenv("UPSTOX_ACCESS_TOKEN","").strip()
@@ -146,7 +146,7 @@ def main():
     if a.historical:
         return collect_2026(cache,token,today,min(1200,max(1,a.max_requests)))
     keys=json.loads(subprocess.check_output(["node","pullback_report.js","--list"],cwd=ROOT))
-    budget=min(400,max(1,a.max_requests));errors=[];calls=0
+    budget=min(600,max(1,a.max_requests));errors=[];calls=0
     start=max(date(2025,12,1),today-timedelta(days=60));auth_rejected=False
     fetched=cache.setdefault("historical_chunks",{})
     for key in keys:

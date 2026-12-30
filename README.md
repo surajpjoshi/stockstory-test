@@ -1,6 +1,12 @@
-# Stock Story v1.8.1
+# Stock Story v1.9
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.9 — Adjustable capital portfolio and percentage-only exits
+- Strategy 3 defaults to ₹1,00,000 starting capital and five maximum concurrent positions, both adjustable and saved. At each verified entry, available cash is divided by vacant slots; fees are reserved and only affordable whole shares are purchased, no borrowing. Existing holdings are retained; simultaneous entries use stable ISIN order. Exit proceeds replenish cash. Signals skipped for capital/slots do not create phantom holdings.
+- Combined exit mode preserves prior stop/target/hourly/monthly RSI behavior. Percentage-only mode disables both RSI exits entirely, but retains the monthly crossover and hourly pullback entry conditions. A percentage stop or target must be enabled. Percentages trigger on confirmed hourly closes, not intrabar touches; next-open execution can exceed stop levels. The historical collector extends previously qualifying stocks' windows through the available end of 2026 for percentage exits.
+- Separate capital-based portfolio summary, realized monthly report, quantities, net P&L, cash, latest marked value, return, and CSV; one-share independent signal research remains available separately. Portfolio summary represents the full run; the report-month filter affects displayed ledger/monthly rows only. No historical equity/drawdown inferred from incomplete marks. Open unrealized includes paid entry cost, excludes hypothetical exit charges.
+- Raw price corporate actions, stale marks and gaps may materially affect simulated results. Settings are browser-local; not real trades or broker account balances.
 
 ## v1.8.1 — Strategy 3 paper-trading analysis
 - New summary beneath the Strategy 3 settings: signals, entries, closed/open trades, win/loss counts, gross and estimated net P&L, gross profit factor, average gross/net return, holding period, exit-reason breakdown, and best/worst trades. Changing the universe, report month or exit settings immediately recalculates the analysis. Watchlist search/status only filter the watchlist.

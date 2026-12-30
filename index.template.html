@@ -207,7 +207,7 @@
      <div><span class="pullback-stage">Stage 3</span><strong>Hourly RSI falls below 30</strong><p>Activate the entry setup and wait for RSI recovery.</p></div>
      <div><span class="pullback-stage">Stage 4</span><strong>Hourly RSI starts rising</strong><p>Generate a simulated BUY signal, provided monthly RSI is still above 70.</p></div>
     </div>
-    <p class="section-foot">The hourly RSI must rise on a subsequent completed candle (e.g. 24 → 27), even if below 30. A confirmed signal enters at the next verified candle open. Exit at the first enabled stop-loss, profit target or hourly RSI threshold on a completed candle; monthly RSI at or below 70 remains the fallback. A fresh below-30 setup is required for re-entry. The monthly gate uses the last verified daily close, and the current month can still reverse before month-end. No real orders.</p>
+    <p class="section-foot">The hourly RSI must rise on a subsequent completed candle (e.g. 24 → 27), even if below 30. A confirmed signal enters at the next verified candle open. Exit at the first enabled condition. Combined mode uses stop loss, profit target, hourly RSI and monthly RSI ≤70; Percentage only uses stop loss or profit target and ignores both RSI exit conditions. A fresh below-30 setup is required for re-entry. The monthly gate uses the last verified daily close, and the current month can still reverse before month-end. No real orders.</p>
    </details>
    <div class="momentum-controls">
     <div class="dash-field"><label class="field-title" for="pullbackUniverse">Stock universe</label><select id="pullbackUniverse"><option value="all">All monitored stocks</option><option value="nifty200">Nifty 200</option><option value="nifty500">Nifty 500</option><option value="watch">My Stocks</option><option value="custom">My Sectors</option></select></div>
@@ -217,16 +217,30 @@
    </div>
    <h3 style="margin:16px 0 8px;font-size:14px">Paper trade exit settings</h3>
    <div class="momentum-controls">
+    <div class="dash-field"><label class="field-title" for="pullbackCapital">Initial investment (₹)</label><input id="pullbackCapital" type="number" min="1" max="10000000000" step="any" value="100000"></div>
+    <div class="dash-field"><label class="field-title" for="pullbackSlots">Maximum open positions</label><input id="pullbackSlots" type="number" min="1" max="100" step="1" value="5"></div>
+    <div class="dash-field"><label class="field-title" for="pullbackExitMode">Exit mode</label><select id="pullbackExitMode"><option value="combined">Percentage + RSI exits</option><option value="percentage">Percentage only (no RSI exits)</option></select></div>
     <div class="dash-field"><label class="field-title" for="pullbackStop">Stop loss (%)</label><input id="pullbackStop" type="number" min="0" max="99.99" step="any" value="5"></div>
     <div class="dash-field"><label class="field-title" for="pullbackTarget">Profit target (%)</label><input id="pullbackTarget" type="number" min="0" max="10000" step="any" value="10"></div>
     <div class="dash-field"><label class="field-title" for="pullbackExitRSI">Hourly RSI exit</label><input id="pullbackExitRSI" type="number" min="0" max="100" step="any" value="70"></div>
     <div class="dash-field"><label class="field-title" for="pullbackApply">Recalculate 2026</label><button id="pullbackApply" class="button" type="button">Apply exit settings</button></div>
    </div>
-   <p class="section-foot" id="pullbackExitNote" role="status">0 disables that exit. First condition wins; monthly RSI ≤70 remains active. Signals use completed hourly closes; fills use the next verified open, not the threshold price.</p>
+   <p class="section-foot" id="pullbackExitNote" role="status">0 disables an adjustable exit. In Percentage only mode, both RSI exits are disabled. Signals use completed hourly closes; fills use the next verified open, not the threshold price.</p>
    <div class="alert" id="pullbackWarning" role="status"></div>
    <div class="market-cards momentum-cards"><div class="market-card" id="pullbackAbove"></div><div class="market-card" id="pullbackCoverage"></div><div class="market-card" id="pullbackSetup"></div><div class="market-card" id="pullbackBuy"></div></div>
   </section>
-  <section class="section"><div class="section-heading"><div><h2>Paper trading summary &amp; analysis</h2><p id="pullbackAnalysisSub"></p></div><div class="section-tools"><button id="pullbackAnalysisCsv" class="button" type="button">↓ Analysis CSV</button></div></div>
+  <section class="section"><div class="section-heading"><div><h2>Capital-based paper portfolio</h2><p id="pbPortfolioSub"></p></div><div class="section-tools"><button id="pbPortfolioCsv" class="button" type="button">↓ Portfolio CSV</button></div></div>
+   <div class="market-cards momentum-cards">
+    <div id="pfInitial" class="market-card"></div><div id="pfEquity" class="market-card"></div><div id="pfReturn" class="market-card"></div><div id="pfCash" class="market-card"></div>
+    <div id="pfRealized" class="market-card"></div><div id="pfUnrealized" class="market-card"></div><div id="pfTrades" class="market-card"></div><div id="pfOpen" class="market-card"></div>
+   </div>
+   <p class="section-foot" id="pbPortfolioNote"></p>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Monthly portfolio realized results</h2><p>Closed trades grouped by exit month; not month-end marked equity.</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Month</th><th class="num">Signals</th><th class="num">Buys</th><th class="num">Sells</th><th class="num">Skipped</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Costs of closed trades (₹)</th><th class="num">Net realized P&amp;L (₹)</th></tr></thead><tbody id="pbPortfolioMonthRows"></tbody></table></div>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Capital-based trade ledger</h2><p>Whole-share quantities; current open marks are not historical month-end marks.</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Entry (IST)</th><th class="num">Quantity</th><th class="num">Entry price (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Net P&amp;L (₹)</th><th>Exit reason</th><th>Status</th></tr></thead><tbody id="pbPortfolioRows"></tbody></table></div>
+  </section>
+  <section class="section"><div class="section-heading"><div><h2>Independent signal analysis (one-share model)</h2><p id="pullbackAnalysisSub"></p></div><div class="section-tools"><button id="pullbackAnalysisCsv" class="button" type="button">↓ Analysis CSV</button></div></div>
    <div class="momentum-controls"><div class="dash-field"><label class="field-title" for="pullbackFee">Estimated cost per side (%)</label><input id="pullbackFee" type="number" min="0" max="10" step="0.01" value="0.15"></div></div>
    <div class="market-cards momentum-cards">
     <div class="market-card" id="pbTradeCount"></div><div class="market-card" id="pbWinRate"></div><div class="market-card" id="pbGross"></div><div class="market-card" id="pbNet"></div>
@@ -242,16 +256,16 @@
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th class="num">Monthly RSI</th><th>Crossed above 70</th><th class="num">Weekly RSI</th><th class="num">Daily RSI</th><th class="num">Hourly RSI</th><th class="num">Previous hourly RSI</th><th>Latest completed candle (IST)</th><th>Below-30 setup (IST)</th><th>BUY signal (IST)</th><th class="num">Signal close (₹)</th><th>Status</th></tr></thead><tbody id="pullbackRows"></tbody></table></div>
    <p class="section-foot">Monthly, weekly and daily RSI use the latest verified daily closing snapshot. Hourly RSI and paper fills remain unavailable until real completed hourly candles are received. No missing values are estimated.</p>
   </section>
-  <section class="section"><div class="section-heading"><div><h2>Monthly paper trade report</h2><p id="pullbackReportSub"></p></div><div class="section-tools"><button id="pullbackReportCsv" class="button" type="button">↓ Monthly CSV</button><button id="pullbackTradesCsv" class="button" type="button">↓ Trades CSV</button></div></div>
+  <section class="section"><div class="section-heading"><div><h2>Monthly independent signal report (one-share model)</h2><p id="pullbackReportSub"></p></div><div class="section-tools"><button id="pullbackReportCsv" class="button" type="button">↓ Monthly CSV</button><button id="pullbackTradesCsv" class="button" type="button">↓ Trades CSV</button></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Month</th><th class="num">BUY signals</th><th class="num">Entries</th><th class="num">Exits</th><th class="num">Gross realized P&amp;L (₹ / one share)</th><th class="num">Win rate</th><th class="num">Average closed-trade return</th></tr></thead><tbody id="pullbackMonthlyRows"></tbody></table></div>
-   <div class="section-heading" style="margin-top:16px"><div><h2>Paper trade ledger</h2><p>One share per independent signal, no capital allocation or real orders. Return excludes fees.</p></div></div>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Independent signal ledger (one-share model)</h2><p>One share per independent signal, no capital allocation or real orders. Return excludes fees.</p></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Signal (IST)</th><th>Entry (IST)</th><th class="num">Entry open (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">P&amp;L (₹)</th><th class="num">Return</th><th>Exit reason</th><th>Status</th></tr></thead><tbody id="pullbackTradeRows"></tbody></table></div>
    <p class="section-foot" id="pullbackNotes"></p>
   </section>
  </div>
 </section>
 
-<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.8.1</span></footer>
+<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.9</span></footer>
 </main>
 <script id="nse-data" type="application/json">__NSE_EMBEDDED_DATA__</script>
 <script id="price-data" type="application/json">__NSE_PRICE_DATA__</script>

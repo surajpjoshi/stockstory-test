@@ -308,3 +308,14 @@ ids.pullbackFee.value="0";ids.pullbackFee.fire("change");assert(ids.pbNet.textCo
 reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackFee.value,"0");assert(ids.pbNet.textContent.includes("12.50"));
 assert(!ids.pullbackAnalysisCsv.disabled);ids.pullbackAnalysisCsv.click();assert(downloadBlob);
 console.log("Paper-trading analysis: summary, reason, cost math, saved fee and CSV passed.");
+// Percentage-only mode and capital-based portfolio share the selected scenario.
+testReplay.scenario_version=2;testReplay.rows[0].scenario.version=2;testReplay.rows[0].scenario.candidates[0].forced={time:"2025-04-07T13:15:00+05:30",price:270};
+scripts[4]=JSON.stringify(testReplay);reopen("#strategy",strategyFixture,new Map(),pbPrefs);
+assert.equal(ids.pullbackCapital.value,"100000");assert.equal(ids.pullbackSlots.value,"5");
+ids.pullbackCapital.value="200000";ids.pullbackSlots.value="2";ids.pullbackTarget.value="20";ids.pullbackExitRSI.value="40";ids.pullbackExitMode.value="percentage";ids.pullbackExitMode.fire("change");ids.pullbackApply.click();
+assert(ids.pullbackExitRSI.disabled);assert(ids.pfInitial.textContent.includes("2,00,000.00"));assert(ids.pbPortfolioRows.textContent.includes("400"));assert(ids.pbPortfolioRows.textContent.includes("Open"));assert(!ids.pbPortfolioRows.textContent.includes("Monthly RSI no longer above 70"));
+reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackCapital.value,"200000");assert.equal(ids.pullbackSlots.value,"2");assert.equal(ids.pullbackExitMode.value,"percentage");
+ids.pullbackExitMode.value="combined";ids.pullbackExitMode.fire("change");ids.pullbackApply.click();
+assert(!ids.pullbackExitRSI.disabled);assert(ids.pbPortfolioRows.textContent.includes("Hourly RSI exit"));
+ids.pbPortfolioCsv.click();assert(downloadBlob);
+console.log("Capital and percentage-only mode UI, portfolio ledger, reload persistence, combined mode and CSV passed.");

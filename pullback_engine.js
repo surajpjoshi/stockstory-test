@@ -22,7 +22,7 @@ function cleanBars(raw,asOf){
 const DEFAULTS=Object.freeze({stop:5,target:10,rsi:70});
 function settings(raw=DEFAULTS){
  const val=(key,max)=>{const x=Number(raw[key]);return Number.isFinite(x)&&x>=0&&x<=max?x:DEFAULTS[key]};
- return {stop:val("stop",99.99),target:val("target",10000),rsi:val("rsi",100)};
+ return {stop:val("stop",99.99),target:val("target",10000),rsi:val("rsi",100),mode:raw.mode==="percentage"?"percentage":"combined"};
 }
 function prepare(engine,asset,raw,asOf,from="2025-01-01"){
  const daily=engine.monthlyRSIStrategy([asset],engine.latest,70,true).rows[0];
@@ -74,7 +74,7 @@ function prepare(engine,asset,raw,asOf,from="2025-01-01"){
    let forced=null,lo=0,hi=0,maxRSI=-1;const frontier=[];
    if(entry)for(let j=i+1;j<bars.length;j++){
      const b=bars[j];
-     if(b.cont&&b.gate&&Number.isFinite(b.gate.rsi)&&b.gate.rsi<=70){forced=fill(b);break;}
+     if(!forced&&b.cont&&b.gate&&Number.isFinite(b.gate.rsi)&&b.gate.rsi<=70)forced=fill(b);
      const ret=(b.close/entry.price-1)*100,rsi=b.rsi;
      if(ret<lo||ret>hi||(Number.isFinite(rsi)&&rsi>maxRSI)){
        frontier.push({time:b.end,ret,rsi,fill:nextFill[j]});lo=Math.min(lo,ret);hi=Math.max(hi,ret);if(Number.isFinite(rsi))maxRSI=Math.max(maxRSI,rsi);
@@ -83,7 +83,76 @@ function prepare(engine,asset,raw,asOf,from="2025-01-01"){
    return {signal,setups,entry,frontier,forced,pending:!entry&&i===bars.length-1};
  });
  const meta={key:asset.key,symbol:asset.label,company:asset.company,isin:asset.isin,monthlyRSI:daily.monthlyRSI,crossDate:daily.crossDate,monthlyAsOf:engine.latest,weeklyRSI:engine.stockRSI(asset,"weekly",engine.latest).value,dailyRSI:engine.stockRSI(asset,"daily",engine.latest).value,hourlyRSI:lastRSI,previousHourlyRSI:prevRSI,hourlyAsOf:prev?.end||null,candleCount:bars.length,firstCandle:bars[0]?.time||null,gap};
- return {...meta,scenario:{candidates,tail:run,mark:prev?{time:prev.end,price:prev.close,day:prev.day}:null}};
+ return {...meta,scenario:{version:2,candidates,tail:run,mark:prev?{time:prev.end,price:prev.close,day:prev.day}:null}};
+}
+// Entries always use the monthly gate. Only exit rules change.
+function candidateExit(c,rawSettings=DEFAULTS){
+ const cfg=settings(rawSettings),forced=cfg.mode==="combined"?c.forced:null;
+ let reason=null,fill=null,trigger=null;
+ for(const e of c.frontier||[]){
+   // Monthly gate exit is known at this opening; later bars cannot override it.
+   if(forced&&e.time>forced.time)break;
+   if(cfg.stop&&e.ret<=-cfg.stop+1e-10)reason="Stop loss";
+   else if(cfg.target&&e.ret>=cfg.target-1e-10)reason="Profit target";
+   else if(cfg.mode==="combined"&&cfg.rsi&&Number.isFinite(e.rsi)&&e.rsi>=cfg.rsi)reason="Hourly RSI exit";
+   if(reason){fill=e.fill;trigger=e.time;break}
+ }
+ if(!reason&&forced){reason="Monthly RSI no longer above 70";fill=forced;trigger=forced.time}
+ else if(reason&&forced&&(!fill||forced.time<fill.time))fill=forced;
+ return {reason,fill,trigger};
+}
+// Chronological cash-constrained paper portfolio. Independent candidate signals
+// are reconsidered after rejected orders so unavailable cash never creates phantom holdings.
+function portfolio(rows,rawSettings=DEFAULTS,opts={}){
+ const cfg=settings(rawSettings),capital=Number(opts.capital),limit=Math.trunc(Number(opts.slots)),feePct=Number(opts.fee);
+ if(!positive(capital)||!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isFinite(feePct)||feePct<0||feePct>10)return null;
+ const fee=feePct/100,positions=new Map(),states=new Map(),events=[],schedule=[],trades=[],months=new Map();
+ let cash=capital,signals=0,fills=0,skipped=0,noFill=0;
+ const month=t=>{const k=t.slice(0,7);if(!months.has(k))months.set(k,{month:k,signals:0,entries:0,exits:0,skipped:0,gross:0,fees:0,net:0,cash:null});return months.get(k)};
+ for(const row of rows||[])for(const c of row.scenario?.candidates||[]){
+   if(!c.signal||!c.setups?.length)continue;
+   const key=row.key||row.symbol; schedule.push({type:"signal",time:c.signal.time,key,row,c});
+   if(c.entry)schedule.push({type:"entry",time:c.entry.time,key,row,c});
+ }
+ schedule.sort((a,b)=>a.time.localeCompare(b.time)||(a.type===b.type?0:a.type==="signal"?-1:1)||a.key.localeCompare(b.key));
+ const state=k=>{if(!states.has(k))states.set(k,{exitAt:"",blocked:"",pending:null});return states.get(k)};
+ const flush=until=>{
+   const due=[...positions.entries()].filter(([k,p])=>p.out.fill&&p.out.fill.time<=until).sort((a,b)=>a[1].out.fill.time.localeCompare(b[1].out.fill.time)||a[0].localeCompare(b[0]));
+   for(const [k,p] of due){
+     const {fill,reason,trigger}=p.out,proceeds=p.qty*fill.price,exitFee=proceeds*fee,gross=p.qty*(fill.price-p.price),fees=p.entryFee+exitFee,net=gross-fees;
+     cash+=proceeds-exitFee;positions.delete(k);state(k).exitAt=fill.time;
+     const {out,mark,...holding}=p,t={...holding,exit:fill.time,exitPrice:fill.price,reason,trigger,grossPnl:gross,fees,netPnl:net,return:100*(fill.price/p.price-1),netReturn:100*net/(p.qty*p.price+p.entryFee),cashAfter:cash};
+     trades.push(t);events.push({type:"SELL",time:fill.time,price:fill.price,key:k});
+     const m=month(fill.time);m.exits++;m.gross+=gross;m.fees+=fees;m.net+=net;m.cash=cash;
+   }
+ };
+ for(const e of schedule){
+   flush(e.time);
+   const st=state(e.key),c=e.c;
+   if(e.type==="signal"){
+     if(positions.has(e.key)||st.pending)continue;
+     const setup=c.setups.find(x=>x.time>st.exitAt&&x.time>st.blocked);
+     if(!setup||c.signal.time<=st.blocked)continue;
+     st.blocked=c.signal.time;signals++;month(e.time).signals++;
+     events.push({...c.signal,key:e.key,setupTime:setup.time});
+     if(c.entry)st.pending={candidate:c,setupTime:setup.time};else noFill++;
+   }else{
+     if(st.pending?.candidate!==c)continue;
+     const setupTime=st.pending.setupTime;st.pending=null;
+     const vacancies=limit-positions.size,price=c.entry.price,qty=positive(price)&&vacancies>0?Math.floor((cash/vacancies+1e-8)/(price*(1+fee))):0;
+     if(qty<1||positions.has(e.key)||qty*price*(1+fee)>cash+1e-7){skipped++;month(e.time).skipped++;continue}
+     const entryFee=qty*price*fee;cash=Math.max(0,cash-qty*price-entryFee);fills++;
+     const p={key:e.key,symbol:e.row.symbol,company:e.row.company,entry:c.entry.time,price,qty,entryFee,signal:c.signal.time,setupTime,out:candidateExit(c,cfg),mark:e.row.scenario.mark};
+     positions.set(e.key,p);events.push({type:"ENTRY",time:p.entry,price,key:e.key,qty});const m=month(p.entry);m.entries++;m.cash=cash;
+   }
+ }
+ flush("9999");
+ const open=[...positions.values()].map(p=>{
+   const {out,mark,...holding}=p,usable=mark&&positive(mark.price)&&mark.time>=p.entry,markPrice=usable?mark.price:null;
+   return {...holding,mark:markPrice,markTime:usable?mark.time:null,markValue:usable?p.qty*markPrice:null,grossPnl:usable?p.qty*(markPrice-p.price):null,netPnl:usable?p.qty*(markPrice-p.price)-p.entryFee:null,return:usable?100*(markPrice/p.price-1):null,reason:out.reason?out.reason+" · pending fill":null};
+ });
+ const sum=(xs,k)=>xs.reduce((n,x)=>n+(Number.isFinite(x[k])?x[k]:0),0),valued=open.every(p=>p.markValue!==null),marketValue=valued?sum(open,"markValue"):null,equity=valued?cash+marketValue:null;
+ return {capital,limit,feePct,cash,marketValue,equity,return:equity===null?null:100*(equity/capital-1),realized:sum(trades,"netPnl"),unrealized:valued?sum(open,"netPnl"):null,signals,fills,skipped,noFill,trades,open,events,months:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month))};
 }
 function replay(row,rawSettings=DEFAULTS){
  const cfg=settings(rawSettings),scenario=row.scenario;
@@ -99,15 +168,7 @@ function replay(row,rawSettings=DEFAULTS){
    if(!c.entry){if(c.pending)pending=signal;else signal=null;continue;}
    position={entry:c.entry.time,price:c.entry.price,signal:signal.time,crossDate:signal.crossDate,setupTime:setup.time};
    events.push({type:"ENTRY",time:position.entry,price:position.price,signal:signal.time});
-   let reason=null,fill=null,trigger=null;
-   for(const e of c.frontier){
-     if(cfg.stop&&e.ret<=-cfg.stop+1e-10)reason="Stop loss";
-     else if(cfg.target&&e.ret>=cfg.target-1e-10)reason="Profit target";
-     else if(cfg.rsi&&Number.isFinite(e.rsi)&&e.rsi>=cfg.rsi)reason="Hourly RSI exit";
-     if(reason){fill=e.fill;trigger=e.time;break}
-   }
-   if(!reason&&c.forced){reason="Monthly RSI no longer above 70";fill=c.forced;trigger=c.forced.time;}
-   else if(reason&&c.forced&&(!fill||c.forced.time<fill.time)){fill=c.forced;}
+   const {reason,fill,trigger}=candidateExit(c,cfg);
    if(reason&&fill){
      const ret=(fill.price/position.price-1)*100;
      trades.push({...position,exit:fill.time,exitPrice:fill.price,return:ret,reason,trigger,pnl:fill.price-position.price});
@@ -118,7 +179,7 @@ function replay(row,rawSettings=DEFAULTS){
  const mark=scenario.mark,gateNow=row.monthlyRSI>70&&row.crossDate;
  const setup=!position&&!pending?scenario.tail.find(s=>s.time>exitAt&&s.time>blockedThrough)||null:null;
  let status=!gateNow?(row.monthlyRSI>70?"CROSS DATE UNKNOWN":"NOT ELIGIBLE"):!mark?"NO HOURLY DATA":row.crossDate>=mark.day?"WATCH":row.hourlyRSI===null?"WARM-UP":position?"PAPER HOLDING":pending?"BUY SIGNAL":setup?"SETUP":"WATCH";
- if(position&&(!gateNow||exitPending))status="EXIT WATCH";
+ if(position)status=exitPending||(!gateNow&&cfg.mode==="combined")?"EXIT WATCH":"PAPER HOLDING";
  const marked=position&&mark?{...position,mark:mark.price,markTime:mark.time,return:(mark.price/position.price-1)*100,pnl:mark.price-position.price,...(exitPending?{exitPending}: {})}:null;
  return {...row,setup:setup||signal&&{time:signal.setupTime,rsi:null}||null,signal,position:marked,status,events,trades};
 }
@@ -133,7 +194,7 @@ function scan(engine,assets,data,asOf,from="2025-01-01",config=DEFAULTS){
 // above-70 run that is usable by a session in 2026. Include warm-up before
 // its first qualifying date and sessions after its last qualifying close
 // so a simulated position can exit without fetching all inactive symbols.
-function plan2026(engine,assets){
+function plan2026(engine,assets,extended=false){
  const first="2026-01-01",last="2026-12-31",warm="2025-12-01";
  const end=engine.latest&&engine.latest<last?engine.latest:last;
  if(!end||end<first)return [];
@@ -147,10 +208,10 @@ function plan2026(engine,assets){
    const firstMatch=matches[0],lastMatch=matches.at(-1);
    const startDate=new Date(firstMatch.t.date+"T00:00:00Z");startDate.setUTCDate(startDate.getUTCDate()-30);
    const requestedStart=startDate.toISOString().slice(0,10);
-   const to=days[Math.min(maxPos,lastMatch.i+2)]||end;
+   const to=extended?end:(days[Math.min(maxPos,lastMatch.i+2)]||end);
    out.push({key:a.key,symbol:a.label,from:requestedStart<warm?warm:requestedStart,to,first_qualified:firstMatch.t.date,last_qualified:lastMatch.t.date});
  }
  return out.sort((a,b)=>a.key.localeCompare(b.key));
 }
-return {cleanBars,evaluate,scan,plan2026,prepare,replay,settings,DEFAULTS};
+return {cleanBars,evaluate,scan,plan2026,prepare,replay,settings,candidateExit,portfolio,DEFAULTS};
 });
