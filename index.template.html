@@ -226,6 +226,18 @@
    <div class="alert" id="pullbackWarning" role="status"></div>
    <div class="market-cards momentum-cards"><div class="market-card" id="pullbackAbove"></div><div class="market-card" id="pullbackCoverage"></div><div class="market-card" id="pullbackSetup"></div><div class="market-card" id="pullbackBuy"></div></div>
   </section>
+  <section class="section"><div class="section-heading"><div><h2>Paper trading summary &amp; analysis</h2><p id="pullbackAnalysisSub"></p></div><div class="section-tools"><button id="pullbackAnalysisCsv" class="button" type="button">↓ Analysis CSV</button></div></div>
+   <div class="momentum-controls"><div class="dash-field"><label class="field-title" for="pullbackFee">Estimated cost per side (%)</label><input id="pullbackFee" type="number" min="0" max="10" step="0.01" value="0.15"></div></div>
+   <div class="market-cards momentum-cards">
+    <div class="market-card" id="pbTradeCount"></div><div class="market-card" id="pbWinRate"></div><div class="market-card" id="pbGross"></div><div class="market-card" id="pbNet"></div>
+    <div class="market-card" id="pbProfitFactor"></div><div class="market-card" id="pbAverage"></div><div class="market-card" id="pbHolding"></div><div class="market-card" id="pbOpen"></div>
+   </div>
+   <p class="section-foot" id="pbAnalysisNote"></p>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Exit reason analysis</h2><p>Closed trades only · gross returns and P&amp;L</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Exit reason</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Avg. return</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Estimated net P&amp;L (₹)</th></tr></thead><tbody id="pbReasonRows"></tbody></table></div>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Best and worst closed trades</h2><p>Ranked by return, not share price</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Result</th><th>Stock</th><th>Entry (IST)</th><th>Exit (IST)</th><th class="num">Return</th><th class="num">P&amp;L (₹)</th><th>Exit reason</th></tr></thead><tbody id="pbTopRows"></tbody></table></div>
+  </section>
   <section class="section"><div class="section-heading"><div><h2>Hourly pullback watchlist</h2><p id="pullbackCount"></p></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th class="num">Monthly RSI</th><th>Crossed above 70</th><th class="num">Weekly RSI</th><th class="num">Daily RSI</th><th class="num">Hourly RSI</th><th class="num">Previous hourly RSI</th><th>Latest completed candle (IST)</th><th>Below-30 setup (IST)</th><th>BUY signal (IST)</th><th class="num">Signal close (₹)</th><th>Status</th></tr></thead><tbody id="pullbackRows"></tbody></table></div>
    <p class="section-foot">Monthly, weekly and daily RSI use the latest verified daily closing snapshot. Hourly RSI and paper fills remain unavailable until real completed hourly candles are received. No missing values are estimated.</p>
@@ -233,13 +245,13 @@
   <section class="section"><div class="section-heading"><div><h2>Monthly paper trade report</h2><p id="pullbackReportSub"></p></div><div class="section-tools"><button id="pullbackReportCsv" class="button" type="button">↓ Monthly CSV</button><button id="pullbackTradesCsv" class="button" type="button">↓ Trades CSV</button></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Month</th><th class="num">BUY signals</th><th class="num">Entries</th><th class="num">Exits</th><th class="num">Gross realized P&amp;L (₹ / one share)</th><th class="num">Win rate</th><th class="num">Average closed-trade return</th></tr></thead><tbody id="pullbackMonthlyRows"></tbody></table></div>
    <div class="section-heading" style="margin-top:16px"><div><h2>Paper trade ledger</h2><p>One share per independent signal, no capital allocation or real orders. Return excludes fees.</p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Signal (IST)</th><th>Entry (IST)</th><th class="num">Entry open (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">P&amp;L (₹)</th><th class="num">Return</th><th>Status</th></tr></thead><tbody id="pullbackTradeRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Signal (IST)</th><th>Entry (IST)</th><th class="num">Entry open (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">P&amp;L (₹)</th><th class="num">Return</th><th>Exit reason</th><th>Status</th></tr></thead><tbody id="pullbackTradeRows"></tbody></table></div>
    <p class="section-foot" id="pullbackNotes"></p>
   </section>
  </div>
 </section>
 
-<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.8</span></footer>
+<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.8.1</span></footer>
 </main>
 <script id="nse-data" type="application/json">__NSE_EMBEDDED_DATA__</script>
 <script id="price-data" type="application/json">__NSE_PRICE_DATA__</script>

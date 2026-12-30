@@ -300,3 +300,11 @@ ids.pullbackStop.value="7.5";ids.pullbackExitRSI.value="80";ids.pullbackApply.cl
 reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackStop.value,"7.5");assert.equal(ids.pullbackTarget.value,"4");assert.equal(ids.pullbackExitRSI.value,"80");assert(ids.pullbackTradeRows.textContent.includes("Profit target"));
 ids.pullbackStop.value="-1";ids.pullbackApply.click();assert(ids.pullbackExitNote.textContent.includes("Previous settings retained"));
 console.log("Strategy 3 flexible exits, instant recalculation, validation and saved settings passed.");
+
+assert(ids.pbTradeCount.textContent.includes("1 BUY signals"));
+assert(ids.pbReasonRows.textContent.includes("Profit target"));
+assert(ids.pbGross.textContent.includes("12.50"));assert(ids.pbNet.textContent.includes("11.73"));
+ids.pullbackFee.value="0";ids.pullbackFee.fire("change");assert(ids.pbNet.textContent.includes("12.50"));
+reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackFee.value,"0");assert(ids.pbNet.textContent.includes("12.50"));
+assert(!ids.pullbackAnalysisCsv.disabled);ids.pullbackAnalysisCsv.click();assert(downloadBlob);
+console.log("Paper-trading analysis: summary, reason, cost math, saved fee and CSV passed.");

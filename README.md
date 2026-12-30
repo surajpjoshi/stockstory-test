@@ -1,6 +1,10 @@
-# Stock Story v1.8
+# Stock Story v1.8.1
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.8.1 — Strategy 3 paper-trading analysis
+- New summary beneath the Strategy 3 settings: signals, entries, closed/open trades, win/loss counts, gross and estimated net P&L, gross profit factor, average gross/net return, holding period, exit-reason breakdown, and best/worst trades. Changing the universe, report month or exit settings immediately recalculates the analysis. Watchlist search/status only filter the watchlist.
+- Estimated costs default to 0.15% per side (editable and browser-saved; not broker-specific). Closed trades are attributed to their exit month; open marks are the latest available and filtered by entry month, not historical month-end marks. CSV contains analysis and assumptions. One-share trading model, not a fixed capital portfolio.
 
 ## v1.8 — Flexible Strategy 3 exits
 - Strategy → Monthly RSI >70 · Hourly RSI Pullback: enter stop-loss (default 5%), profit target (initial editable default 10%) and hourly RSI exit (default 70). A value of 0 disables that individual trigger. Click **Apply exit settings** to immediately replay the available 2026 history, including re-entries and the watchlist. Applied settings persist in this browser across refreshes. Other strategies are unchanged.
