@@ -33,15 +33,14 @@ jobs:
         continue-on-error: true
         run: python update_constituents.py --workers 3 --retry-unavailable
       - name: Refresh NSE stock and index closing prices
-        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[backfill-rsi]') || contains(github.event.head_commit.message, '[backfill-volume]')
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[backfill-rsi]')
         id: prices
         continue-on-error: true
-        run: |
-          if [[ "${{ contains(github.event.head_commit.message, '[backfill-volume]') }}" == "true" ]]; then
-            python update_prices.py --workers 5 --lookback-days 60
-          else
-            python update_prices.py --workers 5
-          fi
+        run: python update_prices.py --workers 5
+      - name: Refresh momentum inputs and virtual portfolios
+        id: momentum
+        continue-on-error: true
+        run: python momentum_refresh.py --workers 5
       - name: Regenerate pages from current verified snapshots
         run: python update_constituents.py --render-only
       - name: Validate generated snapshot and HTML
@@ -52,6 +51,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/constituents.json index.html nse-monitor.html
           if [ -f data/price_history.json ]; then git add data/price_history.json; fi
+          for f in data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
           if git diff --cached --quiet; then
             echo "No changes"
           else
@@ -62,6 +64,9 @@ jobs:
         if: steps.sync.outcome == 'failure' && steps.retry.outcome == 'failure'
         run: |
           echo "::warning::One or more indices were unavailable or stale. Previously verified lists were retained."
+      - name: Warn if momentum files were incomplete
+        if: steps.momentum.outcome == 'failure'
+        run: echo "::warning::Some momentum inputs were unavailable. Verified cache and any partial report were retained."
       - name: Warn if price files were incomplete
         if: steps.prices.outcome == 'failure'
         run: echo "::warning::Some NSE price files were unavailable. Valid cached closing prices were retained."
@@ -88,10 +93,5 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Wait for uploaded artifact metadata
-        run: sleep 12
       - id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

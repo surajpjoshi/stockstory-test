@@ -178,6 +178,10 @@ def render(snapshot):
         if not template.exists():continue
         source=template.read_text(encoding="utf-8")
         if template_name=="index.template.html":
+            report=ROOT/"data"/"momentum_report.json"
+            momentum=report.read_text(encoding="utf-8") if report.exists() else '{"schema":1,"sections":{"backtest":[],"paper":[]},"preview":{},"limitations":[]}'
+            momentum=momentum.replace("<","\\u003c").replace("\u2028","\\u2028").replace("\u2029","\\u2029")
+            source=source.replace("__MOMENTUM_DATA__",momentum)
             source=source.replace("__STOCKSTORY_ENGINE__",(ROOT/"stockstory_engine.js").read_text(encoding="utf-8")).replace("__STOCKSTORY_UI__",(ROOT/"stockstory_ui.js").read_text(encoding="utf-8"))
         output=ROOT/output_name
         tmp=output.with_suffix(".html.tmp")

@@ -22,6 +22,8 @@
 .chartink-link{color:#1756b4;text-decoration:none;cursor:pointer}.chartink-link:hover,.chartink-link:focus-visible{text-decoration:underline;color:#0b3e90}.chartink-link:focus-visible{outline:2px solid #2563eb;outline-offset:2px;border-radius:2px}.chart-legend-stock{display:inline-flex;align-items:center;gap:4px;font-size:10px;white-space:nowrap}.chart-legend-stock.off .legend-stock-name{opacity:.55;text-decoration:line-through}.legend-toggle{min-height:22px;min-width:22px;justify-content:center;padding:3px}.chart-tooltip{pointer-events:auto;overflow:auto}.chart-tooltip .chartink-link{color:#c3dafe}.chart-tooltip .chartink-link:hover,.chart-tooltip .chartink-link:focus-visible{color:#fff}
 /* Strategy scanners — separate from Technical Overview, with mobile stock labels. */
 .strategy-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 15px;padding:15px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:14px;align-items:end}.strategy-controls .dash-field[hidden]{display:none!important}.strategy-controls select,.strategy-controls input{width:100%;min-width:0;min-height:36px}.strategy-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.strategy-table{min-width:760px}.strategy-table th:first-child,.strategy-table td:first-child{position:sticky;left:0;background:#fff;z-index:1;text-align:left;min-width:150px;max-width:235px;white-space:normal;vertical-align:middle}.strategy-table th:first-child{background:#f4f6f9}.strategy-table .indicator-symbol{display:block;font-weight:750;line-height:1.35;overflow-wrap:anywhere}.strategy-table .indicator-company{display:block;margin-top:3px;font-size:11px;color:var(--muted);line-height:1.35;font-weight:400;white-space:normal;overflow-wrap:anywhere}.strategy-status{display:inline-block;font-size:11px;font-weight:650;color:var(--green);background:#e3f4eb;border-radius:5px;padding:4px 7px}.strategy-status.unknown{color:var(--muted);background:#f1f4f8}.strategy-table .empty{text-align:center!important;color:var(--muted)}.strategy-warning{margin:0 0 14px}.strategy-date{white-space:nowrap}@media(max-width:760px){.strategy-controls{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:10px}.strategy-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.strategy-table th:first-child,.strategy-table td:first-child{min-width:140px;width:150px;max-width:150px}}@media(max-width:460px){.strategy-controls{grid-template-columns:1fr}.strategy-cards{grid-template-columns:1fr}}
+/* Monthly momentum research and separate paper portfolio */
+.momentum-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}.momentum-controls input,.momentum-controls select{width:100%;min-width:0;min-height:36px}.momentum-cards{grid-template-columns:repeat(4,minmax(0,1fr))}.momentum-table{min-width:900px}.momentum-table th:first-child,.momentum-table td:first-child{position:sticky;left:0;background:#fff;z-index:1;text-align:left;min-width:140px;max-width:220px;white-space:normal}.momentum-table th:first-child{background:#f5f7fa}.momentum-table .indicator-symbol,.momentum-table .indicator-company{display:block;white-space:normal;overflow-wrap:anywhere}.momentum-table .indicator-symbol{font-weight:750}.momentum-table .indicator-company{font-size:11px;color:var(--muted);margin-top:3px;font-weight:400}.momentum-chart{height:300px;position:relative;margin-top:8px}.momentum-chart canvas{width:100%;height:100%;display:block}.momentum-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin-top:8px}.momentum-legend span{display:flex;align-items:center;gap:5px}.momentum-legend i{width:13px;height:3px;border-radius:3px;background:var(--legend)}.momentum-status{color:var(--muted);font-weight:650}.momentum-status.good{color:#087c61}.momentum-status.bad{color:#b93842}.momentum-config{display:flex;flex-wrap:wrap;gap:8px 20px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#f8fafc;font-size:12px;color:#526175;margin-bottom:14px}.momentum-config strong{color:var(--ink)}.momentum-section-note{font-size:11px;color:var(--muted);line-height:1.45;margin:8px 0 0}.momentum-tables{display:grid;grid-template-columns:1fr;gap:14px}.momentum-table td.empty{text-align:center!important;color:var(--muted)}@media(max-width:850px){.momentum-controls,.momentum-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:460px){.momentum-cards{gap:8px}.momentum-table th:first-child,.momentum-table td:first-child{min-width:125px;width:135px;max-width:135px}.momentum-chart{height:240px}}
 </style>
 </head>
 <body>
@@ -136,8 +138,9 @@
 
 <section id="strategyPage" hidden aria-labelledby="strategyTitle">
  <div class="market-heading"><div><h2 id="strategyTitle">Strategy</h2><p>Monitor stocks matching your technical rules at an NSE closing session.</p></div><div class="market-period" id="strategyAsOf">—</div></div>
+ <div class="section" style="padding:12px 16px"><label class="field-title" for="strategyRule">Strategy</label><select id="strategyRule" style="min-width:230px;max-width:100%;min-height:36px"><option value="monthly-rsi-70">Monthly RSI (14) above 70</option><option value="monthly-momentum">Monthly Momentum · Top 5 / Top 10</option></select></div>
+ <div id="rsiStrategyPanel">
  <div class="strategy-controls">
-  <div class="dash-field"><label class="field-title" for="strategyRule">Strategy</label><select id="strategyRule"><option value="monthly-rsi-70">Monthly RSI (14) above 70</option></select></div>
   <div class="dash-field"><label class="field-title" for="strategyScope">Stock universe</label><select id="strategyScope"><option value="all">All monitored stocks (unique)</option><option value="nifty500">Nifty 500</option><option value="group">Selected index / group</option><option value="Sectoral">Sectoral constituents</option><option value="Thematic">Thematic constituents</option><option value="Broad Market">Broad-market constituents</option><option value="watch">My Stocks</option><option value="custom">My Sectors (combined)</option></select></div>
   <div class="dash-field" id="strategyGroupField" hidden><label class="field-title" for="strategyGroup">Index / group</label><select id="strategyGroup"></select></div>
   <div class="dash-field"><label class="field-title" for="strategyEnd">As of NSE closing date</label><div class="dash-date"><input id="strategyEnd" type="date"><button type="button" id="strategyLatest" class="small-btn">Latest</button></div></div>
@@ -152,13 +155,54 @@
   <div class="table-wrap"><table class="dash-stock-table strategy-table"><thead><tr><th>Stock</th><th class="num">Monthly RSI (14)</th><th class="num">Previous session RSI</th><th>Crossed above 70</th><th class="num">RSI at crossover</th><th class="num">Sessions above 70</th><th>Status</th></tr></thead><tbody id="strategyRows"></tbody></table></div>
   <p class="section-foot">Strict crossover: previous NSE closing-session Monthly RSI ≤ 70 and current value &gt; 70. Date is the latest verified upward crossing in the current above-70 run. The unfinished monthly candle is recalculated using each day's close, so a signal may reverse before month-end. Missing history or an unresolved gap can make the crossing date unknown; at least 15 valid monthly closes are required. Uses raw, unadjusted NSE prices and currently saved constituent lists.</p>
  </section>
+ </div>
+ <div id="momentumPanel" hidden>
+  <div class="section">
+   <div class="section-heading"><div><h2>Monthly Momentum</h2><p>Four independent, simulated portfolios · no actual orders</p></div><div class="section-tools"><button id="momentumMonthlyCsv" class="button" type="button">↓ Monthly CSV</button><button id="momentumTradeCsv" class="button" type="button">↓ Trades CSV</button></div></div>
+   <div class="momentum-config"><span><strong>₹10,00,000</strong> per portfolio</span><span><strong>6M</strong> ranking</span><span><strong>Top 5</strong> entry · <strong>Top 10</strong> hold</span><span><strong>&gt; ₹20 crore</strong> avg. 20-session turnover</span><span><strong>0.15%</strong> estimated cost per side</span><span>Month-end signal → next-session open</span></div>
+   <div class="momentum-controls">
+    <div class="dash-field"><label class="field-title" for="momentumMode">Mode</label><select id="momentumMode"><option value="backtest">Historical backtest (2025–2026)</option><option value="paper">Forward paper trade (from Jan 2027)</option></select></div>
+    <div class="dash-field"><label class="field-title" for="momentumUniverse">Universe</label><select id="momentumUniverse"><option value="Nifty 200">Nifty 200</option><option value="Nifty 500">Nifty 500</option></select></div>
+    <div class="dash-field"><label class="field-title" for="momentumVariant">Portfolio</label><select id="momentumVariant"><option value="filtered">With Nifty 50 200 DMA</option><option value="basic">Basic (no market filter)</option></select></div>
+    <div class="dash-field"><label class="field-title" for="momentumYear">Report year</label><select id="momentumYear"><option value="all">All available years</option><option value="2025">2025</option><option value="2026">2026</option></select></div>
+   </div>
+   <div class="alert" id="momentumWarning" role="status" hidden></div>
+   <div class="market-cards momentum-cards"><div class="market-card" id="momentumValue"></div><div class="market-card" id="momentumReturn"></div><div class="market-card" id="momentumCash"></div><div class="market-card" id="momentumDrawdown"></div></div>
+   <div class="market-cards momentum-cards"><div class="market-card" id="momentumRealized"></div><div class="market-card" id="momentumUnrealized"></div><div class="market-card" id="momentumWinRate"></div><div class="market-card" id="momentumFees"></div></div>
+  </div>
+  <section class="section">
+   <div class="section-heading"><div><h2>Portfolio comparison</h2><p>Separate ₹10 lakh portfolios; same initial capital, no cross-portfolio cash transfers.</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Universe / strategy</th><th>As of</th><th class="num">Value (₹)</th><th class="num">Return</th><th class="num">Nifty 50</th><th class="num">Excess (pp)</th><th class="num">Drawdown</th><th class="num">Cash (₹)</th><th>Status</th></tr></thead><tbody id="momentumComparison"></tbody></table></div>
+   <div class="momentum-legend"><span><i style="--legend:#168363"></i> With 200 DMA</span><span><i style="--legend:#2563eb"></i> Basic</span><span><i style="--legend:#7d8795"></i> Nifty 50 price index</span></div>
+   <div class="momentum-chart" id="momentumChartWrap"><canvas id="momentumChart" role="img" aria-label="Monthly momentum cumulative portfolio returns compared with Nifty 50"></canvas></div>
+   <p id="momentumChartNote" class="momentum-section-note"></p>
+  </section>
+  <section class="section">
+   <div class="section-heading"><div><h2>Monthly reports</h2><p id="momentumMonthlySub">Select a report month to inspect orders and holdings.</p></div><div class="section-tools"><label class="field-title" for="momentumMonth">Report month</label><select id="momentumMonth"><option value="latest">Latest available</option></select></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Month</th><th>Signal / execution</th><th>Mode</th><th class="num">Open value (₹)</th><th class="num">Close value (₹)</th><th class="num">Monthly return</th><th class="num">Nifty 50</th><th class="num">Cash (₹)</th><th class="num">Buy / Sell / Hold</th><th class="num">Costs (₹)</th><th>Status</th></tr></thead><tbody id="momentumMonthlyRows"></tbody></table></div>
+  </section>
+  <section class="section">
+   <div class="section-heading"><div><h2 id="momentumHoldTitle">Portfolio holdings</h2><p id="momentumHoldSub">Month-end / latest available close valuation</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Entry date</th><th class="num">Last signal rank</th><th class="num">Quantity</th><th class="num">Entry open (₹)</th><th class="num">Last close (₹)</th><th class="num">Cost (₹)</th><th class="num">Value (₹)</th><th class="num">Unrealized P&amp;L (₹)</th><th class="num">Return</th><th>Status</th></tr></thead><tbody id="momentumHoldRows"></tbody></table></div>
+  </section>
+  <section class="section">
+   <div class="section-heading"><div><h2>Simulated trade ledger</h2><p id="momentumTradeSub">Next-session opening prices; no real trades.</p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Side</th><th>Date</th><th>Signal date</th><th class="num">Rank</th><th class="num">Quantity</th><th class="num">Open (₹)</th><th class="num">Gross (₹)</th><th class="num">Cost (₹)</th><th class="num">Realized P&amp;L (₹)</th><th>Reason</th></tr></thead><tbody id="momentumTradeRows"></tbody></table></div>
+  </section>
+  <section class="section">
+   <div class="section-heading"><div><h2>6-month momentum ranking</h2><p id="momentumRankSub">Selected month-end signal, Top 20 eligible stocks.</p></div><div class="section-tools"><button id="momentumPreviewBtn" class="small-btn" type="button">Latest provisional ranking</button></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th class="num">Rank</th><th class="num">6M return</th><th class="num">20-session avg. turnover (₹ crore)</th></tr></thead><tbody id="momentumRankRows"></tbody></table></div>
+   <p id="momentumLimitations" class="section-foot"></p>
+  </section>
+ </div>
 </section>
 
-<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.5</span></footer>
+<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v1.6</span></footer>
 </main>
 <script id="nse-data" type="application/json">__NSE_EMBEDDED_DATA__</script>
 <script id="price-data" type="application/json">__NSE_PRICE_DATA__</script>
 <script>__STOCKSTORY_ENGINE__</script>
+<script id="momentum-data" type="application/json">__MOMENTUM_DATA__</script>
 <script>__STOCKSTORY_UI__</script>
 </body>
 </html>

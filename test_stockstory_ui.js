@@ -2,7 +2,7 @@
 const fs=require("fs"),vm=require("vm"),assert=require("assert");
 const html=fs.readFileSync("index.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
-assert.equal(scripts.length,4);
+assert.equal(scripts.length,5);
 let drawCalls=0,downloadBlob=null;
 const ctx2d=new Proxy({}, {get:(target,key)=>key in target?target[key]:(...args)=>{if(key==="lineTo")drawCalls++},set:(target,key,value)=>{target[key]=value;return true}});
 class El{
@@ -38,12 +38,12 @@ volFixture.volume_dates=volFixture.dates.slice(-21);volFixture.volumes={};
 for(const date of volFixture.volume_dates)volFixture.coverage[date].volume="ok";
 volMembers.forEach((stock,i)=>volFixture.volumes[stock.isin]=[...Array(20).fill(100),i===0?300:150]);
 scripts[1]=JSON.stringify(volFixture);
-ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];
+ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=scripts[1];ids["momentum-data"].textContent=scripts[3];
 const document={getElementById:id=>ids[id]||null,createElement:t=>new El(t),querySelectorAll:()=>collapses,addEventListener(){},body:new El("body")};
 const local=new Map([["nse-index-monitor.my-sectors.v1",JSON.stringify([{id:"custom-example",name:"Cyber Security",symbols:["QUICKHEAL","TAC","TECHD","EMUDHRA","IVALUE","ADSL","SECURKLOUD","SAKSOFT","UNKNOWN-SYMBOL"]}])],["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
 const session=new Map(),store=map=>({getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)});
 const context={document,console,Intl,Date,Blob,URL:{createObjectURL:b=>{downloadBlob=b;return "blob:test"},revokeObjectURL(){}},location:{protocol:"file:",hostname:"",pathname:"/Stock-Story-v1.0.html"},localStorage:store(local),sessionStorage:store(session),setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:cb=>cb(),ResizeObserver:class{observe(){}},devicePixelRatio:1,addEventListener(){}};
-context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[3],context);
+context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[4],context);
 assert.equal(ids.dashboardPage.hidden,false);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.technicalPage.hidden,true);
 assert.equal(ids.dashGroupRows.children.length,6);assert.equal(ids.dashStockCards.children.length,5);
 assert(ids.dashMarketCards);assert(ids.dashRange.textContent.includes("5 trading intervals"));
@@ -160,9 +160,9 @@ const change=(id,value,event="change")=>{ids[id].value=value;ids[id].fire(event)
 const capture=names=>Object.fromEntries(names.map(id=>[id,ids[id].value]));
 const check=expected=>{for(const [id,v] of Object.entries(expected))assert.equal(ids[id].value,v,id)};
 function reopen(hash="",pricesSource=scripts[1],legacySession=new Map(),preferences=local){
- ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;
+ ({ids,collapses}=makeControls());ids["nse-data"].textContent=scripts[0];ids["price-data"].textContent=pricesSource;ids["momentum-data"].textContent=scripts[3];
  const fresh={...context,location:{...context.location,hash},localStorage:store(preferences),sessionStorage:store(legacySession)};
- fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[3],fresh);return fresh;
+ fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[4],fresh);return fresh;
 }
 ids.dashboardTab.click();
 change("dashScope","Thematic");change("dashGroupLimit","3");change("dashStockLimit","10");change("dashRS","2");ids.dashPrev.click();
@@ -258,3 +258,22 @@ reopen("",strategyFixture,new Map(),strategyStorage);assert(!ids.strategyPage.hi
 change("strategyScope","group");assert(!ids.strategyGroupField.hidden);change("strategyGroup",engine.benchmark50.key);assert(ids.strategyAsOf.textContent.includes("Nifty 50"));
 ids.strategyLatest.click();assert.equal(ids.strategyEnd.value,"2025-04-07");ids.dashboardTab.click();assert(ids.strategyPage.hidden);
 console.log("Strategy UI passed: tab navigation, scope and date, new and unknown crossings, Chartink links, CSV, saved filters, and latest date.");
+
+// Monthly Momentum report is independent of RSI filters and persists choices.
+const momHolding={key:"I1",symbol:"TCS",company:"Tata Consultancy Services Ltd.",qty:10,entry:"2025-01-01",entry_price:100,cost:1001.5,close:110,value:1100,pnl:98.5,return:9.84,rank:5};
+const momTrade={date:"2025-01-01",signal:"2024-12-31",action:"BUY",key:"I1",symbol:"TCS",company:momHolding.company,qty:10,price:100,gross:1000,fee:1.5,net:1001.5,pnl:null,rank:5,reason:"Highest eligible rank / vacancy"};
+const momMonth={month:"2025-01",signal:"2024-12-31",execution:"2025-01-01",as_of:"2025-01-31",status:"complete",opening:1000000,closing:1000098.5,return:.00985,benchmark:1,excess:-.99015,cash:998998.5,fees:1.5,realized:0,unrealized:98.5,drawdown:0,buys:1,sells:0,holds:0,regime:"invest",nifty:24000,dma:23000,eligible:10,covered:20,universe_size:200,rankings:[{key:"I1",symbol:"TCS",company:momHolding.company,rank:5,return:15,turnover:300000000}],holdings:[momHolding],trades:[momTrade]};
+const momP=(u,v)=>({universe:u,variant:v,status:"complete",summary:{value:1000098.5,cash:998998.5,return:.00985,benchmark:1,excess:-.99015,drawdown:0,realized:0,unrealized:98.5,fees:1.5,closed:0,wins:0,win_rate:null,as_of:"2025-01-31",holdings:1},months:[momMonth],trades:[momTrade],equity:[{date:"2025-01-01",value:1000000,benchmark:1000000},{date:"2025-01-31",value:1000098.5,benchmark:1010000}]});
+const momData={schema:1,as_of:"2025-01-31",capital:1000000,sections:{backtest:["Nifty 200","Nifty 500"].flatMap(u=>["basic","filtered"].map(v=>momP(u,v))),paper:[]},preview:{"Nifty 500":{date:"2025-01-31",ranks:momMonth.rankings,eligible:10,coverage:20,universe_size:500,nifty:24000,dma:23000}},limitations:["Test data only"]};
+scripts[3]=JSON.stringify(momData);
+const momPrefs=new Map();reopen("#strategy",scripts[1],new Map(),momPrefs);
+change("strategyRule","monthly-momentum");assert(!ids.momentumPanel.hidden);assert(ids.rsiStrategyPanel.hidden);
+assert.equal(ids.momentumComparison.children.length,4);assert.equal(ids.momentumMonthlyRows.children.length,1);assert.equal(ids.momentumHoldRows.children.length,1);assert(ids.momentumTradeRows.children[0].textContent.includes("BUY"));chartLink(ids.momentumHoldRows.children[0].children[0].children[0],"TCS");
+change("momentumUniverse","Nifty 500");change("momentumVariant","basic");change("momentumYear","2025");change("momentumMonth","2025-01");
+const mPrefs=capture(["strategyRule","momentumMode","momentumUniverse","momentumVariant","momentumYear","momentumMonth"]);
+ids.momentumMonthlyCsv.click();downloadBlob.text().then(csv=>assert(csv.includes("2025-01"))).catch(e=>{console.error(e);process.exitCode=1});
+ids.momentumPreviewBtn.click();assert(ids.momentumRankSub.textContent.includes("PROVISIONAL"));
+reopen("#strategy",scripts[1],new Map(),momPrefs);check(mPrefs);assert(!ids.momentumPanel.hidden);assert(ids.momentumHoldTitle.textContent.includes("2025-01"));
+change("momentumMode","paper");assert(ids.momentumMonthlyRows.children[0].textContent.includes("No forward paper trade month yet"));
+change("strategyRule","monthly-rsi-70");assert(ids.momentumPanel.hidden);assert(!ids.rsiStrategyPanel.hidden);
+console.log("Momentum UI passed: comparison, selected monthly report, holdings/trades, Chartink links, export, provisional ranking, separate paper view and filter persistence.");

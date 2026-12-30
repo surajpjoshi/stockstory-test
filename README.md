@@ -1,6 +1,14 @@
-# Stock Story v1.5
+# Stock Story v1.6
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v1.6 — Monthly Momentum paper trading and backtesting
+- Strategy → Monthly Momentum: separate Nifty 200 and Nifty 500 portfolios, each basic and with Nifty 50 200-day SMA market filter. ₹10 lakh initial virtual capital each; strict 20-session average actual traded value > ₹20 crore, six-calendar-month price return, five positions; retain existing eligible top-10 holdings, exit outside top 10, allocate cash equally to vacant slots without trimming retained holdings. Signal uses prior calendar month's last verified NSE session; fills use the next month's first session's official opening price. Whole shares and estimated 0.15% transaction costs on each side; no modeled slippage, cash interest, dividends or actual broker trades.
+- Historical report covers Jan 2025 through Dec 2026 as data are available. The independent forward paper portfolios begin on first verified January 2027 trading session, with ₹10 lakh each. Dated membership and verified signals are persisted in `data/momentum_paper.json`; no old paper signal is rewritten. Latest partial-month rankings are previews, never orders.
+- Every report includes monthly portfolio/benchmark returns, cash, gains, costs, drawdown, holdings, simulated trades and top-20 rankings. Equity comparison and CSV exports; mode/universe/variant/year/month settings persist.
+- `momentum_refresh.py` independently caches verified NSE opening/closing/traded-value data and Nifty 50 closes back to warm-up dates in `data/momentum_market.json.gz`. Existing close/volume DB remains unchanged. The existing GitHub daily/manual workflow runs it and embeds the generated report; local manual refresh: `python momentum_refresh.py --workers 5`. First backfill may take time; incomplete inputs are retried on later runs. Unavailable required signal or execution prices block the simulation rather than inventing trades. Missing individual stock history excludes the security; no price fill-forward. Earlier validated reports remain viewable.
+- Historical universe uses current saved constituent lists rather than point-in-time membership. Raw, unadjusted prices can distort returns around splits/bonuses/dividends; the report is indicative only. Month-end crossing and next-open validation tested with synthetic fixtures; actual NSE data coverage is reported independently.
+- Tests: `python -m unittest test_momentum`, `node test_stockstory_ui.js`, `python validate_snapshot.py`.
 
 ## v1.5 — Strategy scanners
 - Separate Strategy tab (also accessible from Data Management). First strategy: Monthly RSI (14) above 70. All unique monitored stocks, Nifty 500, individual groups, official constituent categories, My Stocks and My Sectors are supported.

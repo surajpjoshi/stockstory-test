@@ -67,3 +67,25 @@ if prices.exists():
     assert json.loads(embedded)==p
     assert json.loads(re.search(r'<script id="price-data" type="application/json">(.*?)</script>',monitor_html,re.S).group(1))==p
     print("Price history:",len(dates),"sessions,",len(p["indices"]),"indices,",len(p["stocks"]),"securities")
+
+# The generated Momentum data must match the separately persisted report.
+report=ROOT/"data/momentum_report.json"
+embedded=re.search(r'<script id="momentum-data" type="application/json">(.*?)</script>',html,re.S)
+assert embedded, "Missing Momentum report payload"
+mr=json.loads(embedded.group(1))
+if report.exists():
+    assert mr==json.loads(report.read_text(encoding="utf-8"))
+    for mode in ("backtest","paper"):
+        portfolios=mr["sections"][mode]
+        assert len(portfolios)==4
+        assert len({(p["universe"],p["variant"]) for p in portfolios})==4
+        for p in portfolios:
+            assert len(p["holdings"])<=5
+            for t in p["trades"]:
+                assert t["qty"]>0 and t["price"]>0 and t["date"]>t["signal"]
+                assert t["action"] in ("BUY","SELL")
+            for m in p["months"]:
+                assert len(m["holdings"])<=5
+                assert m["cash"] is None or m["cash"]>=0
+                if m["status"]=="unavailable":assert not m["trades"]
+    print("Momentum report validated:",mr.get("stock_sessions",0),"equity archive sessions")
