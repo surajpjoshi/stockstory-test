@@ -21,3 +21,7 @@ Scheduled Apps Script checks run every five minutes, use Asia/Kolkata and select
 Backup times (IST): 10:35, 11:35, 12:35, 13:35, 14:35, 15:32, 15:45, 17:05 (daily).
 
 The data provider remains Upstox; maintain the existing `UPSTOX_ACCESS_TOKEN` GitHub secret. Google Apps Script's token is separate and does not access brokerage data. The scheduler is best effort; it reduces dependence on GitHub cron but cannot guarantee exact start times, API availability, runner availability or publication duration. No real trades are submitted. If GitHub returns a terminal failure, check the logs; expired tokens must be rotated manually.
+
+
+## Troubleshooting: Address unavailable
+Update to the latest Code.gs (v2.1.1), save, and run `testNetwork` first. The public connectivity checks do not send your GitHub token or trigger any workflow. If GitHub API root or repository returns an HTTP status, the connection is reaching GitHub; then run `testConnection` to verify authenticated access. A network/transport exception with no status is different from HTTP 401, 403 or 404. The script retries read-only requests and safely falls back to the plain workflow-list URL. It does not blindly resubmit dispatch POSTs on an ambiguous transport failure. If GitHub stays unreachable but Google succeeds, the issue may be Google-to-GitHub connectivity or an organizational URL/IP restriction; check the service/admin configuration before changing the token. Keep the original GitHub schedule active until the Apps Script trigger is successfully verified.

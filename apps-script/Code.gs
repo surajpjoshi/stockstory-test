@@ -1,5 +1,5 @@
 /**
- * Stock Story v2.1 — Google Apps Script scheduler.
+ * Stock Story scheduler v2.1.1 — Google Apps Script scheduler.
  * Put a repository-scoped fine-grained GitHub token in Script Properties:
  * GITHUB_TOKEN (Actions: read/write; Contents: read). Keep this project private.
  * Do not place credentials in this file or in logs.
@@ -15,17 +15,54 @@ const SS = Object.freeze({
   retryMinutes: 10,
   pollMinutes: 5
 });
+// Retry idempotent reads only. A POST with a lost response might already
+// have started a workflow; the next scheduler tick reconciles GitHub runs.
+function fetchWithRetry_(url,options) {
+  const read=String(options.method||'get').toLowerCase()==='get';
+  const tries=read?3:1;
+  for(let attempt=0;attempt<tries;attempt++){
+    let response;
+    try{response=UrlFetchApp.fetch(url,options);}
+    catch(e){
+      if(attempt<tries-1){console.warn('GitHub connection failed; retrying read ('+(attempt+2)+'/'+tries+').');Utilities.sleep(1000*Math.pow(2,attempt));continue;}
+      const problem=new Error('GitHub network/transport failure before an HTTP response. '+(read?'Run testNetwork() to check Apps Script access to api.github.com.':'The dispatch outcome is unknown; check GitHub Actions before retrying.'));
+      problem.transport=true;throw problem;
+    }
+    const code=response.getResponseCode();
+    if(read&&[408,500,502,503,504].includes(code)&&attempt<tries-1){Utilities.sleep(1000*Math.pow(2,attempt));continue;}
+    return response;
+  }
+}
 function gh_(method, path, body, raw) {
-  const token = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  const token = (PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN')||'').trim();
   if (!token) throw new Error('Set GITHUB_TOKEN in Project Settings > Script properties.');
-  const options = {method:method, headers:{Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},muteHttpExceptions:true,followRedirects:false};
+  const options = {method:method, headers:{Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'StockStory-AppsScript/2.1.1'},muteHttpExceptions:true,followRedirects:false};
   if (body) {options.contentType='application/json';options.payload=JSON.stringify(body);}
-  const response=UrlFetchApp.fetch('https://api.github.com/repos/'+SS.repository+path,options);
+  const response=fetchWithRetry_('https://api.github.com/repos/'+SS.repository+path,options);
   const code=response.getResponseCode();
   if(code===404 && raw)return null;
-  if(code<200||code>=300)throw new Error('GitHub '+method.toUpperCase()+' failed: HTTP '+code+'. Verify repository access, permissions, token expiry and rate limits.');
+  if(code<200||code>=300){
+    const hint=code===401?'Check whether GITHUB_TOKEN is valid.':code===403?'Check repository permissions, organization restrictions and rate limits.':code===404?'Check repository access and workflow filename.':code===429?'GitHub rate limit; wait for the next scheduled check.':'Check GitHub service status.';
+    throw new Error('GitHub '+method.toUpperCase()+' returned HTTP '+code+'. '+hint);
+  }
   const s=response.getContentText();
   return s?JSON.parse(s):null;
+}
+// Public, read-only connectivity test. Never sends the GitHub token.
+function testNetwork(){
+  const targets=[
+    ['Google HTTPS','https://www.google.com/generate_204'],
+    ['GitHub API root','https://api.github.com/'],
+    ['Stock Story repository','https://api.github.com/repos/'+SS.repository],
+    ['GitHub Actions list','https://api.github.com/repos/'+SS.repository+'/actions/runs']
+  ];
+  for(const [name,url] of targets){
+    try{
+      const r=UrlFetchApp.fetch(url,{method:'get',muteHttpExceptions:true,followRedirects:false,headers:{Accept:'application/vnd.github+json','User-Agent':'StockStory-AppsScript/2.1.1'}});
+      console.log(name+': HTTP '+r.getResponseCode()+' (network reachable)');
+    }catch(e){console.error(name+': no HTTP response; network/transport unavailable.');}
+  }
+  console.log('Network check complete. No credentials sent and no workflow triggered.');
 }
 function due_(now) {
   const date=Utilities.formatDate(now,SS.timezone,'yyyy-MM-dd');
@@ -42,8 +79,17 @@ function relevant_(run) {
     /^Stock Story (?:auto|daily|hourly|strategy|analysis|publish|full)\b/.test(String(run.display_title||''));
 }
 function recentRuns_() {
-  const data=gh_('get','/actions/runs?branch='+encodeURIComponent(SS.branch)+'&per_page=50');
-  return (data.workflow_runs||[]).filter(relevant_);
+  let data;
+  try{data=gh_('get','/actions/runs?per_page=50');}
+  catch(e){
+    // Plain list endpoint is a safe fallback for transport/query failures.
+    // Never hide authentication or permission failures behind a fallback.
+    if(!e.transport)throw e;
+    console.warn('Trying the plain GitHub workflow-runs endpoint.');
+    data=gh_('get','/actions/runs');
+  }
+  if(!data||!Array.isArray(data.workflow_runs))throw new Error('Unexpected workflow list response. No dispatch performed.');
+  return data.workflow_runs.filter(r=>relevant_(r)&&(!r.head_branch||r.head_branch===SS.branch));
 }
 function trigger_(mode,slot) {
   if(!SS.handlers[mode])throw new Error('Invalid Stock Story workflow mode.');
