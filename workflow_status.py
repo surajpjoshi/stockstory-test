@@ -6,6 +6,29 @@ ROOT=Path("data"); IST=timezone(timedelta(hours=5,minutes=30))
 def read(name,default):
     p=ROOT/name
     return json.loads(p.read_text()) if p.exists() else default
+def stage_history(old,entry):
+    """Keep last attempted/successful time per stage even after slots roll off.
+    Stage success describes the job exit status, not data freshness.
+    """
+    records={}
+    def consider(stage,record):
+        if not isinstance(record,dict) or record.get("outcome") not in ("success","failure","cancelled","timed_out"):return
+        try:when=datetime.fromisoformat(record.get("at",""));when.timestamp()
+        except (ValueError,TypeError,OverflowError):return
+        if when.tzinfo is None:return
+        item=records.setdefault(stage,{})
+        for kind in ("attempt","success") if record["outcome"]=="success" else ("attempt",):
+            previous=item.get(kind)
+            if not previous or when>=datetime.fromisoformat(previous["at"]):
+                item[kind]={k:record.get(k) for k in ("outcome","at","slot","mode","run_id","event")}
+    for stage,history in old.get("stage_history",{}).items():
+        if isinstance(history,dict):
+            consider(stage,history.get("success"));consider(stage,history.get("attempt"))
+    for receipt in [*old.get("slots",{}).values(),old.get("last"),entry]:
+        if not isinstance(receipt,dict):continue
+        for stage,outcome in receipt.get("stages",{}).items():
+            consider(stage,{"outcome":outcome,"at":receipt.get("generated_at"),"slot":receipt.get("slot"),"mode":receipt.get("mode"),"run_id":receipt.get("run_id"),"event":receipt.get("event")})
+    return records
 def status():
     old=read("update_status.json",{"schema":1,"slots":{}})
     mode=os.getenv("REFRESH_MODE","unknown");slot=os.getenv("REFRESH_SLOT","");key=os.getenv("REFRESH_KEY","")
@@ -46,12 +69,12 @@ def status():
             except ValueError:pass
         if not rows or current<len(rows):issues.append("Hourly candle coverage incomplete")
     eod_ready=bool(complete and latest==datetime.now(IST).date().isoformat())
-    entry={"eod_ready":eod_ready,"breakout_freshness":freshness,"mode":mode,"slot":slot or None,"state":"partial" if issues else "ready","issues":issues,"generated_at":datetime.now(IST).isoformat(),"nse_as_of":latest,"strategy_hourly_as_of":pb.get("hourly_as_of"),"strategy_state":pb.get("state"),"analysis_hourly_as_of":last,"analysis_state":sa.get("state"),"analysis_planned":len(rows),"breakout_state":bo.get("state"),"breakout_generated_at":bo.get("generatedAt"),"breakout_coverage":bo.get("coverage"),"hourly_current":current if required else None,"expected_hourly":required.isoformat() if required else None,"stages":stages,"run_id":os.getenv("GITHUB_RUN_ID")}
+    entry={"eod_ready":eod_ready,"breakout_freshness":freshness,"mode":mode,"slot":slot or None,"state":"partial" if issues else "ready","issues":issues,"generated_at":datetime.now(IST).isoformat(),"nse_as_of":latest,"strategy_hourly_as_of":pb.get("hourly_as_of"),"strategy_state":pb.get("state"),"analysis_hourly_as_of":last,"analysis_state":sa.get("state"),"analysis_planned":len(rows),"breakout_state":bo.get("state"),"breakout_generated_at":bo.get("generatedAt"),"breakout_coverage":bo.get("coverage"),"hourly_current":current if required else None,"expected_hourly":required.isoformat() if required else None,"stages":stages,"run_id":os.getenv("GITHUB_RUN_ID"),"event":os.getenv("GITHUB_EVENT_NAME")}
     slots=old.get("slots",{})
     if key:
         slots[key]=entry
         slots=dict(sorted(slots.items(),key=lambda kv:kv[0].split("|")[-1])[-48:])
-    out={"schema":1,"last":entry,"slots":slots}
+    out={"schema":1,"last":entry,"slots":slots,"stage_history":stage_history(old,entry)}
     p=ROOT/"update_status.json";tmp=p.with_suffix(".tmp");tmp.write_text(json.dumps(out,separators=(",",":")));tmp.replace(p)
     print("REFRESH STATUS",json.dumps(entry))
 if __name__=="__main__":status()
