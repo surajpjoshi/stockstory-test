@@ -239,7 +239,7 @@ const stratPair=engine.members(engine.benchmark50).filter(a=>["TCS","RELIANCE"].
 assert.equal(stratPair.length,2);
 const stratPrices={};for(const a of stratPair){
  const closes=stratDates.map((d,i)=>a.label==="RELIANCE"?100+i:d>="2025-04-04"?250:d==="2025-04-02"?250:d==="2025-04-03"?110:d==="2025-04-01"?100:((Number(d.slice(0,4))-2024)*12+Number(d.slice(5,7))-1)%2===0?100:110);
- stratPrices[a.key]={symbol:a.label,company:a.company,isin:a.isin,closes};
+ stratPrices[a.key]={symbol:a.label,company:a.company,isin:a.isin,closes:closes.map(x=>x+200)};
 }
 const strategyFixture=JSON.stringify({...stratHistory,dates:stratDates,coverage:stratCoverage,stocks:stratPrices,indices:{},volume_dates:[],volumes:{}});
 reopen("#strategy",strategyFixture,new Map(),strategyStorage);
@@ -383,10 +383,10 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  let failStatus=false;
  context.fetch=async path=>{healthRequests.push(path);const result=path.endsWith("update_status.json")&&!failStatus?receipt:path.endsWith("breakout_report.json")?boHealth:path.endsWith("alert_delivery.json")?delivery:path.endsWith("alert_feed.json")?{schema:1,generatedAt:tm,marketAsOf:d,sources:{3:"partial"},events:[]}:path.startsWith("https://api.github.com/")?{workflow_runs:[{id:123,display_title:"Stock Story daily",status:"in_progress",created_at:tm,updated_at:tm}]}:null;return {ok:!!result,json:async()=>result}};
  reopen("#health",scripts[1],new Map(),healthPrefs);await new Promise(resolve=>setImmediate(resolve));
- assert(!ids.healthPage.hidden&&ids.dashboardPage.hidden&&ids.analysisFilters.hidden);
+ assert(!ids.healthPage.hidden&&ids.dashboardPage.hidden&&ids.analysisFilters.hidden);assert(ids.caStatus.textContent.includes("Unverified price gaps"));change("caFilter","Review");change("caSearch","TEST","input");assert.equal(ids.caFilter.value,"Review");
  assert(ids.healthSources.textContent.includes("Swing breakout hourly"));assert(ids.healthStages.textContent.includes("failure"));assert(ids.healthTelegram.textContent.includes("Sent"));assert(ids.healthGapScope.options.some(o=>o.value==="Swing breakout hourly"));assert(!healthRequests.some(p=>p.includes("breakout_shards")));assert(healthRequests.includes("./update_status.json"));
  change("healthState","issues");change("healthGapScope","Swing breakout hourly");change("healthGapSearch",r.label,"input");assert(ids.healthSources.textContent.includes("Partial")||ids.healthSources.textContent.includes("Unavailable"));assert(ids.healthGaps.textContent.includes(r.label));ids.healthSourceCsv.click();assert((await downloadBlob.text()).includes("Source"));ids.healthGapCsv.click();assert((await downloadBlob.text()).includes("Reason"));
- reopen("#health",scripts[1],new Map(),healthPrefs);await new Promise(resolve=>setImmediate(resolve));assert.equal(ids.healthState.value,"issues");assert.equal(ids.healthGapScope.value,"Swing breakout hourly");assert.equal(ids.healthGapSearch.value,r.label);
+ reopen("#health",scripts[1],new Map(),healthPrefs);await new Promise(resolve=>setImmediate(resolve));assert.equal(ids.healthState.value,"issues");assert.equal(ids.healthGapScope.value,"Swing breakout hourly");assert.equal(ids.healthGapSearch.value,r.label);assert.equal(ids.caFilter.value,"Review");assert.equal(ids.caSearch.value,"TEST");
  ids.healthGitHubCheck.click();await new Promise(resolve=>setImmediate(resolve));assert(ids.healthGitHubRows.textContent.includes("in_progress"));assert.equal(ids.healthGitHubWrap.hidden,false);
  failStatus=true;ids.healthRefresh.click();await new Promise(resolve=>setImmediate(resolve));assert(ids.healthFetchStatus.textContent.includes("update_status.json"));assert(ids.healthLatestRun.textContent.includes("Unavailable"));
  const originalUi=scripts[6];scripts[6]=originalUi.replace(/window\.StockStoryHealthReceipt=.*?;\n/,"window.StockStoryHealthReceipt="+JSON.stringify(receipt)+";\n");
