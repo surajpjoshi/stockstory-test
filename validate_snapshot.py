@@ -62,6 +62,13 @@ if prices.exists():
     for key,values in p.get("volumes",{}).items():
         assert key in p["stocks"] and len(values)==len(volume_dates),key
         assert all(v is None or (type(v) is int and 0<=v<=9007199254740991) for v in values),key
+    ca=p.get("corporate_actions")
+    if ca:
+        assert ca.get("schema")==1 and isinstance(ca.get("events"),list) and isinstance(ca.get("ranges"),dict)
+        for e in ca["events"]:
+            assert e.get("kind") in ("Split","Bonus","Dividend","Restructuring")
+            assert isinstance(e.get("symbol"),str) and isinstance(e.get("ex_date"),str)
+            assert e.get("factor") is None or isinstance(e["factor"],(int,float)) and 0.01<=e["factor"]<=100 and e["factor"]!=1
     print("Volume history:",len(volume_dates),"sessions,",len(p.get("volumes",{})),"securities")
     embedded=re.search(r'<script id="price-data" type="application/json">(.*?)</script>',html,re.S).group(1)
     assert json.loads(embedded)==p
