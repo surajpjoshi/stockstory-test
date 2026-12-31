@@ -339,6 +339,13 @@ ids.pullbackTrailRSI.value="65";ids.pullbackTrailHourlyExit.value="on";ids.pullb
 ids.pullbackTrailMonthlyExit.value="on";ids.pullbackApply.click();
 reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackTrailActivation.value,"rsi");assert.equal(ids.pullbackTrailRSI.value,"65");assert.equal(ids.pullbackTrailMonthlyExit.value,"on");
 console.log("Trailing UI controls, dynamic exits, four-way comparison, CSV, and saved settings passed.");
+// Period switch filters only the report, not the current stock watchlist.
+const oldWatch=ids.pullbackRows.textContent;
+change("pullbackPeriod","forward");assert(ids.pbPortfolioSub.textContent.includes("2027+"));assert(ids.pfEquity.textContent.includes("2,00,000.00"));assert(ids.pbPortfolioRows.textContent.includes("No"));assert.equal(ids.pullbackRows.textContent,oldWatch);assert.equal(ids.pbCompareRows.children.length,4);
+reopen("#strategy",strategyFixture,new Map(),pbPrefs);assert.equal(ids.pullbackPeriod.value,"forward");assert(ids.pbPortfolioSub.textContent.includes("2027+"));
+change("pullbackPeriod","historical");assert(ids.pbPortfolioSub.textContent.includes("2026"));assert(!ids.pullbackTradesCsv.disabled);
+console.log("Independent paper replay period filter, zero-trade forward starting balance, historical comparison and persistence passed.");
+
 
 reopen("#analysis",scripts[1],new Map(),new Map());assert(!ids.analysisPage.hidden&&ids.strategyPage.hidden);assert.equal(ids.saRankRows.children.length,20);assert(ids.saStockTitle.textContent.length>0);assert(ids.saWarning.textContent.includes("unavailable"));change("saUniverse","Nifty 500");change("saPeriod","1M");assert.equal(ids.saRankRows.children.length,20);const saChoice=ids.saStock.options[2].value;change("saStock",saChoice);ids.saStop.value="7.5";ids.saStop.fire("change");assert(ids.saScenarios.textContent.includes("7.5%"));ids.saExport.click();assert(downloadBlob);assert(ids.saRankRows.children[2].className.includes("sa-selected"));
 console.log("Stock Analysis tab, independent index selection, ranking period, stock detail, stop and CSV passed.");

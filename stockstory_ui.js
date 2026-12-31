@@ -777,7 +777,7 @@ function exportMomentumTrades(){
 }
 // Strategy 3 has independent filters. Monthly data is calculated from verified NSE closes;
 // the derived hourly report is optional, never synthesized from daily prices.
-const pullbackPrefsKey="stockstory.pullback.settings.v1",pullbackSelects=["pullbackUniverse","pullbackStatus","pullbackMonth"];
+const pullbackPrefsKey="stockstory.pullback.settings.v1",pullbackSelects=["pullbackUniverse","pullbackStatus","pullbackMonth","pullbackPeriod"];
 const pbExitIds={stop:"pullbackStop",target:"pullbackTarget",rsi:"pullbackExitRSI",trailTrigger:"pullbackTrailTrigger",trailRSI:"pullbackTrailRSI",trailDistance:"pullbackTrailDistance"},pbDefaults={...StockStoryPullback.DEFAULTS,mode:"combined"},pbMin={trailRSI:1,trailDistance:.01},pbMax={stop:99.99,target:10000,rsi:100,trailTrigger:10000,trailRSI:100,trailDistance:99.99};
 let pbComparison=[],pbComparisonMemo=null;
 let pbConfig={...pbDefaults},pbFee=0.15,pbCapital=100000,pbSlots=5,pbAnalysis=null,pbPortfolio=null,pbPortfolioVisible=[];
@@ -797,7 +797,7 @@ function pbSetControls(cfg){
  $("pullbackExitMode").value=cfg.mode;$("pullbackTrailActivation").value=cfg.trailActivation;$("pullbackTrailHourlyExit").value=cfg.trailHourlyExit?"on":"off";$("pullbackTrailMonthlyExit").value=cfg.trailMonthlyExit?"on":"off";
  for(const [key,id] of Object.entries(pbExitIds))$(id).value=String(cfg[key]);pbSyncControls();
 }
-function restorePullbackPrefs(){const p=readPrefs(pullbackPrefsKey)||{};for(const id of pullbackSelects.slice(0,2))restoreChoice(id,p[id]);readSearch("pullbackSearch",p);pbConfig=StockStoryPullback.settings(p.exitSettings||pbDefaults);if(pbConfig.mode==="percentage"&&!(pullbackReport.scenario_version>=2)||pbConfig.mode==="trailing"&&!(pullbackReport.scenario_version>=3))pbConfig.mode="combined";pbFee=typeof p.fee==="number"&&p.fee>=0&&p.fee<=10?p.fee:0.15;$("pullbackFee").value=String(pbFee);pbCapital=Number.isFinite(p.capital)&&p.capital>=1&&p.capital<=1e10?p.capital:100000;pbSlots=Number.isInteger(p.slots)&&p.slots>=1&&p.slots<=100?p.slots:5;$("pullbackCapital").value=String(pbCapital);$("pullbackSlots").value=String(pbSlots);pbSetControls(pbConfig);return p.pullbackMonth}
+function restorePullbackPrefs(){const p=readPrefs(pullbackPrefsKey)||{};for(const id of pullbackSelects.slice(0,2))restoreChoice(id,p[id]);readSearch("pullbackSearch",p);restoreChoice("pullbackPeriod",p.pullbackPeriod||StockStoryPullback.livePeriod([engine.latest,pullbackReport.hourly_as_of?.slice(0,10)].filter(Boolean).sort().at(-1)||""));pbConfig=StockStoryPullback.settings(p.exitSettings||pbDefaults);if(pbConfig.mode==="percentage"&&!(pullbackReport.scenario_version>=2)||pbConfig.mode==="trailing"&&!(pullbackReport.scenario_version>=3))pbConfig.mode="combined";pbFee=typeof p.fee==="number"&&p.fee>=0&&p.fee<=10?p.fee:0.15;$("pullbackFee").value=String(pbFee);pbCapital=Number.isFinite(p.capital)&&p.capital>=1&&p.capital<=1e10?p.capital:100000;pbSlots=Number.isInteger(p.slots)&&p.slots>=1&&p.slots<=100?p.slots:5;$("pullbackCapital").value=String(pbCapital);$("pullbackSlots").value=String(pbSlots);pbSetControls(pbConfig);return p.pullbackMonth}
 function applyPullbackSettings(){
  const next={mode:$("pullbackExitMode").value,trailActivation:$("pullbackTrailActivation").value,trailHourlyExit:$("pullbackTrailHourlyExit").value==="on",trailMonthlyExit:$("pullbackTrailMonthlyExit").value==="on"};
  const capital=Number($("pullbackCapital").value),slots=Number($("pullbackSlots").value);
@@ -827,14 +827,18 @@ function pullbackUniverse(){
 function pullbackRowsForScope(){
  const assets=pullbackUniverse(),key=assets.map(a=>a.key).sort().join("|")+JSON.stringify(pbConfig);
  if(pullbackMemo?.key===key)return pullbackMemo;
- const d=engine.monthlyRSIStrategy(assets,engine.latest),lookup=new Map((pullbackReport.rows||[]).map(r=>[r.key,pullbackReport.scenario_version?StockStoryPullback.replay(r,pbConfig):r]));
+ const d=engine.monthlyRSIStrategy(assets,engine.latest),raw=pullbackReport.rows||[],live=StockStoryPullback.livePeriod([engine.latest,pullbackReport.hourly_as_of?.slice(0,10)].filter(Boolean).sort().at(-1)||"");
+ const liveRows=pullbackReport.scenario_version?StockStoryPullback.reportRows(raw,live):raw;
+ const lookup=new Map(liveRows.map(r=>[r.key,pullbackReport.scenario_version?StockStoryPullback.replay(r,pbConfig):r]));
+ const assetKeys=new Set(assets.map(a=>a.key));
+ const reportRows=raw.filter(r=>assetKeys.has(r.key));
  const rows=d.rows.filter(a=>a.monthlyRSI>70||lookup.get(a.key)?.position||lookup.get(a.key)?.events?.length||lookup.get(a.key)?.scenario?.candidates?.length).map(a=>{
    const h=lookup.get(a.key),current=a.monthlyRSI>70,cross=a.crossDate,hasHours=!!h?.hourlyAsOf;
    const stale=hasHours&&(h.hourlyAsOf.slice(0,10)<engine.latest||h.monthlyAsOf!==engine.latest||["needs_token","authentication_required"].includes(pullbackReport.state));
    const status=!current&&!h?.position?"NOT ELIGIBLE":stale?"STALE HOURLY":h?.position&&(h.position.exitPending||(!current&&(pbConfig.mode==="combined"||pbConfig.mode==="trailing"&&pbConfig.trailMonthlyExit)))?"EXIT WATCH":h?.position?"PAPER HOLDING":!cross?"CROSS DATE UNKNOWN":!hasHours?"NO HOURLY DATA":h.status;
    return {...h,key:a.key,symbol:a.label,company:a.company,isin:a.isin,monthlyRSI:a.monthlyRSI,crossDate:cross,weeklyRSI:engine.stockRSI(a,"weekly").value,dailyRSI:engine.stockRSI(a,"daily").value,status};
  });
- return pullbackMemo={key,rows,total:d.total,qualified:d.qualified};
+ return pullbackMemo={key,rows,reportRows,total:d.total,qualified:d.qualified};
 }
 function pbTradeStats(ts){
  const sum=(arr,k)=>arr.reduce((n,t)=>n+(Number.isFinite(t[k])?t[k]:0),0);
@@ -870,14 +874,14 @@ function renderPullbackAnalysis(trades,months,month){
  $("pullbackAnalysisCsv").disabled=!closed.length&&!open.length;
 }
 function exportPullbackAnalysis(){
- if(!pbAnalysis)return;const a=pbAnalysis,scope=$("pullbackUniverse").value,rows=[["Scope","Month","Cost per side %",...pbExitColumns,"Signals","Entries","Closed","Wins","Losses","Flat","Open","Open gross P&L","Win rate %","Gross P&L","Est. costs","Est. net P&L","Profit factor","Average gross return %","Average net return %","Average calendar days"],[scope,a.month,pbFee,...pbExitValues(),a.signals,a.entries,a.n,a.w,a.l,a.flat,a.open,a.openPnl,a.win,a.gross,a.fee,a.net,a.pf,a.avg,a.netAvg,a.days],[],["Exit reason","Trades","Win rate %","Average return %","Gross P&L","Estimated net P&L"],...a.reasons.map(r=>[r.reason,r.n,r.win,r.avg,r.gross,r.net])];momentumDownload(rows,"Stock-Story-Pullback-Analysis.csv");
+ if(!pbAnalysis)return;const a=pbAnalysis,scope=$("pullbackUniverse").value,rows=[["Scope","Month","Cost per side %",...pbExitColumns,"Signals","Entries","Closed","Wins","Losses","Flat","Open","Open gross P&L","Win rate %","Gross P&L","Est. costs","Est. net P&L","Profit factor","Average gross return %","Average net return %","Average calendar days"],[scope,a.month,pbFee,...pbExitValues(),a.signals,a.entries,a.n,a.w,a.l,a.flat,a.open,a.openPnl,a.win,a.gross,a.fee,a.net,a.pf,a.avg,a.netAvg,a.days],[],["Exit reason","Trades","Win rate %","Average return %","Gross P&L","Estimated net P&L"],...a.reasons.map(r=>[r.reason,r.n,r.win,r.avg,r.gross,r.net])];momentumDownload(rows,"Stock-Story-Pullback-"+$("pullbackPeriod").value+"-Analysis.csv");
 }
 function renderPBPortfolio(all,monthFilter){
  const ready=!!pullbackReport.scenario_version;
  const p=ready?StockStoryPullback.portfolio(all,pbConfig,{capital:pbCapital,slots:pbSlots,fee:pbFee}):null;
  pbPortfolio=p;const rup=v=>Number.isFinite(v)?"₹"+numMoney(v):"—";
  const source=pullbackReport.hourly_as_of||"",stale=p?p.open.filter(t=>!t.markTime||t.markTime<source).length:0;
- $("pbPortfolioSub").textContent=(ready?pbConfigLabel():"Scenario history not connected")+" · Full-history portfolio · Cost "+pbFee+"% per side";
+ $("pbPortfolioSub").textContent=(ready?pbConfigLabel():"Scenario history not connected")+" · "+($("pullbackPeriod").value==="forward"?"2027+ independent paper replay":"2026 historical backtest")+" · Cost "+pbFee+"% per side";
  dashCard("pfInitial","Initial capital",rup(pbCapital),pbSlots+" maximum positions");
  dashCard("pfEquity","Portfolio equity",rup(p?.equity),stale?stale+" marks older than latest hourly snapshot":"Cash + latest marked holdings",sign(p?.equity-pbCapital));
  dashCard("pfReturn","Portfolio total return",percent(p?.return),"Net of executed trade costs",sign(p?.return));
@@ -886,7 +890,7 @@ function renderPBPortfolio(all,monthFilter){
  dashCard("pfUnrealized","Unrealized P&L",rup(p?.unrealized),"After entry fees; before any exit fee",sign(p?.unrealized));
  dashCard("pfTrades","Executed trades",p?p.fills:"—",p?p.trades.length+" closed · "+p.skipped+" skipped (cash/slots)":"Scenario report required");
  dashCard("pfOpen","Open positions",p?p.open.length:"—",p?p.signals+" eligible signals · "+p.noFill+" without verified fill":"Scenario report required");
- $("pbPortfolioNote").textContent="Starting cash is divided among vacant slots at each eligible opening; existing holdings are retained. Whole shares, no leverage; same-time entries use symbol/ISIN sort order. Stops, trailing levels and targets trigger on completed hourly closes and fill at the next verified opening; actual execution can differ. Equity uses latest available marks, which can be stale. Review partial history, raw-price corporate actions and costs. "+(p&&stale?stale+" open position marks are older than the latest hourly snapshot. ":"");
+ $("pbPortfolioNote").textContent="Each selected period starts with fresh cash and no carried holdings or setups. This adjustable replay is not an immutable forward ledger. Starting cash is divided among vacant slots at each eligible opening; existing holdings are retained. Whole shares, no leverage; same-time entries use symbol/ISIN sort order. Stops, trailing levels and targets trigger on completed hourly closes and fill at the next verified opening; actual execution can differ. Equity uses latest available marks, which can be stale. Review partial history, raw-price corporate actions and costs. "+(p&&stale?stale+" open position marks are older than the latest hourly snapshot. ":"");
  const mbody=$("pbPortfolioMonthRows");mbody.replaceChildren();const months=(p?.months||[]).filter(m=>monthFilter==="all"||m.month===monthFilter);
  if(!months.length)historyEmpty(mbody,8,"No executed portfolio activity in this selection.");
  for(const m of months){const tr=node("tr");tr.append(momCell(m.month),momCell(m.signals,"num"),momCell(m.entries,"num"),momCell(m.exits,"num"),momCell(m.skipped,"num"),momCell(numMoney(m.gross),"num "+sign(m.gross)),momCell(numMoney(m.fees),"num"),momCell(numMoney(m.net),"num "+sign(m.net)));mbody.append(tr)}
@@ -897,7 +901,7 @@ function renderPBPortfolio(all,monthFilter){
 }
 function exportPBPortfolio(){
  if(!pbPortfolio)return;
- const p=pbPortfolio,rows=[["Capital","Max positions",...pbExitColumns,"Fee per side %","Portfolio equity","Cash","Total return %","Realized net","Unrealized"],[p.capital,p.limit,...pbExitValues(),pbFee,p.equity,p.cash,p.return,p.realized,p.unrealized],[],["Symbol","Company","Entry","Quantity","Entry price","Exit/mark","Exit/mark price","Gross P&L","Net P&L","Reason","Peak close","Stop level","Trailing activated","Activation time","Status"],...pbPortfolioVisible.map(t=>[t.symbol,t.company,t.entry,t.qty,t.price,t.exit||t.markTime,t.exitPrice??t.mark,t.grossPnl,t.netPnl,t.reason,t.trailing?.peak,t.trailing?.stopPrice,t.trailing?.activated,t.trailing?.activationTime,t.status])];momentumDownload(rows,"Stock-Story-Paper-Portfolio.csv");
+ const p=pbPortfolio,rows=[["Capital","Max positions",...pbExitColumns,"Fee per side %","Portfolio equity","Cash","Total return %","Realized net","Unrealized"],[p.capital,p.limit,...pbExitValues(),pbFee,p.equity,p.cash,p.return,p.realized,p.unrealized],[],["Symbol","Company","Entry","Quantity","Entry price","Exit/mark","Exit/mark price","Gross P&L","Net P&L","Reason","Peak close","Stop level","Trailing activated","Activation time","Status"],...pbPortfolioVisible.map(t=>[t.symbol,t.company,t.entry,t.qty,t.price,t.exit||t.markTime,t.exitPrice??t.mark,t.grossPnl,t.netPnl,t.reason,t.trailing?.peak,t.trailing?.stopPrice,t.trailing?.activated,t.trailing?.activationTime,t.status])];momentumDownload(rows,"Stock-Story-Paper-Portfolio-"+$("pullbackPeriod").value+".csv");
 }
 function renderPBComparison(all){
  const body=$("pbCompareRows");body.replaceChildren();
@@ -927,9 +931,11 @@ function exportPBComparison(){
  if(pbComparison.length)momentumDownload([cols,...pbComparison.map(v=>[v.id,v.label,pbCapital,pbSlots,pbFee,...pbExitValues(v.config),v.p?.equity,v.p?.return,v.draw?.drawdown,v.draw?.days,v.draw?.missing,v.p?.trades.length,v.win,v.avg,v.p?.open.length])],"Stock-Story-2026-Exit-Comparison.csv");
 }
 function renderPullback(){
- const d=pullbackRowsForScope(),all=d.rows,above=all.filter(r=>r.monthlyRSI>70);
+ const d=pullbackRowsForScope(),all=d.rows,above=all.filter(r=>r.monthlyRSI>70),period=$("pullbackPeriod").value,periodLabel=period==="forward"?"2027+ independent paper replay":"2026 historical backtest";
+ const selected=StockStoryPullback.reportRows(d.reportRows,period);
+ const reportRows=pullbackReport.scenario_version?selected.map(r=>StockStoryPullback.replay(r,pbConfig)):period==="historical"?selected:[];
  const state=pullbackReport.state,hrs=pullbackReport.hourly_as_of,warning=[];
- $("pullbackExitNote").textContent=pullbackReport.scenario_version?pbConfigLabel()+" · 0 disables an adjustable exit. "+(pbConfig.mode==="trailing"?"Trailing uses highest completed hourly close; fixed target disabled. RSI exit options are independent of entry rules.":pbConfig.mode==="percentage"?"Both RSI exit conditions are ignored; RSI entry rules remain active.":"Monthly RSI ≤70 remains an exit.")+" Recalculated from available 2026 data.": "Custom exits are available after the next hourly report refresh; existing report shown.";
+ $("pullbackExitNote").textContent=pullbackReport.scenario_version?pbConfigLabel()+" · 0 disables an adjustable exit. "+(pbConfig.mode==="trailing"?"Trailing uses highest completed hourly close; fixed target disabled. RSI exit options are independent of entry rules.":pbConfig.mode==="percentage"?"Both RSI exit conditions are ignored; RSI entry rules remain active.":"Monthly RSI ≤70 remains an exit.")+" Recalculated for the selected period.": "Custom exits are available after the next hourly report refresh; existing report shown.";
  $("strategyAsOf").textContent="Hourly pullback · NSE "+dateLabel(engine.latest);
  if(state==="needs_token"||!hrs)warning.push("Hourly data not connected: add UPSTOX_ACCESS_TOKEN as a GitHub Actions repository secret or import actual hourly candles. Monthly watchlist is available; no BUY signals are assumed.");
  if(state==="authentication_required")warning.push("Upstox authentication failed or expired. Renew the GitHub secret; cached historical signals are not current.");
@@ -937,7 +943,7 @@ function renderPullback(){
  const bf=pullbackReport.backfill_2026;if(bf)warning.push("2026 historical data: "+bf.completed_chunks+" / "+bf.planned_chunks+" date ranges checked across "+bf.candidate_count+" qualifying stocks. "+(bf.remaining_chunks?bf.remaining_chunks+" ranges pending; report results are provisional.":"All planned API date ranges checked; missing or empty candles may still limit results."));
  if(["percentage","trailing"].includes(pbConfig.mode)&&(!bf?.extended_for_percentage_exits||bf.remaining_chunks))warning.push("Extended-exit history is provisional; some post-qualification candle ranges may be missing. Open marks may be stale.");
  if(hrs&&hrs.slice(0,10)<engine.latest)warning.push("Hourly report is older than the latest NSE closing snapshot.");
- warning.push("Latest monthly close: "+dateLabel(engine.latest)+" · Latest completed hourly candle: "+pbTime(hrs)+" IST. Paper trade history reflects available candles only.");
+ warning.push("Latest monthly close: "+dateLabel(engine.latest)+" · Latest completed hourly candle: "+pbTime(hrs)+" IST. Watchlist is current; the portfolio and report use the selected period. Paper trade history reflects available candles only.");
  $("pullbackWarning").textContent=warning.join(" ");
  const validHours=above.filter(r=>Number.isFinite(r.hourlyRSI)&&r.status!=="STALE HOURLY");
  dashCard("pullbackAbove","Monthly RSI > 70",above.length,d.qualified+" / "+d.total+" stocks with monthly RSI","pos");
@@ -955,7 +961,7 @@ function renderPullback(){
  $("pullbackCsv").disabled=!pullbackVisible.length;
  const months=new Map(),ledger=[];
  const month=k=>{if(!months.has(k))months.set(k,{month:k,signals:0,entries:0,exits:0,pnl:0,wins:0,returns:0});return months.get(k)};
- for(const r of all){
+ for(const r of reportRows){
    for(const e of r.events||[]){if(e.type==="BUY SIGNAL")month(e.time.slice(0,7)).signals++;if(e.type==="ENTRY")month(e.time.slice(0,7)).entries++}
    for(const t of r.trades||[]){const m=month(t.exit.slice(0,7));m.exits++;m.pnl+=t.pnl;m.wins+=t.return>0?1:0;m.returns+=t.return;ledger.push({...t,symbol:r.symbol,company:r.company,status:"Closed"})}
    if(r.position)ledger.push({...r.position,symbol:r.symbol,company:r.company,status:r.status==="STALE HOURLY"?"Open · stale mark":"Open"});
@@ -969,18 +975,18 @@ function renderPullback(){
  if(!selectedMonths.length)historyEmpty(monthlyBody,7,"No verified paper signals for this selection.");
  for(const m of selectedMonths){const tr=node("tr");tr.append(momCell(m.month),momCell(m.signals,"num"),momCell(m.entries,"num"),momCell(m.exits,"num"),momCell(numMoney(m.pnl),"num "+sign(m.pnl)),momCell(m.exits?pbNumber(m.wins/m.exits*100)+"%":"—","num"),momCell(m.exits?percent(m.returns/m.exits):"—","num"));monthlyBody.append(tr)}
  pullbackTrades=ledger.filter(t=>monthFilter==="all"||(t.exit||t.entry||"").startsWith(monthFilter)).sort((a,b)=>(b.exit||b.entry).localeCompare(a.exit||a.entry));
- renderPBComparison(all);renderPBPortfolio(all,monthFilter);renderPullbackAnalysis(pullbackTrades,selectedMonths,monthFilter);
+ renderPBComparison(d.reportRows);renderPBPortfolio(reportRows,monthFilter);renderPullbackAnalysis(pullbackTrades,selectedMonths,monthFilter);
  const tradeBody=$("pullbackTradeRows");tradeBody.replaceChildren();
  if(!pullbackTrades.length)historyEmpty(tradeBody,10,"No verified simulated trade fills.");
  for(const t of pullbackTrades){const tr=node("tr");tr.append(momStockCell(t),momCell(pbTime(t.signal)),momCell(pbTime(t.entry)),momCell(numMoney(t.price),"num"),momCell(pbTime(t.exit||t.markTime)),momCell(numMoney(t.exitPrice??t.mark),"num"),momCell(numMoney(t.pnl),"num "+sign(t.pnl)),momCell(percent(t.return),"num "+sign(t.return)),momCell(t.reason||t.exitPending?.reason||"—"),momCell(t.status));tradeBody.append(tr)}
- $("pullbackReportSub").textContent="Historical test from 1 Jan 2026 · Available candle data: "+pbTime(pullbackReport.first_hour)+" → "+pbTime(hrs)+" · "+pullbackTrades.length+" displayed trades · "+(pullbackReport.scenario_version?pbConfigLabel():"Original exit rules")+(bf&&bf.remaining_chunks?" · provisional / backfill pending":"");
+ $("pullbackReportSub").textContent=periodLabel+" · Available candle data (all periods): "+pbTime(pullbackReport.first_hour)+" → "+pbTime(hrs)+" · "+pullbackTrades.length+" displayed trades · "+(pullbackReport.scenario_version?pbConfigLabel():"Original exit rules")+(bf&&bf.remaining_chunks?" · provisional / backfill pending":"");
  $("pullbackNotes").textContent=(pullbackReport.notes||["No hourly history has been connected."]).join(" ");
  $("pullbackReportCsv").disabled=!selectedMonths.length;$("pullbackTradesCsv").disabled=!pullbackTrades.length;
  savePullbackPrefs();
 }
 function exportPullback(){momentumDownload([["Symbol","Company","Monthly RSI","Cross date","Weekly RSI","Daily RSI","Hourly RSI","Previous hourly RSI","Hourly candle IST","Setup IST","Signal IST","Signal close","Status"],...pullbackVisible.map(r=>[r.symbol,r.company,r.monthlyRSI,r.crossDate,r.weeklyRSI,r.dailyRSI,r.hourlyRSI,r.previousHourlyRSI,r.hourlyAsOf,r.setup?.time,r.signal?.time,r.signal?.price,r.status])],"Stock-Story-Pullback-Watchlist.csv")}
-function exportPullbackMonthly(){const m=$("pullbackMonth").value;momentumDownload([["Month","BUY signals","Entries","Exits","Gross realized P&L (one share)","Win rate %","Average return %",...pbExitColumns],...pullbackMonthly.filter(x=>m==="all"||x.month===m).map(x=>[x.month,x.signals,x.entries,x.exits,x.pnl,x.exits?100*x.wins/x.exits:null,x.exits?x.returns/x.exits:null,...pbExitValues()])],"Stock-Story-Pullback-Monthly.csv")}
-function exportPullbackTrades(){momentumDownload([["Symbol","Company","Signal","Entry","Entry price","Exit/mark","Exit/mark price","Gross P&L","Return %","Exit reason","Status","Peak close","Stop level","Trail active",...pbExitColumns],...pullbackTrades.map(t=>[t.symbol,t.company,t.signal,t.entry,t.price,t.exit||t.markTime,t.exitPrice??t.mark,t.pnl,t.return,t.reason||t.exitPending?.reason,t.status,t.trailing?.peak,t.trailing?.stopPrice,t.trailing?.activated,...pbExitValues()])],"Stock-Story-Pullback-Trades.csv")}
+function exportPullbackMonthly(){const m=$("pullbackMonth").value;momentumDownload([["Month","BUY signals","Entries","Exits","Gross realized P&L (one share)","Win rate %","Average return %",...pbExitColumns],...pullbackMonthly.filter(x=>m==="all"||x.month===m).map(x=>[x.month,x.signals,x.entries,x.exits,x.pnl,x.exits?100*x.wins/x.exits:null,x.exits?x.returns/x.exits:null,...pbExitValues()])],"Stock-Story-Pullback-"+$("pullbackPeriod").value+"-Monthly.csv")}
+function exportPullbackTrades(){momentumDownload([["Symbol","Company","Signal","Entry","Entry price","Exit/mark","Exit/mark price","Gross P&L","Return %","Exit reason","Status","Peak close","Stop level","Trail active",...pbExitColumns],...pullbackTrades.map(t=>[t.symbol,t.company,t.signal,t.entry,t.price,t.exit||t.markTime,t.exitPrice??t.mark,t.pnl,t.return,t.reason||t.exitPending?.reason,t.status,t.trailing?.peak,t.trailing?.stopPrice,t.trailing?.activated,...pbExitValues()])],"Stock-Story-Pullback-"+$("pullbackPeriod").value+"-Trades.csv")}
 
 function csvCell(v){if(typeof v==="number")return Number.isFinite(v)?String(v):"";let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function exportCSV(){if(!selectionRows.length||rangeState.error)return;const data=[["Rank","Symbol","Company","ISIN","Group","Base Date","End Date","Base Close","End Close","Return %","Vs Nifty 50 (pp)","Vs Sector (pp)"]];for(const x of selectionRows)data.push([x.rank,x.label,x.company,x.isin,selected?.label,rangeState.base,rangeState.end,x.base,x.end,Number(x.change.toFixed(6)),benchmark50?Number((x.change-benchmark50.change).toFixed(6)):"",currentSelectedReturn?Number((x.change-currentSelectedReturn.change).toFixed(6)):""]);

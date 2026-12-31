@@ -109,3 +109,27 @@ assert.deepEqual(P.comparisonConfigs(trailCfg).map(v=>v.id),["A","B","C","D"]);
 const cut=P.comparisonRows2026([{scenario:{mark:{time:"2027-01-04T10:15:00+05:30",price:150},yearEndMark:{time:"2026-12-31T15:30:00+05:30",price:120},candidates:[{signal:{time:"2026-12-31T14:15:00+05:30"},entry:{time:"2026-12-31T14:15:00+05:30",price:100},frontier:[],trail:[0,1]}],trailEvents:[["2026-12-31T15:30:00+05:30",120,72,"2027-01-04T09:15:00+05:30",110],["2027-01-04T10:15:00+05:30",150,80,null,null]]}}])[0].scenario;
 assert.equal(cut.mark.price,120);assert.deepEqual(cut.candidates[0].trail,[0]);assert.equal(cut.trailEvents[0][3],null);
 console.log("Trailing stop activation, monotonic ratchet, optional RSI exits, no target, 3200 compressed/full replay comparisons, daily drawdown, 2026 cutoff passed.");
+
+// Dec–Jan boundary: January execution cannot close a December trade in
+// historical results, and January starts from independent cash and setups.
+const byTime=(day,h)=>day+"T"+h+":00+05:30";
+const dec="2026-12-31",jan="2027-01-04";
+const cand=(sd,st,ed,et,setup,entryPrice)=>({signal:{type:"BUY SIGNAL",time:byTime(sd,st),price:entryPrice,rsi:28,previousRSI:24},setups:[{time:setup,rsi:24}],entry:{time:byTime(ed,et),price:entryPrice},frontier:[],trail:[]});
+const decTrade=cand(dec,"14:15",dec,"14:15",byTime(dec,"13:15"),100);
+decTrade.frontier=[{time:byTime(dec,"15:30"),ret:-6,rsi:25,fill:{time:byTime(jan,"09:15"),price:90}}];
+const carrySetup=cand(jan,"10:15",jan,"10:15",byTime(dec,"15:30"),90);
+const newTrade=cand(jan,"12:15",jan,"12:15",byTime(jan,"11:15"),100);
+newTrade.frontier=[{time:byTime(jan,"13:15"),ret:10,rsi:71,fill:{time:byTime(jan,"13:15"),price:110}}];
+const boundary=[{key:"X",symbol:"X",monthlyRSI:75,crossDate:dec,scenario:{candidates:[decTrade,carrySetup,newTrade],mark:{time:byTime(jan,"15:30"),price:120},yearEndMark:{time:byTime(dec,"15:30"),price:94},trailEvents:[],tail:[]}}];
+const original=JSON.stringify(boundary);
+const hist=P.reportRows(boundary,"historical"),fwd=P.reportRows(boundary,"forward");
+assert.equal(hist[0].scenario.candidates.length,1);assert.equal(hist[0].scenario.candidates[0].frontier[0].fill,null);assert.equal(hist[0].scenario.mark.price,94);
+assert.equal(fwd[0].scenario.candidates.length,1);assert.equal(fwd[0].scenario.candidates[0].signal.time,byTime(jan,"12:15"));
+const historicalPortfolio=P.portfolio(hist,{stop:5,target:10,mode:"percentage"},{capital:100000,slots:1,fee:0});
+const forwardPortfolio=P.portfolio(fwd,{stop:5,target:10,mode:"percentage"},{capital:100000,slots:1,fee:0});
+assert.equal(historicalPortfolio.trades.length,0);assert.equal(historicalPortfolio.open.length,1);assert.equal(historicalPortfolio.equity,94000);
+assert.equal(forwardPortfolio.trades.length,1);assert.equal(forwardPortfolio.trades[0].qty,1000);assert.equal(forwardPortfolio.equity,110000);
+assert.equal(JSON.stringify(boundary),original);
+const empty=P.portfolio(P.reportRows([{...boundary[0],scenario:{...boundary[0].scenario,candidates:[decTrade],mark:boundary[0].scenario.yearEndMark}}],"forward"),P.DEFAULTS,{capital:100000,slots:5,fee:.15});
+assert.equal(empty.equity,100000);assert.equal(empty.fills,0);assert.equal(P.livePeriod(dec),"historical");assert.equal(P.livePeriod(jan),"forward");
+console.log("Year rollover passed: historical cutoff, no cross-year fills/setups/cash, independent capital, zero-trade pre-start state.");
