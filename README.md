@@ -1,6 +1,13 @@
-# Stock Story v2.8
+# Stock Story v2.9
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.9 — Step 1: Separate historical and forward simulations
+
+- Strategy 3: saved **Portfolio / report period** filter separates the 2026 historical test (including the fixed four-way exit comparison) from an independent 2027+ editable paper replay. No 2026 holdings, cash, pending fills or pre-start hourly setups enter the fresh 2027 simulation. Earlier hourly candles remain RSI warm-up. The current watchlist automatically switches its modeled holdings at the new-year boundary, independently of the selected report period.
+- Historical entries, exits, trigger frontiers and marks are capped at the 2026 end; January fills and prices cannot alter the 2026 test. It remains an adjustable reconstruction and is subject to subsequently recovered historical data, rather than a locked trade ledger.
+- The Strategy 3 server alerts and Strategy 4 server paper simulation start fresh in 2027; Strategy 4 breakout detection and retest/failed-breakout tracking continue without resetting price history. For Strategy 4's interactive research portfolio, use the existing date range controls (saved dates intentionally preserved). Strategy 2's independent forward portfolio is unchanged. No API token, schedule, notification preferences or data snapshots are changed by this release.
+- The 2027+ replay is not a persistent append-only live portfolio; those execution checkpoints, locked strategy settings and the shared Portfolio Lab are a subsequent step. Until actual 2027 candles arrive, the fresh simulation has no trades.
 
 ## v2.8 — Verified daily OHLCV and delayed NSE retry
 
