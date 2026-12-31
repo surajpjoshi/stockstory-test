@@ -342,3 +342,26 @@ console.log("Trailing UI controls, dynamic exits, four-way comparison, CSV, and 
 
 reopen("#analysis",scripts[1],new Map(),new Map());assert(!ids.analysisPage.hidden&&ids.strategyPage.hidden);assert.equal(ids.saRankRows.children.length,20);assert(ids.saStockTitle.textContent.length>0);assert(ids.saWarning.textContent.includes("unavailable"));change("saUniverse","Nifty 500");change("saPeriod","1M");assert.equal(ids.saRankRows.children.length,20);const saChoice=ids.saStock.options[2].value;change("saStock",saChoice);ids.saStop.value="7.5";ids.saStop.fire("change");assert(ids.saScenarios.textContent.includes("7.5%"));ids.saExport.click();assert(downloadBlob);assert(ids.saRankRows.children[2].className.includes("sa-selected"));
 console.log("Stock Analysis tab, independent index selection, ranking period, stock detail, stop and CSV passed.");
+
+// Strategy 4 lazy report loading and saved independent settings.
+(async()=>{
+ const be=context.StockStoryBreakout,assets=engine.members(engine.official.find(g=>g.label==="Nifty 500"));
+ const r=be.leaders(engine,assets,"3M",engine.latest).rows[0];assert(r,"Need a verified Top 20 gainer fixture");
+ const d=engine.latest,tm=d+"T15:30:00+05:30",pivot=E.shiftDays(d,-7)+"T15:30:00+05:30";
+ const event={pivot,level:100,time:tm,price:105,volume:300,avg:100,lower:[3],entry:0,retest:null,fail:null};
+ const frame={mark:{time:tm,price:105},levels:{3:{time:pivot,confirmed:tm,price:100,lower:true}},events:[event],entries:[{time:tm,open:null,frontier:[]}],variants:{"3|0":[0]},ranges:[[pivot,tm,3]],barCount:3};
+ const data={schema:1,state:"partial",asOf:d,generatedAt:tm,coverage:{planned_daily:1,daily_checked:1,pending_hourly_ranges:1},rows:{[r.key]:{symbol:r.label,company:r.company,frames:{daily:frame}}}};
+ context.fetch=async path=>({ok:path==="./data/breakout_report.json",json:async()=>data});
+ const prefs=new Map(),fresh=reopen("#strategy",scripts[1],new Map(),prefs);
+ change("strategyRule","swing-breakout");await new Promise(resolve=>setImmediate(resolve));
+ assert(!ids.breakoutPanel.hidden&&ids.pullbackPanel.hidden&&ids.rsiStrategyPanel.hidden);
+ assert(ids.boSignalRows.textContent.includes(r.label));assert(ids.boSignalRows.textContent.includes("3.00×"));assert(ids.boWarning.textContent.includes("PARTIAL"));
+ assert(ids.boPaperRows.textContent.includes("daily"));
+ ids.boSignalCsv.click();assert((await downloadBlob.text()).includes("BO volume"));
+ change("boVolume","4");assert(ids.boSignalRows.textContent.includes("No matching"));
+ change("boVolume","0");change("boFrame","daily");change("boCapital","250000");change("boBuffer","0.5");change("boMode","any");
+ reopen("#strategy",scripts[1],new Map(),prefs);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(ids.strategyRule.value,"swing-breakout");assert.equal(ids.boFrame.value,"daily");assert.equal(ids.boCapital.value,"250000");assert.equal(ids.boBuffer.value,"0.5");assert.equal(ids.boMode.value,"any");
+ change("boPeriod","Custom");assert(!ids.boCustomStartField.hidden&&!ids.boCustomEndField.hidden);
+ console.log("Swing Breakout UI: async report, historical signals, volume threshold, paper portfolio, CSV, custom date controls, persisted filters passed.");
+})().catch(e=>{console.error(e);process.exitCode=1});

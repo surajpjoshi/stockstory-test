@@ -477,8 +477,9 @@ function strategyUniverse(){
  return engine.uniqueMembers(groupsFor(scope).filter(Boolean));
 }
 function renderStrategy(){
- const momentum=$("strategyRule").value==="monthly-momentum",pullback=$("strategyRule").value==="monthly-hourly-pullback";
- $("rsiStrategyPanel").hidden=momentum||pullback;$("momentumPanel").hidden=!momentum;$("pullbackPanel").hidden=!pullback;
+ const momentum=$("strategyRule").value==="monthly-momentum",pullback=$("strategyRule").value==="monthly-hourly-pullback",breakout=$("strategyRule").value==="swing-breakout";
+ $("rsiStrategyPanel").hidden=momentum||pullback||breakout;$("momentumPanel").hidden=!momentum;$("pullbackPanel").hidden=!pullback;$("breakoutPanel").hidden=!breakout;
+ if(breakout){renderBO();saveStrategyPrefs();return}
  if(pullback){renderPullback();saveStrategyPrefs();return}
  if(momentum){renderMomentum();saveStrategyPrefs();return}
  updateStrategyChoices();
@@ -877,6 +878,93 @@ function showStatus(s){const running=s.phase==="running",done=s.phase==="complet
 async function poll(){try{showStatus(await status())}catch(e){$("updatePrices").disabled=false;$("updateDismiss").disabled=false;updateBox("Connection interrupted. Keep the local Python terminal open and reload the page.","error")}}
 async function manualUpdate(){if(!localDashboard()){const link=githubWorkflow();updateBox(link?"Open the repository workflow, select Run workflow, then reload after the deployment finishes.":"For one-click updates, extract the full Stock Story project and double-click start_dashboard.bat. On GitHub Pages, run the configured Refresh NSE constituents and prices workflow from your repository Actions tab.","info",link||"http://127.0.0.1:8765/",link?"Open GitHub update workflow ↗":"Open local dashboard ↗");return}
  $("updatePrices").disabled=true;try{const before=await status();if(before.phase==="running"){showStatus(before);return}const res=await fetch("/api/prices/start",{method:"POST",headers:{"X-NSE-Update-Token":before.token},credentials:"same-origin"});if(!res.ok&&res.status!==409)throw Error("Unable to start update.");showStatus(await res.json())}catch(e){$("updatePrices").disabled=false;updateBox("Could not start the local updater. Run start_dashboard.bat and try again.","error")}}
+// Strategy 4 — independent persisted filters and lazy-loaded derived event report.
+const BO=window.StockStoryBreakout,boKey="stockstory.breakout.settings.v1";
+const boSelects=["boUniverse","boPeriod","boFrame","boMode","boWidth","boBuffer","boStatus","boPageSize","boFailExit"];
+const boNumbers={boVolume:[0,0,100],boCapital:[100000,1000,100000000],boSlots:[5,1,20],boStop:[5,0,99],boTarget:[10,0,1000],boFee:[.15,0,10]};
+const boDates=["boCustomFrom","boCustomTo","boFrom","boTo"];
+let boReport=null,boLoading=false,boError="",boSignals=[],boVisible=[],boWatch=[],boPortfolios=[],boPage=0,boOptions=null,boFollowLatest=true;
+function boLatestDate(){return [engine.latest,...Object.values(boReport?.rows||{}).map(r=>r.frames?.hourly?.mark?.time?.slice(0,10))].filter(Boolean).sort().at(-1)||"2026-12-31"}
+function boRestore(){const p=readPrefs(boKey)||{};boFollowLatest=p.followLatest!==false;for(const id of boSelects)restoreChoice(id,p[id]);for(const [id,[def,min,max]] of Object.entries(boNumbers)){const v=Number(p[id]);$(id).value=String(p[id]!==undefined&&Number.isFinite(v)&&v>=min&&v<=max?v:def)}
+ const latest=engine.latest||"2026-12-31",earliest=engine.earliest||BO.START;
+ for(const [id,def] of Object.entries({boCustomFrom:E.shiftMonths(latest,-3),boCustomTo:latest,boFrom:BO.START,boTo:latest})){const saved=p[id],v=(id==="boTo"||id==="boCustomTo")&&saved===p.latestSeen?latest:E.dateOK(saved)?saved:def;$(id).value=v<earliest?earliest:v>latest?latest:v;$(id).max=latest;$(id).min=earliest}
+ $("boSearch").value=typeof p.boSearch==="string"?p.boSearch:"";
+}
+function boSave(){const p={latestSeen:boLatestDate(),followLatest:boFollowLatest};for(const id of [...boSelects,...Object.keys(boNumbers),...boDates,"boSearch"])p[id]=$(id).value;try{localStorage.setItem(boKey,JSON.stringify(p))}catch(e){}}
+function boRead(){
+ for(const [id,[def,min,max]] of Object.entries(boNumbers)){let v=Number($(id).value);if(!$(id).value.trim()||!Number.isFinite(v)||v<min||v>max)v=def;if(id==="boSlots")v=Math.trunc(v);$(id).value=String(v)}
+ const o={universe:$("boUniverse").value,period:$("boPeriod").value,frame:$("boFrame").value,mode:$("boMode").value,width:Number($("boWidth").value)||3,buffer:Number($("boBuffer").value)||0,volume:Number($("boVolume").value),customFrom:$("boCustomFrom").value,customTo:$("boCustomTo").value,from:$("boFrom").value,to:$("boTo").value,capital:Number($("boCapital").value),slots:Number($("boSlots").value),stop:Number($("boStop").value),target:Number($("boTarget").value),fee:Number($("boFee").value),failExit:$("boFailExit").value==="on"};
+ return o;
+}
+function boAssets(o){return engine.members(o.universe==="My Stocks"?watch:engine.official.find(g=>g.label===o.universe)||{kind:"official",stocks:[]})}
+async function boLoad(){if(boLoading)return;boLoading=true;boError="";$("boWarning").textContent="Loading verified breakout report…";try{const r=await fetch("./data/breakout_report.json",{cache:"no-cache"});if(!r.ok)throw Error("Report not published");const v=await r.json();if(v.schema!==1||!v.rows)throw Error("Invalid report");boReport=v;$("boTo").max=boLatestDate();if(boFollowLatest)$("boTo").value=boLatestDate()}catch(e){boError="Breakout OHLCV report is unavailable. Run the Swing Breakout Update workflow and reload.";if(!boReport)boReport={schema:1,state:"unavailable",rows:{},coverage:{}}}finally{boLoading=false;if(activeView==="strategy"&&$("strategyRule").value==="swing-breakout")renderBO()}}
+function boStamp(t){return t?pbTime(t):"—"}
+function boVolumeLabel(e){if(!Number.isFinite(e.ratio))return "Unavailable";return e.ratio>=3?"Very high":e.ratio>=2?"High":e.ratio>=1.5?"Elevated":e.ratio>=1?"Moderate":"Below average"}
+function boMark(row,o){const d=engine.latestOnOrBefore(o.to),h=boReport?.rows?.[row.key]?.frames?.hourly?.mark;if(h?.time?.slice(0,10)<=o.to&&h.time.slice(0,10)>d)return h.price;return engine.history.stocks?.[row.key]?.closes?.[engine.dates.indexOf(d)]}
+function boStateCell(f,e,o){
+ const td=node("td");if(!f?.mark){td.append(node("span","momentum-status bad","No candle data"));return td}
+ if(e){const state=BO.visibleState(e,o.to);td.append(node("div","momentum-status "+(state==="Failed"?"bad":"good"),state),node("div","muted",boStamp(e.time)),node("div","muted",Number.isFinite(e.ratio)?e.ratio.toFixed(2)+"× volume":"Volume —"))}
+ else {const level=f.levels?.[o.width];td.append(node("div","",level&&level.confirmed?.slice(0,10)<=o.to&&(o.mode!=="lower"||level.lower)?"Watch ₹"+numMoney(level.price):"No matching BO"),node("div","muted","Data "+boStamp(f.mark.time)))}
+ if(e)td.append(node("div","muted","Data "+boStamp(f.mark.time)));
+ return td;
+}
+function renderBO(){
+ const o=boOptions=boRead(),custom=o.period==="Custom";$("boCustomStartField").hidden=$("boCustomEndField").hidden=!custom;boSave();
+ $("strategyAsOf").textContent="Swing High Breakout · "+o.universe+" · "+o.period;
+ if(!boReport&&!boLoading){boLoad()}
+ const report=boReport||{rows:{},coverage:{}},validDates=E.dateOK(o.from)&&E.dateOK(o.to)&&o.from<=o.to&&o.to<=boLatestDate()&&o.from>=engine.earliest&&(!custom||E.dateOK(o.customFrom)&&E.dateOK(o.customTo)&&o.customFrom<o.customTo&&o.customTo<=engine.latest);
+ const assets=boAssets(o),rankAnchor=custom?o.customTo:engine.latest,ranking=validDates?BO.leaders(engine,assets,o.period,rankAnchor,o.customFrom,o.customTo):{rows:[],error:"Choose valid ranking and backtest dates."};
+ boWatch=ranking.rows;boSignals=validDates?BO.signalRows(report,engine,assets,o):[];
+ const byKey=new Map();for(const e of boSignals){if(!byKey.has(e.key))byKey.set(e.key,new Map());const m=byKey.get(e.key);if(!m.has(e.frame))m.set(e.frame,e)}
+ const active=boWatch.filter(a=>byKey.has(a.key)),high=active.filter(a=>[...byKey.get(a.key).values()].some(e=>e.ratio>=2)),multi=active.filter(a=>byKey.get(a.key).size>1);
+ const covered=boWatch.filter(a=>report.rows?.[a.key]?.frames?.daily?.mark).length,hrs=boWatch.filter(a=>report.rows?.[a.key]?.frames?.hourly?.mark).length;
+ dashCard("boMonitored","Top 20 gainers",String(boWatch.length),covered+" daily OHLCV · "+hrs+" hourly");
+ dashCard("boBreakouts","Stocks with a signal",String(active.length),"Current Top 20 · selected history","pos");
+ dashCard("boHighVol","High-volume breakouts",String(high.length),"Breakout candle ≥2× average","pos");
+ dashCard("boMulti","Multi-timeframe",String(multi.length),"Signals in 2 or more selected timeframes","pos");
+ const c=report.coverage||{};
+ $("boWarning").textContent=boLoading?"Loading verified breakout report…":boError||ranking.error||(!validDates?"Invalid dates.":("Source: "+(report.source||"OHLCV not connected")+" · "+(report.generatedAt?boStamp(report.generatedAt):"Awaiting first update")+" · "+(report.state||"unavailable").toUpperCase()+". Historical collection: "+(c.daily_checked??0)+"/"+(c.planned_daily??0)+" daily histories; "+(c.pending_hourly_ranges??"—")+" hourly ranges pending. Results are provisional until complete."));
+ $("boCoverageNote").textContent="Current ranking uses "+(ranking.range?dateLabel(ranking.range.base)+" → "+dateLabel(ranking.range.end):"available endpoints")+". "+(boWatch.length-covered)+" selected stock(s) lack daily OHLCV; "+(boWatch.length-hrs)+" lack hourly data. Custom periods and My Stocks are calculated locally; to enable missing symbols, download collection settings and replace breakout_config.json in the repository, then run the Swing Breakout Update. The browser cannot transmit saved My Stocks to the private collector automatically.";
+ $("boWatchSub").textContent=boWatch.length+" gainers · "+(ranking.priced??0)+"/"+assets.length+" priced · latest qualifying signal through "+dateLabel(o.to);
+ const body=$("boWatchRows");body.replaceChildren();
+ for(const a of boWatch){const record=report.rows?.[a.key],m=byKey.get(a.key)||new Map(),tr=node("tr");tr.append(momCell(a.rank,"num"),momStockCell({symbol:a.label,company:a.company}),momCell(percent(a.change),"num "+sign(a.change)),momCell(numMoney(boMark(a,o)),"num"));
+   for(const f of BO.FRAMES){const td=boStateCell(record?.frames?.[f],m.get(f),o);if(o.frame!=="all"&&o.frame!==f){td.replaceChildren(node("span","","Not selected"))}tr.append(td)}
+   for(const f of ["daily","weekly","monthly"])tr.append(momCell(saNum(engine.stockRSI(a,f,engine.latestOnOrBefore(o.to)).value),"num"));body.append(tr)}
+ if(!boWatch.length)historyEmpty(body,11,ranking.error||"No positive gainers with verified ranking endpoints.");
+ $("boWatchCsv").disabled=!boWatch.length;
+ renderBOSignals();
+ const frames=o.frame==="all"?BO.FRAMES:[o.frame];boPortfolios=validDates&&boReport&&Object.values(report.rows).some(r=>r.frames?.daily?.mark||r.frames?.hourly?.mark)?frames.filter(f=>assets.some(a=>report.rows?.[a.key]?.frames?.[f]?.mark)).map(f=>BO.simulate(boSignals,engine,o,f)):[];
+ renderBOPaper();boSave();
+}
+function renderBOSignals(){
+ const o=boOptions;if(!o)return;const filter=$("boStatus").value,q=$("boSearch").value.trim().toUpperCase(),size=Number($("boPageSize").value)||50;
+ boVisible=boSignals.filter(e=>(filter==="all"||BO.visibleState(e,o.to)===filter)&&(!q||(e.symbol+" "+e.company).toUpperCase().includes(q)));const pages=Math.max(1,Math.ceil(boVisible.length/size));boPage=Math.min(Math.max(0,boPage),pages-1);
+ $("boSignalSub").textContent=boVisible.length+" matching / "+boSignals.length+" historical eligible signals · rank at signal, not today's Top 20";
+ $("boPageInfo").textContent="Page "+(boPage+1)+" of "+pages;$("boPrev").disabled=boPage===0;$("boNext").disabled=boPage>=pages-1;
+ const body=$("boSignalRows");body.replaceChildren();
+ for(const e of boVisible.slice(boPage*size,(boPage+1)*size)){const last=boMark(e,o),state=BO.visibleState(e,o.to),tr=node("tr"),ratio=Number.isFinite(e.ratio)?e.ratio.toFixed(2)+"× · "+boVolumeLabel(e):"—";tr.append(momStockCell(e),momCell(e.frame),momCell(e.rank+" · "+dateLabel(e.rankDate)),momCell(boStamp(e.pivot)),momCell(numMoney(e.level),"num"),momCell(boStamp(e.time)),momCell(numMoney(e.price),"num"),momCell(percent(E.returnPct(e.level,e.price)),"num pos"),momCell(e.volume==null?"—":Math.round(e.volume).toLocaleString("en-IN"),"num"),momCell(e.avg==null?"—":Math.round(e.avg).toLocaleString("en-IN"),"num"),momCell(ratio,"num"),momCell(e.retest?.slice(0,10)<=o.to?boStamp(e.retest):"—"),momCell(e.fail?.[0]?.slice(0,10)<=o.to?boStamp(e.fail[0]):"—"),momCell(state,"momentum-status "+(state==="Failed"?"bad":"good")),momCell(numMoney(last),"num"),momCell(percent(E.returnPct(e.price,last)),"num "+sign(E.returnPct(e.price,last))));body.append(tr)}
+ if(!boVisible.length)historyEmpty(body,16,"No matching verified breakouts in the available candle history.");
+ $("boSignalCsv").disabled=!boVisible.length;boSave();
+}
+function renderBOPaper(){
+ const o=boOptions,body=$("boPaperRows"),monthly=$("boMonthlyRows"),trades=$("boTradeRows");body.replaceChildren();monthly.replaceChildren();trades.replaceChildren();
+ $("boPaperSub").textContent="₹"+numMoney(o.capital)+" per independent timeframe · "+o.slots+" slots · "+o.fee+"% per side · "+dateLabel(o.from)+" → "+dateLabel(o.to)+" · "+(boReport?.state||"unavailable")+" coverage";
+ const ledger=[];for(const p of boPortfolios){const tr=node("tr");tr.append(momCell(p.frame),momCell(numMoney(p.equity),"num"),momCell(percent(p.ret),"num "+sign(p.ret)),momCell(p.closed,"num"),momCell(Number.isFinite(p.win)?p.win.toFixed(2)+"%":"—","num"),momCell(p.open.length,"num"),momCell(p.skipped+" / "+p.noFill,"num"),momCell(numMoney(p.realized),"num "+sign(p.realized)),momCell(numMoney(p.fees),"num"));body.append(tr);
+   for(const m of p.monthly){const line=node("tr");line.append(momCell(p.frame),momCell(m.month),momCell(m.signals,"num"),momCell(m.buys,"num"),momCell(m.sells,"num"),momCell(numMoney(m.net),"num "+sign(m.net)));monthly.append(line)}ledger.push(...p.trades,...p.open)}
+ if(!boPortfolios.length)historyEmpty(body,9,"Backtest unavailable until the derived candle report is collected.");
+ if(!monthly.children.length)historyEmpty(monthly,6,"No completed or pending signals for these settings.");
+ ledger.sort((a,b)=>b.entry.localeCompare(a.entry));$("boLedgerSub").textContent=ledger.length+" simulated positions · latest 100 shown; CSV includes all";
+ for(const t of ledger.slice(0,100)){const tr=node("tr");tr.append(momStockCell(t),momCell(t.frame),momCell(boStamp(t.entry)),momCell(t.qty,"num"),momCell(numMoney(t.price),"num"),momCell(boStamp(t.exitTime||t.markTime)),momCell(numMoney(t.exitPrice??t.markPrice),"num"),momCell(numMoney(t.net),"num "+sign(t.net)),momCell(percent(t.ret),"num "+sign(t.ret)),momCell(t.status+(t.reason?" · "+t.reason:"")));trades.append(tr)}
+ if(!ledger.length)historyEmpty(trades,10,"No simulated entries in this report.");
+ $("boTradeCsv").disabled=!ledger.length;$("boMonthlyCsv").disabled=!boPortfolios.some(p=>p.monthly.length);
+}
+function boExportSignals(){const o=boOptions;momentumDownload([["Stock","Company","Timeframe","Rank at signal","Rank date","Rank return %","Swing high date","Swing high","BO time","BO close","BO %","BO volume","Average previous 20","Volume ratio","Retest","Failed","Status","Latest close","Since BO %","Pivot width","Buffer %","Mode","Volume filter"],...boVisible.map(e=>[e.symbol,e.company,e.frame,e.rank,e.rankDate,e.change,e.pivot,e.level,e.time,e.price,E.returnPct(e.level,e.price),e.volume,e.avg,e.ratio,e.retest?.slice(0,10)<=o.to?e.retest:null,e.fail?.[0]?.slice(0,10)<=o.to?e.fail[0]:null,BO.visibleState(e,o.to),boMark(e,o),E.returnPct(e.price,boMark(e,o)),o.width,o.buffer,o.mode,o.volume])],"Stock-Story-Breakout-Signals.csv")}
+function boExportWatch(){const o=boOptions;momentumDownload([["Rank","Symbol","Company","Period return","Latest close",...BO.FRAMES.flatMap(f=>[f+" last signal",f+" state",f+" OHLCV as of"])],...boWatch.map(a=>[a.rank,a.label,a.company,a.change,boMark(a,o),...BO.FRAMES.flatMap(f=>{const e=boSignals.find(e=>e.key===a.key&&e.frame===f);return [e?.time,e?BO.visibleState(e,o.to):null,boReport?.rows?.[a.key]?.frames?.[f]?.mark?.time]})])],"Stock-Story-Breakout-Watchlist.csv")}
+function boExportTrades(){const o=boOptions;momentumDownload([["Stock","Company","Timeframe","Signal","Entry","Quantity","Entry price","Exit time","Exit price","Mark time","Mark price","Net P&L","Net return %","Status","Reason","Initial capital","Slots","Stop %","Target %","Failed BO exit","Fee % per side"],...boPortfolios.flatMap(p=>[...p.trades,...p.open].map(t=>[t.symbol,t.company,t.frame,t.signal,t.entry,t.qty,t.price,t.exitTime,t.exitPrice,t.markTime,t.markPrice,t.net,t.ret,t.status,t.reason,o.capital,o.slots,o.stop,o.target,o.failExit,o.fee]))],"Stock-Story-Breakout-Trades.csv")}
+function boExportMonthly(){momentumDownload([["Timeframe","Month","Signals","Buys","Sells","Realized net P&L"],...boPortfolios.flatMap(p=>p.monthly.map(m=>[p.frame,m.month,m.signals,m.buys,m.sells,m.net]))],"Stock-Story-Breakout-Monthly.csv")}
+function boExportCollection(){const o=boOptions,config=boReport?.config||{},ranges=[...(config.custom_ranges||[])];if(o.period==="Custom"&&!ranges.some(x=>x.universe===o.universe&&x.from===o.customFrom&&x.to===o.customTo))ranges.push({universe:o.universe,from:o.customFrom,to:o.customTo});const out={watch_symbols:[...new Set([...(config.watch_symbols||[]),...watch.symbols])],custom_ranges:ranges.slice(-12)};const a=node("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));a.download="breakout_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(a.href)}
+function boInit(){boRestore();for(const id of [...boSelects.filter(i=>!["boStatus","boPageSize"].includes(i)),...Object.keys(boNumbers),...boDates])$(id).addEventListener("change",()=>{if(id==="boTo")boFollowLatest=$("boTo").value===boLatestDate();boPage=0;renderBO()});for(const id of ["boStatus","boPageSize","boSearch"])$(id).addEventListener(id==="boSearch"?"input":"change",()=>{boPage=0;renderBOSignals()});$("boPrev").onclick=()=>{boPage--;renderBOSignals()};$("boNext").onclick=()=>{boPage++;renderBOSignals()};$("boLatest").onclick=()=>{boFollowLatest=true;$("boTo").value=boLatestDate();if($("boPeriod").value==="Custom")$("boCustomTo").value=engine.latest;renderBO()};$("boRetry").onclick=()=>boLoad();$("boSignalCsv").onclick=boExportSignals;$("boWatchCsv").onclick=boExportWatch;$("boTradeCsv").onclick=boExportTrades;$("boMonthlyCsv").onclick=boExportMonthly;$("boCollection").onclick=boExportCollection}
+
 // Stock Analysis — independent ranking and report filters.
 const SA=window.StockStoryAnalysis,saPrefsKey="stockstory.analysis.settings.v1",saData=JSON.parse($("stock-analysis-data").textContent);
 let saRows=[],saSelectedBy={},saStop=5;
@@ -985,7 +1073,7 @@ function init(){
  $("histSession").addEventListener("change",()=>{renderHistoryDay();saveHistoryPrefs()});
  $("histPrevPage").onclick=()=>{historyPage--;renderHistoryTables();saveHistoryPrefs()};$("histNextPage").onclick=()=>{historyPage++;renderHistoryTables();saveHistoryPrefs()};
  $("histCsv").onclick=exportHistory;
- restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();
+ restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();
  $("pullbackApply").onclick=applyPullbackSettings;$("pbPortfolioCsv").onclick=exportPBPortfolio;for(const id of ["pullbackExitMode","pullbackTrailActivation","pullbackTrailHourlyExit"])$(id).addEventListener("change",pbSyncControls);$("pbCompareCsv").onclick=exportPBComparison;$("pullbackAnalysisCsv").onclick=exportPullbackAnalysis;$("pullbackFee").addEventListener("change",()=>{const v=Number($("pullbackFee").value);if($("pullbackFee").value.trim()&&Number.isFinite(v)&&v>=0&&v<=10)pbFee=v;else $("pullbackFee").value=String(pbFee);renderPullback()});for(const id of pullbackSelects)$(id).addEventListener("change",renderPullback);$("pullbackSearch").addEventListener("input",renderPullback);
  $("pullbackCsv").onclick=exportPullback;$("pullbackReportCsv").onclick=exportPullbackMonthly;$("pullbackTradesCsv").onclick=exportPullbackTrades;
  for(const id of ["momentumMode","momentumUniverse","momentumVariant","momentumYear"])$(id).addEventListener("change",()=>{momentumPreview=false;renderMomentum()});

@@ -23,6 +23,10 @@ class TestPlans(unittest.TestCase):
         self.assertEqual(self.p(event="push",msg="[pages-only] [stock-analysis]")["mode"],"analysis")
     def test_replay(self):
         x=self.p(event="push",msg="[pages-only] [trailing-report]");self.assertEqual(x["mode"],"replay");self.assertTrue(x["strategy"] and x["publish"]);self.assertFalse(any(x[k] for k in ("daily","hourly","momentum","analysis","historical","resume")))
+    def test_breakout(self):
+        x=self.p(event="push",msg="[pages-only] [swing-breakout]");self.assertEqual(x["mode"],"breakout");self.assertTrue(x["breakout"] and x["publish"]);self.assertFalse(any(x[k] for k in ("daily","hourly","strategy","analysis","momentum")))
+        self.assertTrue(self.p(mode="hourly",slot="2026-12-30T15:35")["breakout"])
+        self.assertFalse(self.p(mode="publish")["breakout"])
     def test_invalid_slot(self):
         with self.assertRaises(ValueError):self.p(mode="hourly",slot="2026-12-30T15:40")
 if __name__=="__main__":unittest.main()

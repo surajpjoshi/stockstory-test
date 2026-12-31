@@ -144,7 +144,7 @@
 
 <section id="strategyPage" hidden aria-labelledby="strategyTitle">
  <div class="market-heading"><div><h2 id="strategyTitle">Strategy</h2><p>Monitor stocks matching your technical rules at an NSE closing session.</p></div><div class="market-period" id="strategyAsOf">—</div></div>
- <div class="section" style="padding:12px 16px"><label class="field-title" for="strategyRule">Strategy</label><select id="strategyRule" style="min-width:230px;max-width:100%;min-height:36px"><option value="monthly-rsi-70">Monthly RSI (14) above 70</option><option value="monthly-momentum">Monthly Momentum · Top 5 / Top 10</option><option value="monthly-hourly-pullback">Monthly RSI &gt;70 · Hourly RSI Pullback</option></select></div>
+ <div class="section" style="padding:12px 16px"><label class="field-title" for="strategyRule">Strategy</label><select id="strategyRule" style="min-width:230px;max-width:100%;min-height:36px"><option value="monthly-rsi-70">Monthly RSI (14) above 70</option><option value="monthly-momentum">Monthly Momentum · Top 5 / Top 10</option><option value="monthly-hourly-pullback">Monthly RSI &gt;70 · Hourly RSI Pullback</option><option value="swing-breakout">Swing High Breakout · Multi-timeframe</option></select></div>
  <div id="rsiStrategyPanel">
  <div class="strategy-controls">
   <div class="dash-field"><label class="field-title" for="strategyScope">Stock universe</label><select id="strategyScope"><option value="all">All monitored stocks (unique)</option><option value="nifty500">Nifty 500</option><option value="group">Selected index / group</option><option value="Sectoral">Sectoral constituents</option><option value="Thematic">Thematic constituents</option><option value="Broad Market">Broad-market constituents</option><option value="watch">My Stocks</option><option value="custom">My Sectors (combined)</option></select></div>
@@ -278,6 +278,50 @@
    <p class="section-foot" id="pullbackNotes"></p>
   </section>
  </div>
+ <div id="breakoutPanel" hidden>
+  <details class="section"><summary><strong>Read Swing High Breakout conditions</strong></summary><p>A swing high is confirmed only when its high exceeds all highs in the selected number of completed candles on both sides. Lower-high mode requires the latest swing high to be below the preceding confirmed swing high. A breakout requires the previous close at or below the buffered level and the completed close above it. One signal per swing high and buffer. Volume is the breakout candle quantity versus the preceding 20 completed candles of the same timeframe; zero disables the volume filter. Retest: a later low touches within 0.5% of the unbuffered level and closes at or above it, before the first failed close below it. Paper entries and exits fill only at verified subsequent candle opens. No orders are placed.</p></details>
+  <div class="strategy-controls">
+   <div class="dash-field"><label for="boUniverse">Stock universe</label><select id="boUniverse"><option value="Nifty 500">Nifty 500</option><option value="Nifty 200">Nifty 200</option><option value="My Stocks">My Stocks</option></select></div>
+   <div class="dash-field"><label for="boPeriod">Top 20 gainers · ranking period</label><select id="boPeriod"><option value="3M">3 months</option><option value="6M">6 months</option><option value="YTD">YTD</option><option value="Custom">Custom</option></select></div>
+   <div class="dash-field" id="boCustomStartField" hidden><label for="boCustomFrom">Custom ranking start</label><input type="date" id="boCustomFrom"></div>
+   <div class="dash-field" id="boCustomEndField" hidden><label for="boCustomTo">Custom ranking end</label><input type="date" id="boCustomTo"></div>
+   <div class="dash-field"><label for="boFrame">Breakout timeframe</label><select id="boFrame"><option value="all">All timeframes</option><option value="hourly">Hourly</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
+   <div class="dash-field"><label for="boMode">Breakout mode</label><select id="boMode"><option value="lower">Lower swing high</option><option value="any">Any swing high</option></select></div>
+   <div class="dash-field"><label for="boWidth">Pivot · candles on each side</label><select id="boWidth"><option value="1">1 + 1</option><option value="2">2 + 2 · Fast</option><option value="3" selected>3 + 3 · Balanced</option><option value="4">4 + 4</option><option value="5">5 + 5 · Major</option><option value="6">6 + 6</option><option value="7">7 + 7</option><option value="8">8 + 8</option><option value="9">9 + 9</option><option value="10">10 + 10</option></select></div>
+   <div class="dash-field"><label for="boBuffer">Breakout buffer</label><select id="boBuffer"><option value="0">0%</option><option value="0.5">0.5%</option><option value="1">1%</option></select></div>
+   <div class="dash-field"><label for="boVolume">Minimum BO candle volume × 20 average</label><input id="boVolume" type="number" min="0" max="100" step="0.5" value="0"></div>
+   <div class="dash-field"><label for="boFrom">Signal / backtest start</label><input type="date" id="boFrom"></div>
+   <div class="dash-field"><label for="boTo">Signal / backtest end</label><div class="dash-date"><input type="date" id="boTo"><button type="button" id="boLatest" class="small-btn">Latest</button></div></div>
+  </div>
+  <div class="market-cards momentum-cards"><div class="market-card" id="boMonitored"></div><div class="market-card" id="boBreakouts"></div><div class="market-card" id="boHighVol"></div><div class="market-card" id="boMulti"></div></div>
+  <div class="section" id="boCoverage"><p id="boWarning" class="section-foot"></p><div class="section-tools"><button type="button" id="boRetry" class="small-btn">Reload report</button><button type="button" id="boCollection" class="small-btn">Download collection settings JSON</button></div><p id="boCoverageNote" class="section-foot"></p></div>
+  <section class="section"><div class="section-heading"><div><h2>Top 20 · multi-timeframe breakout watchlist</h2><p id="boWatchSub"></p></div><button id="boWatchCsv" class="button">↓ Watchlist CSV</button></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Rank</th><th>Stock</th><th class="num">Period return</th><th class="num">Latest close</th><th>Hourly</th><th>Daily</th><th>Weekly</th><th>Monthly</th><th class="num">Daily RSI</th><th class="num">Weekly RSI</th><th class="num">Monthly RSI</th></tr></thead><tbody id="boWatchRows"></tbody></table></div>
+   <p class="section-foot">Each timeframe shows the latest qualifying signal date and state, or the most recent confirmed resistance. A prior breakout can be old: see its date. Unavailable candles are not counted as no breakout.</p>
+  </section>
+  <section class="section"><div class="section-heading"><div><h2>Breakout signal history</h2><p id="boSignalSub"></p></div><button id="boSignalCsv" class="button">↓ Signal CSV</button></div>
+   <div class="history-controls"><div class="dash-field"><label for="boStatus">Signal status</label><select id="boStatus"><option value="all">All</option><option value="Breakout">Breakout</option><option value="Retested">Retested</option><option value="Failed">Failed</option></select></div><div class="dash-field"><label for="boSearch">Search stock</label><input id="boSearch" type="search" placeholder="Symbol or company"></div><div class="dash-field"><label for="boPageSize">Rows per page</label><select id="boPageSize"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Timeframe</th><th>Top 20 rank / date</th><th>Swing high date</th><th class="num">Swing high</th><th>BO candle (IST)</th><th class="num">BO close</th><th class="num">BO %</th><th class="num">BO volume</th><th class="num">Previous 20 avg</th><th class="num">Volume ×</th><th>Retest date</th><th>Failure date</th><th>Status</th><th class="num">Latest close</th><th class="num">Since BO</th></tr></thead><tbody id="boSignalRows"></tbody></table></div>
+   <div class="section-tools"><button id="boPrev" class="small-btn">Previous</button><span id="boPageInfo"></span><button id="boNext" class="small-btn">Next</button></div>
+  </section>
+  <section class="section"><div class="section-heading"><div><h2>Paper trading &amp; historical backtest</h2><p id="boPaperSub"></p></div><button id="boTradeCsv" class="button">↓ Trade ledger CSV</button></div>
+   <div class="strategy-controls">
+    <div class="dash-field"><label for="boCapital">Initial capital (₹ per timeframe)</label><input id="boCapital" type="number" min="1000" max="100000000" value="100000"></div>
+    <div class="dash-field"><label for="boSlots">Maximum positions</label><input id="boSlots" type="number" min="1" max="20" value="5"></div>
+    <div class="dash-field"><label for="boStop">Stop loss (%) · 0 off</label><input id="boStop" type="number" min="0" max="99" step="0.5" value="5"></div>
+    <div class="dash-field"><label for="boTarget">Profit target (%) · 0 off</label><input id="boTarget" type="number" min="0" max="1000" step="0.5" value="10"></div>
+    <div class="dash-field"><label for="boFailExit">Exit on failed breakout</label><select id="boFailExit"><option value="on">Enabled</option><option value="off">Disabled</option></select></div>
+    <div class="dash-field"><label for="boFee">Estimated cost per side (%)</label><input id="boFee" type="number" min="0" max="10" step="0.05" value="0.15"></div>
+   </div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Timeframe</th><th class="num">Portfolio value</th><th class="num">Net return</th><th class="num">Closed trades</th><th class="num">Win rate</th><th class="num">Open positions</th><th class="num">Skipped / unfilled</th><th class="num">Realized P&amp;L</th><th class="num">Fees</th></tr></thead><tbody id="boPaperRows"></tbody></table></div>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Monthly paper-trade report</h2><p>Realized profit and trades by calendar month.</p></div><button id="boMonthlyCsv" class="button">↓ Monthly CSV</button></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Timeframe</th><th>Month</th><th class="num">Signals</th><th class="num">Buys</th><th class="num">Sells</th><th class="num">Net realized P&amp;L</th></tr></thead><tbody id="boMonthlyRows"></tbody></table></div>
+   <div class="section-heading" style="margin-top:16px"><div><h2>Paper trade ledger</h2><p id="boLedgerSub"></p></div></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Timeframe</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th>Exit / mark</th><th class="num">Exit / mark price</th><th class="num">Net P&amp;L</th><th class="num">Net return</th><th>Reason / status</th></tr></thead><tbody id="boTradeRows"></tbody></table></div>
+   <p class="section-foot">Independent cash-constrained portfolios, whole shares, vacancy allocation and estimated fees. Entries require historical Top 20 membership on the signal date (previous verified NSE session for hourly); historical ranking uses current index members and available raw NSE closing prices, not today's winners. Custom history ranks from your selected custom start against each signal date up to custom end. Pivots use completed candles; no intrabar stop execution. Gaps, corporate actions, incomplete OHLCV and changing membership can distort results, and fills/profits are not guaranteed. Paper trading only.</p>
+  </section>
+ </div>
+
 </section>
 
 <section id="analysisPage" hidden aria-labelledby="saTitle">
@@ -307,7 +351,7 @@
  </div>
 </section>
 
-<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v2.2</span></footer>
+<footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v2.3</span></footer>
 </main>
 <script id="nse-data" type="application/json">__NSE_EMBEDDED_DATA__</script>
 <script id="price-data" type="application/json">__NSE_PRICE_DATA__</script>

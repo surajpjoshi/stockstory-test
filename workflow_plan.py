@@ -4,7 +4,7 @@ from datetime import datetime,time,timedelta,timezone
 from pathlib import Path
 IST=timezone(timedelta(hours=5,minutes=30))
 HOURS=("10:20","11:20","12:20","13:20","14:20","15:20","15:35")
-MODES=("auto","daily","hourly","strategy","analysis","publish","full","replay")
+MODES=("auto","daily","hourly","strategy","analysis","publish","full","replay","breakout")
 def select_mode(event,mode,schedule,message):
     if mode not in MODES:raise ValueError("Unsupported refresh mode")
     if mode!="auto":return mode
@@ -12,6 +12,7 @@ def select_mode(event,mode,schedule,message):
     if event=="push":
         if "[backfill-rsi]" in message:return "full"
         if "[trailing-report]" in message:return "replay"
+        if "[swing-breakout]" in message:return "breakout"
         if "[pages-only]" in message:return "analysis" if "[stock-analysis]" in message else "publish"
     return "full"
 def scheduled_slot(now,mode):
@@ -39,7 +40,7 @@ def plan(event,mode,schedule,message,slot,historical,now,prior):
     h=mode in ("daily","full","hourly") and not duplicate
     s=(h or mode in ("strategy","replay")) and not duplicate
     a=(mode in ("daily","full","hourly","analysis")) and not duplicate
-    return {"mode":mode,"slot":slot,"key":key,"duplicate":duplicate,"daily":d,"hourly":h,"strategy":s,"momentum":s and mode not in ("hourly","replay"),"analysis":a,"historical":h and historical,"resume":h and mode!="hourly","publish":True}
+    return {"mode":mode,"slot":slot,"key":key,"duplicate":duplicate,"daily":d,"hourly":h,"strategy":s,"momentum":s and mode not in ("hourly","replay"),"analysis":a,"breakout":(a or mode in ("strategy","breakout")) and not duplicate,"historical":h and historical,"resume":h and mode!="hourly","publish":True}
 def main():
     p=Path("data/update_status.json");prior=json.loads(p.read_text()) if p.exists() else {}
     result=plan(os.getenv("EVENT_NAME","workflow_dispatch"),os.getenv("REQUEST_MODE","auto") or "auto",os.getenv("EVENT_SCHEDULE",""),os.getenv("COMMIT_MESSAGE",""),os.getenv("REQUEST_SLOT",""),os.getenv("HISTORICAL","false")=="true",datetime.now(IST),prior)

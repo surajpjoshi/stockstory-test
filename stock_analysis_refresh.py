@@ -59,8 +59,14 @@ def main():
         for future in as_completed([pool.submit(worker,x) for x in plan["stocks"]]):
             k,v=future.result();rows[k]=v
     state="unavailable" if not token else "partial" if any(v["errors"] for v in rows.values()) else "ready"
+    raw={"state":state,"asOf":now.isoformat(),"rows":rows}
+    # Reuse successful full OHLCV responses in Strategy 4 during the same
+    # coordinated workflow. This handoff is private and never staged or hosted.
+    handoff=ROOT/".breakout-cache"/"analysis-import.json"
+    handoff.parent.mkdir(parents=True,exist_ok=True)
+    handoff.write_text(json.dumps(raw,separators=(",",":")),encoding="utf-8")
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",suffix=".json",delete=False) as f:
-        json.dump({"state":state,"asOf":now.isoformat(),"rows":rows},f,separators=(",",":"));path=f.name
+        json.dump(raw,f,separators=(",",":"));path=f.name
     try:subprocess.run(["node","stock_analysis_report.js",path],cwd=ROOT,check=True)
     finally:Path(path).unlink(missing_ok=True)
 if __name__=="__main__":main()

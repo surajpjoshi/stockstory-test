@@ -105,6 +105,10 @@ def make_handler(controller):
                 try:self._reply(200,(controller.root/("nse-monitor.html" if path=="/nse-monitor.html" else "index.html")).read_bytes(),"text/html; charset=utf-8")
                 except OSError:self._json(503,{"error":"Dashboard is not generated. Run update_constituents.py first."})
                 return
+            if path=="/data/breakout_report.json":
+                try:self._reply(200,(controller.root/"data"/"breakout_report.json").read_bytes(),"application/json; charset=utf-8")
+                except OSError:self._json(404,{"error":"Breakout report not generated yet."})
+                return
             if path=="/favicon.ico":
                 self._reply(204,b"","image/x-icon");return
             self._json(404,{"error":"Not found."})

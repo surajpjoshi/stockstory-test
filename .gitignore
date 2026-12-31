@@ -4,3 +4,5 @@ __pycache__/
 .nse-update.lock
 
 .pullback-cache/
+
+.breakout-cache/

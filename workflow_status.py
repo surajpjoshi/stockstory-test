@@ -16,7 +16,7 @@ def status():
     pb=read("pullback_report.json",{});sa=read("stock_analysis_report.json",{});rows=list(sa.get("rows",{}).values())
     stamps=[r.get("hourly",{}).get("asOf") for r in rows if isinstance(r.get("hourly"),dict) and r["hourly"].get("asOf")]
     last=max(stamps,default=None)
-    stages={s:os.getenv(s.upper()+"_OUTCOME","skipped") for s in ("constituents","constituents_retry","prices","hourly","strategy","momentum","analysis")}
+    stages={s:os.getenv(s.upper()+"_OUTCOME","skipped") for s in ("constituents","constituents_retry","prices","hourly","strategy","momentum","analysis","breakout")}
     issues=[]
     for s,v in stages.items():
         if v=="failure" and not (s=="constituents" and stages["constituents_retry"]=="success"):issues.append(s+" failed")
@@ -24,6 +24,8 @@ def status():
         if sa.get("state")!="ready":issues.append("Stock Analysis: "+str(sa.get("state","missing")))
         if pb.get("state") in ("needs_token","authentication_required"):issues.append("Strategy hourly token unavailable")
         if pb.get("errors"):issues.append("Strategy hourly source reported errors")
+    bo=read("breakout_report.json",{})
+    if mode=="breakout" and stages["breakout"]=="success" and bo.get("state")!="ready":issues.append("Swing Breakout: "+str(bo.get("state","missing")))
     required=None;current=0
     if slot and mode in ("daily","hourly"):
         t=datetime.fromisoformat(slot).replace(tzinfo=IST)
@@ -36,7 +38,7 @@ def status():
                 if datetime.fromisoformat(stamp)>=required:current+=1
             except ValueError:pass
         if not rows or current<len(rows):issues.append("Hourly candle coverage incomplete")
-    entry={"mode":mode,"slot":slot or None,"state":"partial" if issues else "ready","issues":issues,"generated_at":datetime.now(IST).isoformat(),"nse_as_of":latest,"strategy_hourly_as_of":pb.get("hourly_as_of"),"strategy_state":pb.get("state"),"analysis_hourly_as_of":last,"analysis_state":sa.get("state"),"analysis_planned":len(rows),"hourly_current":current if required else None,"expected_hourly":required.isoformat() if required else None,"stages":stages,"run_id":os.getenv("GITHUB_RUN_ID")}
+    entry={"mode":mode,"slot":slot or None,"state":"partial" if issues else "ready","issues":issues,"generated_at":datetime.now(IST).isoformat(),"nse_as_of":latest,"strategy_hourly_as_of":pb.get("hourly_as_of"),"strategy_state":pb.get("state"),"analysis_hourly_as_of":last,"analysis_state":sa.get("state"),"analysis_planned":len(rows),"breakout_state":bo.get("state"),"breakout_generated_at":bo.get("generatedAt"),"breakout_coverage":bo.get("coverage"),"hourly_current":current if required else None,"expected_hourly":required.isoformat() if required else None,"stages":stages,"run_id":os.getenv("GITHUB_RUN_ID")}
     slots=old.get("slots",{})
     if key:
         slots[key]=entry

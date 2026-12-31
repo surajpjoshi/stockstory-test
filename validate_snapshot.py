@@ -130,3 +130,31 @@ if sa_path.exists():
     assert sa==json.loads(sa_path.read_text(encoding="utf-8"))
     assert len(sa["rows"])==sa["planned"]
 print("Stock Analysis report validated:",len(sa["rows"]),"unique ranked leaders")
+
+# Strategy 4 is a lazily loaded, derived event report, not the private raw candles.
+bo_path=ROOT/"data"/"breakout_report.json"
+if bo_path.exists():
+    assert bo_path.stat().st_size<90_000_000
+    bo=json.loads(bo_path.read_text(encoding="utf-8"))
+    assert bo["schema"]==1 and isinstance(bo["rows"],dict)
+    for key,row in bo["rows"].items():
+        assert re.fullmatch(r"IN[A-Z0-9]{10}",key)
+        for frame,f in row["frames"].items():
+            assert frame in ("hourly","daily","weekly","monthly")
+            for e in f["events"]:
+                assert e["pivot"]<e["time"] and e["price"]>e["level"]>0
+                assert 0<=e["entry"]<len(f["entries"])
+                assert f["entries"][e["entry"]]["time"]==e["time"]
+                assert e["volume"] is None or e["volume"]>=0
+                assert e["avg"] is None or e["avg"]>0
+                if e["retest"]:assert e["retest"]>e["time"]
+                if e["fail"]:assert e["fail"][0]>e["time"]
+            for entry in f["entries"]:
+                if entry["open"]:assert entry["open"][0]>=entry["time"] and entry["open"][1]>0
+                for x in entry["frontier"]:
+                    assert x[0]>=entry["time"] and x[1]>0
+                    if x[2]:assert x[2]>=x[0] and x[3]>0
+            for variant,ids in f["variants"].items():
+                assert re.fullmatch(r"(?:[1-9]|10)\|(?:0|0\.5|1)",variant)
+                assert len(ids)==len(set(ids)) and all(type(i)==int and 0<=i<len(f["events"]) for i in ids)
+    print("Swing Breakout validated:",len(bo["rows"]),"planned or historical leaders",bo["state"])

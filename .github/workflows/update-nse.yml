@@ -6,7 +6,7 @@ on:
       mode:
         description: "Select refresh mode"
         type: choice
-        options: [auto, daily, hourly, strategy, analysis, publish, full]
+        options: [auto, daily, hourly, strategy, analysis, breakout, publish, full]
         default: auto
       slot:
         description: "Optional scheduled slot in IST (YYYY-MM-DDTHH:MM)"
@@ -119,6 +119,13 @@ jobs:
         id: momentum
         continue-on-error: true
         run: python momentum_refresh.py --workers 5
+      - name: Restore private Swing Breakout OHLCV cache
+        if: steps.plan.outputs.breakout == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .breakout-cache/candles.json.gz
+          key: breakout-ohlcv-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: breakout-ohlcv-v1-
       - name: Stock Analysis Update — Top 20 technical indicators
         if: steps.plan.outputs.analysis == 'true'
         id: stock_analysis
@@ -126,6 +133,25 @@ jobs:
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
         run: python stock_analysis_refresh.py
+      - name: Swing Breakout Update — Top 20 multi-timeframe signals
+        if: steps.plan.outputs.breakout == 'true'
+        id: breakout
+        continue-on-error: true
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          REFRESH_MODE: ${{ steps.plan.outputs.mode }}
+        run: |
+          if [ "$REFRESH_MODE" = "breakout" ]; then
+            python breakout_refresh.py --max-requests 320
+          else
+            python breakout_refresh.py --max-requests 120
+          fi
+      - name: Save private Swing Breakout OHLCV cache
+        if: steps.plan.outputs.breakout == 'true' && hashFiles('.breakout-cache/candles.json.gz') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .breakout-cache/candles.json.gz
+          key: breakout-ohlcv-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Record refresh state and source freshness
         if: steps.plan.outputs.mode != 'publish'
         env:
@@ -140,6 +166,7 @@ jobs:
           STRATEGY_OUTCOME: ${{ steps.strategy.outcome }}
           MOMENTUM_OUTCOME: ${{ steps.momentum.outcome }}
           ANALYSIS_OUTCOME: ${{ steps.stock_analysis.outcome }}
+          BREAKOUT_OUTCOME: ${{ steps.breakout.outcome }}
         run: python workflow_status.py
       - name: Website Publishing — regenerate pages
         run: python update_constituents.py --render-only
@@ -150,7 +177,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/constituents.json index.html nse-monitor.html
-          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/update_status.json; do
+          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/breakout_report.json data/update_status.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if git diff --cached --quiet; then
@@ -181,6 +208,7 @@ jobs:
         run: |
           mkdir -p site
           cp index.html nse-monitor.html site/
+          if [ -f data/breakout_report.json ]; then mkdir -p site/data; cp data/breakout_report.json site/data/; fi
           if [ -f data/update_status.json ]; then cp data/update_status.json site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
