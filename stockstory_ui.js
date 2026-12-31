@@ -1038,11 +1038,14 @@ async function boLoad(refresh=false){
 function boStamp(t){return t?pbTime(t):"—"}
 function boVolumeLabel(e){if(!Number.isFinite(e.ratio))return "Unavailable";return e.ratio>=3?"Very high":e.ratio>=2?"High":e.ratio>=1.5?"Elevated":e.ratio>=1?"Moderate":"Below average"}
 function boMark(row,o){const d=engine.latestOnOrBefore(o.to),h=boReport?.rows?.[row.key]?.frames?.hourly?.mark;if(h?.time?.slice(0,10)<=o.to&&h.time.slice(0,10)>d)return h.price;return engine.history.stocks?.[row.key]?.closes?.[engine.dates.indexOf(d)]}
-function boStateCell(f,e,o){
+function boStateCell(f,e,o,frame,record){
  const td=node("td");if(!f?.mark){td.append(node("span","momentum-status bad","No candle data"));return td}
+ const expected=boReport?.freshness?.[frame]?.expected,latestView=o.to>=engine.latest,stale=latestView&&expected&&(f.mark.time.slice(0,10)!==expected||frame==="daily"&&record?.dailyVerified!==expected);
+ if(stale&&!e){td.append(node("span","momentum-status bad","Awaiting verified candle"),node("div","muted","Data "+boStamp(f.mark.time)));return td}
  if(e){const state=BO.visibleState(e,o.to);td.append(node("div","momentum-status "+(state==="Failed"?"bad":"good"),state),node("div","muted",boStamp(e.time)),node("div","muted",Number.isFinite(e.ratio)?e.ratio.toFixed(2)+"× volume":"Volume —"))}
  else {const level=f.levels?.[o.width];td.append(node("div","",level&&level.confirmed?.slice(0,10)<=o.to&&(o.mode!=="lower"||level.lower)?"Watch ₹"+numMoney(level.price):"No matching BO"),node("div","muted","Data "+boStamp(f.mark.time)))}
  if(e)td.append(node("div","muted","Data "+boStamp(f.mark.time)));
+ if(stale)td.append(node("span","momentum-status bad","Stale · awaiting "+dateLabel(expected)));
  return td;
 }
 function renderBO(){
@@ -1060,12 +1063,22 @@ function renderBO(){
  dashCard("boHighVol","High-volume breakouts",String(high.length),"Breakout candle ≥2× average","pos");
  dashCard("boMulti","Multi-timeframe",String(multi.length),"Signals in 2 or more selected timeframes","pos");
  const c=report.coverage||{};
+ const freshness=$("boFreshness");freshness.replaceChildren();
+ for(const [label,frame] of [["Verified NSE close","nse"],["Latest hourly candle","hourly"],["Daily OHLCV","daily"],["Last completed week","weekly"],["Last completed month","monthly"]]){
+   const card=node("div","market-card"),f=report.freshness?.[frame];
+   const verifiedNse=[...engine.dates].reverse().find(d=>engine.coverage[d]?.index==="ok"&&engine.coverage[d]?.stocks==="ok");
+   const expected=frame==="nse"?verifiedNse:frame==="hourly"?f?.latest:f?.expected;
+   const count=frame==="nse"?null:boWatch.filter(a=>{const r=report.rows?.[a.key];return expected&&(frame==="hourly"?r?.frames?.hourly?.mark?.time===expected:r?.frames?.[frame]?.mark?.time?.slice(0,10)===expected)&&(frame!=="daily"||r.dailyVerified===expected)}).length;
+   const verified=engine.latest&&engine.coverage[engine.latest]?.index==="ok"&&engine.coverage[engine.latest]?.stocks==="ok";
+   const detail=frame==="nse"?(verified?"Index and stock closes verified":"NSE data incomplete"):!expected?"Awaiting freshness report":count+" / "+boWatch.length+" selected stocks current"+(count===boWatch.length?"":" · pending candles");
+   card.append(node("div","market-card-label",label),node("div","market-card-value "+(frame==="nse"?verified?"pos":"neg":expected&&count===boWatch.length?"pos":"neg"),expected?(frame==="hourly"?boStamp(expected):dateLabel(expected)):"—"),node("div","market-card-detail",detail));freshness.append(card);
+ }
  $("boWarning").textContent=boLoading?"Loading verified breakout report…":boError||ranking.error||(!validDates?"Invalid dates.":("Source: "+(report.source||"OHLCV not connected")+" · "+(report.generatedAt?boStamp(report.generatedAt):"Awaiting first update")+" · "+(report.state||"unavailable").toUpperCase()+". Historical collection: "+(c.daily_checked??0)+"/"+(c.planned_daily??0)+" daily histories; "+(c.pending_hourly_ranges??"—")+" hourly ranges pending. Results are provisional until complete."));
  $("boCoverageNote").textContent="Current ranking uses "+(ranking.range?dateLabel(ranking.range.base)+" → "+dateLabel(ranking.range.end):"available endpoints")+". "+(boWatch.length-covered)+" selected stock(s) lack daily OHLCV; "+(boWatch.length-hrs)+" lack hourly data. Custom periods and My Stocks are calculated locally; only historical eligibility under server-configured selections is collected and published. To enable missing symbols or a new custom window, download collection settings and replace breakout_config.json in the repository, then run the Swing Breakout Update. The browser cannot transmit saved My Stocks to the private collector automatically.";
  $("boWatchSub").textContent=boWatch.length+" gainers · "+(ranking.priced??0)+"/"+assets.length+" priced · latest qualifying signal through "+dateLabel(o.to);
  const body=$("boWatchRows");body.replaceChildren();
  for(const a of boWatch){const record=report.rows?.[a.key],m=byKey.get(a.key)||new Map(),tr=node("tr");tr.append(momCell(a.rank,"num"),momStockCell({symbol:a.label,company:a.company}),momCell(percent(a.change),"num "+sign(a.change)),momCell(numMoney(boMark(a,o)),"num"));
-   for(const f of BO.FRAMES){const td=boStateCell(record?.frames?.[f],m.get(f),o);if(o.frame!=="all"&&o.frame!==f){td.replaceChildren(node("span","","Not selected"))}tr.append(td)}
+   for(const f of BO.FRAMES){const td=boStateCell(record?.frames?.[f],m.get(f),o,f,record);if(o.frame!=="all"&&o.frame!==f){td.replaceChildren(node("span","","Not selected"))}tr.append(td)}
    const hr=record?.frames?.hourly;tr.append(momCell(hr?.mark?.time?.slice(0,10)<=o.to?saNum(hr.rsi):"—","num"));for(const f of ["daily","weekly","monthly"])tr.append(momCell(saNum(engine.stockRSI(a,f,engine.latestOnOrBefore(o.to)).value),"num"));body.append(tr)}
  if(!boWatch.length)historyEmpty(body,12,ranking.error||"No positive gainers with verified ranking endpoints.");
  $("boWatchCsv").disabled=!boWatch.length;

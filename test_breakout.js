@@ -34,3 +34,12 @@ const wb=wd.map((d,i)=>({day:d,time:d+"T15:30:00+05:30",openTime:d+"T09:15:00+05
 const weekly=B.aggregate(wb,"weekly",we,"2026-01-13T16:00:00+05:30");
 assert.equal(weekly.length,1);assert.equal(weekly[0].volume,500);assert.equal(weekly[0].high,114);assert.equal(weekly[0].low,90);assert.equal(weekly[0].close,109);assert.equal(weekly[0].nextOpen[0],"2026-01-12T09:15:00+05:30");
 console.log("Weekly aggregation, rejection of unfinished week, summed BO volume and next period verified opening passed.");
+
+// A same-day 404 cannot confirm a month end; only a verified closing candle can.
+const dec=["2026-12-28","2026-12-29","2026-12-30"],dc=Object.fromEntries(dec.map(d=>[d,{index:"ok",stocks:"ok"}]));dc["2026-12-31"]={index:"missing"};
+const de={dates:dec,earliest:"2026-12-28",latest:dec.at(-1),coverage:dc,covered:()=>true};
+const db=dec.map((d,i)=>({day:d,time:d+"T15:30:00+05:30",openTime:d+"T09:15:00+05:30",open:100,high:110,low:90,close:105,volume:100,segment:1,cont:i>0}));
+assert.equal(B.expectedPeriodDate("monthly",de,"2026-12-31T17:00:00+05:30"),null);assert.equal(B.aggregate(db,"monthly",de,"2026-12-31T17:00:00+05:30").length,0);
+// Verified end of December is recognized; Thursday does not close the week.
+dec.push("2026-12-31");de.latest=dec.at(-1);dc[de.latest]={index:"ok",stocks:"ok"};assert.equal(B.expectedPeriodDate("monthly",de,"2026-12-31T20:00:00+05:30"),"2026-12-31");assert.equal(B.expectedPeriodDate("weekly",de,"2026-12-31T20:00:00+05:30"),null);
+console.log("Missing month-end archive remains unconfirmed until the final NSE session is verified.");

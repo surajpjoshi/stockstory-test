@@ -68,7 +68,7 @@ def parse_index_report(raw,day,catalog):
         if value is not None:closes[mapped[key]]=value
     if len(closes)<10:raise ValueError("Index report contains too few recognized monitored indices")
     return closes
-def parse_bhavcopy(raw,day,extra_series=()):
+def parse_bhavcopy(raw,day,extra_series=(),include_ohlc=False):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         files=[x for x in z.infolist() if x.filename.lower().endswith(".csv") and not x.is_dir()]
         if len(files)!=1 or files[0].file_size>30_000_000:raise ValueError("Unexpected Bhavcopy archive")
@@ -90,6 +90,8 @@ def parse_bhavcopy(raw,day,extra_series=()):
         existing=selected.get(key)
         if existing and existing[0]<=rank:continue
         selected[key]=(rank,{"symbol":symbol,"isin":isin,"series":series,"company":(r.get("FinInstrmNm") or "").strip(),"close":value,"volume":volume_value(r.get("TtlTradgVol"))})
+        if include_ohlc:
+            selected[key][1].update(open=close_value(r.get("OpnPric")),high=close_value(r.get("HghPric")),low=close_value(r.get("LwPric")))
     if len(selected)<100:raise ValueError("Bhavcopy has too few eligible securities")
     return {k:v[1] for k,v in selected.items()}
 def fetch_day(day,catalog,extra_series):

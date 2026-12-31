@@ -45,11 +45,12 @@ class PriceTests(unittest.TestCase):
         h=merge(h,[result("2026-12-28",None)])
         self.assertEqual(h["volumes"]["ISIN"],[100,300,0])
     def test_bhavcopy_price_series(self):
-        out=io.StringIO();w=csv.writer(out);w.writerow(["TradDt","ISIN","TckrSymb","SctySrs","ClsPric","FinInstrmNm","TtlTradgVol"])
-        for i in range(110):w.writerow(["2026-12-28",f"ISIN{i}",f"SYM{i}","EQ",100+i,f"Stock {i}",1000+i])
-        w.writerow(["2026-12-28","ISIN0","SYM0","BE",200,"Test",9999])
+        out=io.StringIO();w=csv.writer(out);w.writerow(["TradDt","ISIN","TckrSymb","SctySrs","ClsPric","FinInstrmNm","TtlTradgVol","OpnPric","HghPric","LwPric"])
+        for i in range(110):w.writerow(["2026-12-28",f"ISIN{i}",f"SYM{i}","EQ",100+i,f"Stock {i}",1000+i,99+i,102+i,98+i])
+        w.writerow(["2026-12-28","ISIN0","SYM0","BE",200,"Test",9999,199,202,198])
         b=io.BytesIO()
         with zipfile.ZipFile(b,"w") as z:z.writestr("bhav.csv",out.getvalue())
         records=parse_bhavcopy(b.getvalue(),date(2026,12,28))
+        self.assertEqual(parse_bhavcopy(b.getvalue(),date(2026,12,28),include_ohlc=True)["ISIN0"]["high"],102);self.assertNotIn("high",records["ISIN0"]);
         self.assertEqual(len(records),110);self.assertEqual(records["ISIN0"]["close"],100);self.assertEqual(records["ISIN0"]["volume"],1000)
 if __name__=="__main__":unittest.main()

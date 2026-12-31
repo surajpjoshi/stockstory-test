@@ -82,6 +82,15 @@ def prepare(now,mode,configured):
             photos+=1;item.update(chart=True,event=event,outcome=outcome,photo_test=photo_test)
         out.append(item)
         return True
+    # Operational notice only, independent of trading-alert type preferences.
+    # The same delivery ledger suppresses duplicate alerts on recurring runners.
+    if mode=="daily" and os.getenv("FINAL_DAILY_RETRY")=="true" and configured["telegram"] and cfg.get("telegram",True):
+        update=read(Path("data/update_status.json"),{}).get("last",{})
+        day=now.date().isoformat();slot=day+"T21:00"
+        if update.get("slot")==slot and not update.get("eod_ready"):
+            reasons=[str(x) for x in update.get("issues",[]) if "NSE" in str(x) or "Breakout" in str(x) or "prices failed" in str(x) or "breakout failed" in str(x)]
+            last=update.get("nse_as_of") or "unavailable"
+            reserve("telegram","refresh-status:"+day,"Stock Story data refresh delayed",f"Stock Story · Data refresh delayed\n{day} · final 21:00 IST retry completed\nLatest verified NSE close: {last}\n"+"; ".join(reasons or ["Current NSE or breakout candles not verified"])+"\nA market holiday or provider delay may be the cause. No missing candle is assumed.\n"+SITE)
     test=mode=="alert-test"
     if test:
         for ch in ("telegram","email"):

@@ -23,6 +23,14 @@ function hourlyBars(raw,engine,asOf){
  for(let i=0;i<bars.length;i++){const b=bars[i],a=bars[i-1],p=pos.get(b.day);b.cont=!!a&&(b.day===a.day?b.slot===a.slot+1:a.slot===6&&b.slot===0&&(p!==undefined?engine.dates[p-1]===a.day&&engine.covered(a.day,b.day):b.day>engine.latest&&a.day===engine.latest&&E.dayDiff(a.day,b.day)<=4));if(!b.cont)segment++;b.segment=segment}
  return bars;
 }
+function periodCutoff(d,frame){let cutoff=endOf(d,frame);while([0,6].includes(new Date(cutoff+"T00:00:00Z").getUTCDay()))cutoff=E.shiftDays(cutoff,-1);return cutoff}
+function expectedPeriodDate(frame,engine,asOf){
+ if(frame==="daily")return engine.latest;
+ // A missing same-day index report is not proof of a market holiday. If a
+ // holiday ends a week/month, wait for a subsequent verified trading session.
+ for(let i=engine.dates.length-1;i>=0;i--){const d=engine.dates[i],cutoff=periodCutoff(d,frame);if(engine.latest>=cutoff&&day(asOf)>=cutoff&&Date.parse(asOf)>=Date.parse(stamp(cutoff))&&engine.covered(d,cutoff))return d}
+ return null;
+}
 function aggregate(bars,frame,engine,asOf){
  const key=d=>frame==="weekly"?week(d):d.slice(0,7),groups=new Map(),pos=new Map(engine.dates.map((d,i)=>[d,i]));
  for(const b of bars){const k=key(b.day);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b)}
@@ -30,14 +38,14 @@ function aggregate(bars,frame,engine,asOf){
  const keys=[...groups.keys()];
  for(let i=0;i<keys.length;i++){
    const k=keys[i],xs=groups.get(k),first=xs[0],last=xs.at(-1);
-   let cutoff=endOf(last.day,frame);while([0,6].includes(new Date(cutoff+"T00:00:00Z").getUTCDay()))cutoff=E.shiftDays(cutoff,-1);
+   const cutoff=periodCutoff(last.day,frame);
    // Once a subsequent period is present the preceding period is closed.
    // For the latest period require the verified NSE calendar through its end.
-   const done=i<keys.length-1||day(asOf)>=cutoff&&Date.parse(asOf)>=Date.parse(stamp(cutoff))&&engine.covered(last.day,cutoff);
+   const done=i<keys.length-1||engine.latest>=cutoff&&day(asOf)>=cutoff&&Date.parse(asOf)>=Date.parse(stamp(cutoff))&&engine.covered(last.day,cutoff);
    const start=frame==="weekly"?k:k+"-01";
    let complete=xs.every(x=>x.segment===first.segment);
    if(first.day>=engine.earliest){
-     const expected=engine.dates.filter(d=>d>=start&&d<=cutoff);complete=complete&&expected.length===xs.length&&expected.every((d,j)=>d===xs[j].day);
+     const expected=engine.dates.filter(d=>d>=start&&d<=cutoff);complete=complete&&engine.covered(start,cutoff)&&expected.length===xs.length&&expected.every((d,j)=>d===xs[j].day);
    }else if(i===0)complete=false; // do not treat a partial first provider period as a complete candle
    if(!done||!complete){prev=null;continue}
    const adjacent=!!prev&&first.cont&&prev.last.day===bars[bars.indexOf(first)-1]?.day&&first.segment===prev.last.segment;
@@ -149,5 +157,5 @@ function simulate(rows,engine,opts,frame){
  const equity=open.every(t=>valid(t.markPrice))?cash+open.reduce((s,t)=>s+t.qty*t.markPrice,0):null,realized=trades.reduce((s,t)=>s+t.net,0);
  return {frame,capital:cash0,equity,ret:finite(equity)?(equity/cash0-1)*100:null,cash,fees,signals,skipped,noFill,closed:trades.length,win:trades.length?100*trades.filter(t=>t.net>0).length/trades.length:null,realized,trades,open,monthly:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month))};
 }
-return {FRAMES,PERIODS,WIDTHS,BUFFERS,START,variant,dailyBars,hourlyBars,aggregate,derive,leaders,ranker,plan,signalRows,visibleState,simulate};
+return {FRAMES,PERIODS,WIDTHS,BUFFERS,START,variant,dailyBars,hourlyBars,aggregate,expectedPeriodDate,derive,leaders,ranker,plan,signalRows,visibleState,simulate};
 });

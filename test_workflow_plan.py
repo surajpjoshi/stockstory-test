@@ -27,6 +27,18 @@ class TestPlans(unittest.TestCase):
         x=self.p(event="push",msg="[pages-only] [swing-breakout]");self.assertEqual(x["mode"],"breakout");self.assertTrue(x["breakout"] and x["publish"]);self.assertFalse(any(x[k] for k in ("daily","hourly","strategy","analysis","momentum")))
         self.assertTrue(self.p(mode="hourly",slot="2026-12-30T15:35")["breakout"])
         self.assertFalse(self.p(mode="publish")["breakout"])
+    def test_evening_retries(self):
+        now=datetime(2026,12,31,21,10,tzinfo=IST)
+        for cron,clock in [("45 11 * * 1-5","17:15"),("30 12 * * 1-5","18:00"),("30 13 * * 1-5","19:00"),("30 14 * * 1-5","20:00"),("30 15 * * 1-5","21:00")]:
+            x=plan("schedule","auto",cron,"","",False,now,{})
+            self.assertEqual(x["slot"],"2026-12-31T"+clock);self.assertTrue(x["daily"]);self.assertEqual(x["final_daily"],clock=="21:00")
+        slot="2026-12-31T21:00"
+        ready={"last":{"nse_as_of":"2026-12-31","eod_ready":True,"state":"partial"}}
+        x=plan("workflow_dispatch","daily","","",slot,False,now,ready);self.assertTrue(x["duplicate"]);self.assertFalse(x["daily"] or x["final_daily"])
+        stale={"last":{"nse_as_of":"2026-12-30","eod_ready":True},"slots":{"daily|2026-12-31T20:00":{"state":"partial"}}}
+        x=plan("workflow_dispatch","daily","","",slot,False,now,stale);self.assertTrue(x["daily"] and x["final_daily"])
+        stale["slots"]["daily|"+slot]={"state":"partial"}
+        self.assertTrue(plan("workflow_dispatch","daily","","",slot,False,now,stale)["duplicate"])
     def test_invalid_slot(self):
         with self.assertRaises(ValueError):self.p(mode="hourly",slot="2026-12-30T15:40")
 if __name__=="__main__":unittest.main()

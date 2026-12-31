@@ -49,6 +49,21 @@ class AlertTests(unittest.TestCase):
                 cfg["notification_types"]=["FAILED BREAKOUT"];self.assertEqual([e["id"] for e in a.eligible(feed,now,cfg)],["failure"])
                 cfg["notification_types"]=[];self.assertEqual(a.eligible(feed,now,cfg),[])
             finally:os.chdir(old)
+    def test_final_daily_notice(self):
+        old=os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                now=datetime(2026,12,31,21,10,tzinfo=a.IST);configured={"telegram":True,"email":False}
+                a.write(a.FEED,{"session":"2026-12-31","config":{"telegram":True,"notification_types":[]}})
+                entry={"slot":"2026-12-31T21:00","eod_ready":False,"nse_as_of":"2026-12-30","issues":["NSE close not yet current"]}
+                a.write(Path("data/update_status.json"),{"last":entry})
+                with patch.dict(os.environ,{"FINAL_DAILY_RETRY":"false"}):a.prepare(now,"daily",configured);self.assertFalse(a.read(a.OUTBOX,[]))
+                with patch.dict(os.environ,{"FINAL_DAILY_RETRY":"true"}):
+                    a.prepare(now,"daily",configured);out=a.read(a.OUTBOX,[]);self.assertEqual(len(out),1);self.assertIn("final 21:00",out[0]["body"]);self.assertNotIn("chart",out[0])
+                    a.prepare(now,"daily",configured);self.assertFalse(a.read(a.OUTBOX,[]))
+                    entry["eod_ready"]=True;a.write(Path("data/update_status.json"),{"last":entry});a.prepare(now,"daily",configured);self.assertFalse(a.read(a.OUTBOX,[]))
+            finally:os.chdir(old)
     def test_missing_secrets(self):
         with patch.dict(os.environ,{},clear=True):self.assertEqual(a.setting(),{"telegram":False,"email":False})
 if __name__=="__main__":unittest.main()

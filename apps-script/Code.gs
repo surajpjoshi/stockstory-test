@@ -1,5 +1,5 @@
 /**
- * Stock Story scheduler v2.1.1 — Google Apps Script scheduler.
+ * Stock Story scheduler v2.8 — Google Apps Script scheduler.
  * Put a repository-scoped fine-grained GitHub token in Script Properties:
  * GITHUB_TOKEN (Actions: read/write; Contents: read). Keep this project private.
  * Do not place credentials in this file or in logs.
@@ -9,7 +9,7 @@ const SS = Object.freeze({
   branch: 'master',
   timezone: 'Asia/Kolkata',
   hourly: ['10:20','11:20','12:20','13:20','14:20','15:20','15:35'],
-  daily: '16:45',
+  daily: ['16:45','17:15','18:00','19:00','20:00','21:00'],
   handlers: {daily:'nse-daily.yml',hourly:'hourly-candles.yml',strategy:'strategy-update.yml',analysis:'stock-analysis.yml',publish:'website-publishing.yml'},
   maxAttempts: 2,
   retryMinutes: 10,
@@ -36,7 +36,7 @@ function fetchWithRetry_(url,options) {
 function gh_(method, path, body, raw) {
   const token = (PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN')||'').trim();
   if (!token) throw new Error('Set GITHUB_TOKEN in Project Settings > Script properties.');
-  const options = {method:method, headers:{Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'StockStory-AppsScript/2.1.1'},muteHttpExceptions:true,followRedirects:false};
+  const options = {method:method, headers:{Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'StockStory-AppsScript/2.8'},muteHttpExceptions:true,followRedirects:false};
   if (body) {options.contentType='application/json';options.payload=JSON.stringify(body);}
   const response=fetchWithRetry_('https://api.github.com/repos/'+SS.repository+path,options);
   const code=response.getResponseCode();
@@ -58,7 +58,7 @@ function testNetwork(){
   ];
   for(const [name,url] of targets){
     try{
-      const r=UrlFetchApp.fetch(url,{method:'get',muteHttpExceptions:true,followRedirects:false,headers:{Accept:'application/vnd.github+json','User-Agent':'StockStory-AppsScript/2.1.1'}});
+      const r=UrlFetchApp.fetch(url,{method:'get',muteHttpExceptions:true,followRedirects:false,headers:{Accept:'application/vnd.github+json','User-Agent':'StockStory-AppsScript/2.8'}});
       console.log(name+': HTTP '+r.getResponseCode()+' (network reachable)');
     }catch(e){console.error(name+': no HTTP response; network/transport unavailable.');}
   }
@@ -69,7 +69,8 @@ function due_(now) {
   const clock=Utilities.formatDate(now,SS.timezone,'HH:mm');
   const day=new Date(date+'T00:00:00Z').getUTCDay();
   if(day===0||day===6||clock<'10:20')return null;
-  if(clock>=SS.daily)return {mode:'daily',slot:date+'T'+SS.daily};
+  const evening=SS.daily.filter(t=>t<=clock).pop();
+  if(evening)return {mode:'daily',slot:date+'T'+evening};
   const time=SS.hourly.filter(t=>t<=clock).pop();
   return time?{mode:'hourly',slot:date+'T'+time}:null;
 }
@@ -113,7 +114,7 @@ function schedulerTick() {
     if(runs.some(r=>r.status!=='completed')){console.log('Waiting for active Stock Story workflow.');return;}
     const ledger=ledger_(),entries=ledger.slots||{},id=due.mode+'|'+due.slot;
     // If a later successful refresh covers this slot, no extra data fetch is needed.
-    const ready=Object.entries(entries).filter(([k,v])=>k.startsWith(due.mode+'|')&&k>=id&&v.state==='ready').sort((a,b)=>b[0].localeCompare(a[0]))[0];
+    const ready=due.mode==='daily'?[...Object.entries(entries),['last',ledger.last||{}]].filter(([k,v])=>v.eod_ready===true&&v.nse_as_of===due.slot.slice(0,10)).sort((a,b)=>String(b[1].generated_at||'').localeCompare(String(a[1].generated_at||'')))[0]:Object.entries(entries).filter(([k,v])=>k.startsWith(due.mode+'|')&&k>=id&&v.state==='ready').sort((a,b)=>b[0].localeCompare(a[0]))[0];
     if(ready){
       const runId=ready[1].run_id;
       const run=runs.find(r=>String(r.id)===String(runId))||(runId?gh_('get','/actions/runs/'+encodeURIComponent(runId)):null);
@@ -123,7 +124,8 @@ function schedulerTick() {
     const priorRuns=runs.filter(r=>r.display_title===title);
     const local=JSON.parse(p.getProperty(key)||'{"attempts":0,"last":0}');
     const attempts=Math.max(local.attempts,priorRuns.length);
-    if(attempts>=SS.maxAttempts){console.warn('Retry limit reached for '+id+'; inspect update_status.json / Actions.');return;}
+    if(due.mode==='daily'&&due.slot.slice(-5)!=='16:45'&&entries[id]){console.log('Evening slot attempted; next slot retries if needed.');return;}
+    if(attempts>=(due.mode==='daily'&&due.slot.slice(-5)!=='16:45'?1:SS.maxAttempts)){console.warn('Retry limit reached for '+id+'; inspect update_status.json / Actions.');return;}
     const now=Date.now(),lastRemote=Math.max(0,...priorRuns.map(r=>Date.parse(r.created_at)||0));
     const latestAttempt=Math.max(local.last||0,lastRemote);
     if(latestAttempt&&now-latestAttempt<SS.retryMinutes*60*1000)return;

@@ -11,6 +11,13 @@ on:
     - cron: '2 10 * * 1-5'
     - cron: '15 10 * * 1-5'
     - cron: '35 11 * * 1-5'
+    # Evening retries remain enabled for either scheduler; the coordinator skips
+    # market downloads as soon as current NSE and breakout freshness are verified.
+    - cron: '45 11 * * 1-5'
+    - cron: '30 12 * * 1-5'
+    - cron: '30 13 * * 1-5'
+    - cron: '30 14 * * 1-5'
+    - cron: '30 15 * * 1-5'
 permissions:
   contents: write
   actions: read
@@ -20,6 +27,7 @@ jobs:
   refresh:
     if: >-
       github.event_name != 'schedule' ||
+      contains(fromJSON('["45 11 * * 1-5","30 12 * * 1-5","30 13 * * 1-5","30 14 * * 1-5","30 15 * * 1-5"]'), github.event.schedule) ||
       (vars.APPS_SCRIPT_PRIMARY != 'true' && contains(fromJSON('["15 11 * * 1-5","50 4-9 * * 1-5","5 10 * * 1-5"]'), github.event.schedule)) ||
       (vars.APPS_SCRIPT_PRIMARY == 'true' && contains(fromJSON('["5 5-9 * * 1-5","2 10 * * 1-5","15 10 * * 1-5","35 11 * * 1-5"]'), github.event.schedule))
     uses: ./.github/workflows/update-nse.yml

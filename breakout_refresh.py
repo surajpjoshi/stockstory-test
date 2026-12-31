@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor,as_completed
 from urllib.parse import quote
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
+from update_prices import get_file,parse_bhavcopy,ARCHIVE
 ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/".breakout-cache"/"candles.json.gz"
 IMPORT=CACHE.parent/"analysis-import.json"
@@ -37,6 +38,56 @@ def merge(old,new):
         x=normalize(c)
         if x:out[x[0]]=x
     return [out[k] for k in sorted(out)]
+def merge_daily(old,new,protected=()):
+    protected=set(protected);out={}
+    for raw in old or []:
+        c=normalize(raw)
+        if c:c[0]=c[0][:10]+"T00:00:00+05:30";out[c[0][:10]]=c
+    for raw in new or []:
+        c=normalize(raw)
+        if c and c[0][:10] not in protected:
+            c[0]=c[0][:10]+"T00:00:00+05:30";out[c[0][:10]]=c
+    return [out[d] for d in sorted(out)]
+def aligned_candle(row,key,day,history,positions):
+    i=positions.get(day);closes=history.get("stocks",{}).get(key,{}).get("closes",[])
+    if i is None or i>=len(closes) or history.get("coverage",{}).get(day,{}).get("stocks")!="ok":return False
+    close=closes[i]
+    if not isinstance(close,(int,float)) or not math.isfinite(close) or close<=0:return False
+    for raw in reversed(row.get("daily",[])):
+        if raw[0][:10]<day:break
+        if raw[0][:10]!=day:continue
+        c=normalize(raw)
+        if c and c[5] is not None and abs(c[4]-close)<=max(.06,close*.002):return True
+    return False
+def official_candle(key,entry,day,history,positions):
+    if entry.get("isin")!=key or history.get("coverage",{}).get(day,{}).get("index")!="ok":return None
+    c=normalize([day+"T00:00:00+05:30",entry.get("open"),entry.get("high"),entry.get("low"),entry.get("close"),entry.get("volume")])
+    if not c or not aligned_candle({"daily":[c]},key,day,history,positions):return None
+    close=history["stocks"][key]["closes"][positions[day]]
+    # Official data must match the archived NSE close, not merely be near it.
+    if abs(c[4]-close)>max(.01,close*1e-8):return None
+    return c
+def import_nse(rows,stock_by,current,history,end,positions):
+    # One official archive per needed day, shared by the full leader union.
+    # Repair at most the five latest verified sessions; older history stays cached.
+    dates=[d for d in history.get("dates",[]) if d<=str(end) and all(history.get("coverage",{}).get(d,{}).get(x)=="ok" for x in ("index","stocks"))][-5:]
+    series={r.get("series") for r in history.get("stocks",{}).values() if r.get("series")}
+    count=0;attempts=0;errors=0
+    for day in reversed(dates):
+        if not any((not aligned_candle(rows.get(k,{}),k,day,history,positions) or day==str(end) and day not in rows.get(k,{}).get("nse_days",[])) for k in current):continue
+        attempts+=1
+        try:
+            raw=get_file(ARCHIVE+"/content/cm/BhavCopy_NSE_CM_0_0_0_"+day.replace("-","")+"_F_0000.csv.zip")
+            if raw is None:raise ValueError("NSE archive unavailable")
+            entries=parse_bhavcopy(raw,date.fromisoformat(day),series,include_ohlc=True)
+            for key in stock_by:
+                c=official_candle(key,entries.get(key,{}),day,history,positions)
+                if c is None:continue
+                r=rows.setdefault(key,{})
+                r["daily"]=merge_daily(r.get("daily",[]),[c]);r["nse_days"]=sorted(set(r.get("nse_days",[]))|{day});count+=1
+        except Exception as exc:
+            errors+=1;print("NSE OHLCV",day,type(exc).__name__,flush=True)
+    return count,attempts,errors
 def years_before(end):
     return end-timedelta(days=1461)
 def chunks(start,end):
@@ -71,6 +122,9 @@ def main():
         plan=json.loads(plan_file.read_text(encoding="utf-8"))
     now=datetime.now(IST);today=now.date();end=date.fromisoformat(plan["asOf"]) if plan["asOf"] else today
     stock_by={x["key"]:x for x in plan["stocks"]};cache=load();rows=cache["rows"];done=cache["chunks"]
+    history=json.loads((ROOT/"data/price_history.json").read_text());positions={d:i for i,d in enumerate(history.get("dates",[]))}
+    current=[x for x in plan["stocks"] if x["current"]]
+    current_keys=[x["key"] for x in current]
     # Reuse full OHLCV already obtained by the existing hourly Stock Analysis.
     # Only retain the intersection with this strategy's Top 20 leader plan.
     if IMPORT.exists():
@@ -80,13 +134,19 @@ def main():
                 if key not in stock_by:continue
                 r=rows.setdefault(key,{})
                 for frame in ("daily","hourly"):
-                    if u.get(frame):r[frame]=merge(r.get(frame,[]),u[frame])
-                if u.get("daily"):r["daily_checked"]=str(end)
+                    if u.get(frame):r[frame]=merge_daily(r.get(frame,[]),u[frame],r.get("nse_days",[])) if frame=="daily" else merge(r.get(frame,[]),u[frame])
+                if u.get("daily"):r["daily_history_requested"]=True
                 if u.get("hourly") and source_date==str(today):
                     r["live_checked"]=raw.get("asOf")
                     # Do not claim coverage for missing/unverified dates; the
                     # derived report explicitly tracks gaps in the observations.
         finally:IMPORT.unlink(missing_ok=True)
+    nse_count,nse_attempts,nse_errors=import_nse(rows,stock_by,current_keys,history,end,positions)
+    for k in stock_by:
+        r=rows.setdefault(k,{})
+        if aligned_candle(r,k,str(end),history,positions):r["daily_checked"]=str(end)
+        else:r.pop("daily_checked",None)
+    save(cache)
     token=os.getenv("UPSTOX_ACCESS_TOKEN","").strip();stop=threading.Event();lock=threading.Lock();next_at=0.0
     errors=[];requests=0;budget=max(1,min(600,a.max_requests))
     def get(url):
@@ -123,20 +183,23 @@ def main():
                     if error!="RuntimeError":errors.append(key+" "+frame+" "+error)
                     continue
                 kind="hourly" if frame=="intraday" else frame
-                r[kind]=merge(r.get(kind,[]),data)
+                r[kind]=merge_daily(r.get(kind,[]),data,r.get("nse_days",[])) if kind=="daily" else merge(r.get(kind,[]),data)
                 if frame=="daily":
-                    if data:r["daily_checked"]=str(end)
+                    if data:r["daily_history_requested"]=True
+                    if aligned_candle(r,key,str(end),history,positions):r["daily_checked"]=str(end)
+                    else:r.pop("daily_checked",None)
                 elif frame=="hourly":done.setdefault(key,[]).append([left,right])
                 else:r["live_checked"]=now.isoformat()
         save(cache)
-    current=[x for x in plan["stocks"] if x["current"]]
     # Prioritize today's real candles for the current leader union.
     first_jobs=[];daily_jobs=[];history_jobs=[]
     yesterday=today-timedelta(days=1)
     for item in plan["stocks"]:
         k=item["key"];r=rows.setdefault(k,{})
-        if r.get("daily_checked")!=str(end):
-            old=r.get("daily",[]);start=years_before(end) if not old else max(years_before(end),date.fromisoformat(old[-1][0][:10])-timedelta(days=7))
+        old=r.get("daily",[])
+        need_history=not r.get("daily_history_requested") and (len(old)<30 or old[0][0][:10]>str(end-timedelta(days=90)))
+        if r.get("daily_checked")!=str(end) or need_history:
+            start=years_before(end) if need_history or not old else max(years_before(end),date.fromisoformat(old[-1][0][:10])-timedelta(days=7))
             target=(k,"daily",str(start),str(end))
             (first_jobs if item["current"] else daily_jobs).append(target)
         if item["current"]:
@@ -161,11 +224,11 @@ def main():
     pending=sum(not covered(done.get(j[0],[]),j[2],j[3]) for j in history_jobs)
     daily_complete=sum(bool(rows.get(x["key"],{}).get("daily_checked")==str(end)) for x in plan["stocks"])
     current_hourly=sum(bool(rows.get(x["key"],{}).get("hourly")) for x in current)
-    coverage={"planned_daily":len(stock_by),"current_daily":sum(rows.get(x["key"],{}).get("daily_checked")==str(end) for x in current),"daily_checked":daily_complete,"current_hourly":current_hourly,"current_count":len(current),"pending_hourly_ranges":pending,"requests":requests,"errors":len(errors)}
-    state="needs_token" if not token else "partial" if errors or pending or daily_complete<len(stock_by) or current_hourly<len(current) else "ready"
+    coverage={"planned_daily":len(stock_by),"current_daily":sum(rows.get(x["key"],{}).get("daily_checked")==str(end) for x in current),"daily_checked":daily_complete,"current_hourly":current_hourly,"current_count":len(current),"pending_hourly_ranges":pending,"requests":requests,"errors":len(errors),"nse_ohlcv_candles":nse_count,"nse_ohlcv_requests":nse_attempts,"nse_ohlcv_errors":nse_errors,"nse_current_daily":sum(str(end) in rows.get(k,{}).get("nse_days",[]) and aligned_candle(rows.get(k,{}),k,str(end),history,positions) for k in current_keys)}
+    state="needs_token" if not token else "partial" if errors or nse_errors or pending or daily_complete<len(stock_by) or current_hourly<len(current) else "ready"
     print("BREAKOUT COLLECTION",state,json.dumps(coverage),flush=True)
     # Save only private, normalized candles. Reports contain derived events.
-    if token:save(cache)
+    save(cache)
     with tempfile.NamedTemporaryFile(mode="w",suffix=".json",delete=False) as f:
         json.dump({"asOf":now.isoformat(),"state":state,"coverage":coverage,"rows":{k:v for k,v in rows.items() if k in stock_by}},f,separators=(",",":"));path=f.name
     try:subprocess.run(["node","breakout_report.js",path],cwd=ROOT,check=True)

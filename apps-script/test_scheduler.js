@@ -9,6 +9,7 @@ assert.equal(at('2026-12-30T10:19:00+05:30'),null);
 assert.equal(at('2026-12-30T10:24:00+05:30').slot,'2026-12-30T10:20');
 assert.equal(at('2026-12-30T15:39:00+05:30').slot,'2026-12-30T15:35');
 assert.equal(at('2026-12-30T16:45:00+05:30').mode,'daily');
+for(const clock of ['17:15','18:00','19:00','20:00','21:00'])assert.equal(at('2026-12-30T'+clock+':00+05:30').slot,'2026-12-30T'+clock);
 assert.equal(at('2026-12-27T11:00:00+05:30'),null);
 vm.runInContext('installScheduler(); installScheduler(); runWebsitePublishing()',ctx);assert.equal(triggers.length,1);let post=calls.find(([u,o])=>o.method==='post');assert(post[0].endsWith('website-publishing.yml/dispatches'));assert.equal(JSON.parse(post[1].payload).ref,'master');
 runs=[{path:'.github/workflows/hourly-candles.yml',status:'in_progress'}];assert.throws(()=>vm.runInContext('runDailyUpdate()',ctx),/active/);

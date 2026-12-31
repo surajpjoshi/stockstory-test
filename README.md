@@ -1,6 +1,13 @@
-# Stock Story v2.7
+# Stock Story v2.8
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.8 — Verified daily OHLCV and delayed NSE retry
+
+- Apps Script targets 16:45, 17:15, 18:00, 19:00, 20:00 and 21:00 IST, Monday–Friday. All hourly slots are unchanged. GitHub fallback runs the evening retry slots even if Apps Script is primary. A successful current-date close plus current daily/closed-week/closed-month strategy candles sets `eod_ready`, distinct from historical backfill and the other strategies' source status. Subsequent scheduled attempts skip market downloads; a manual update also satisfies the day. The final unsuccessful completed attempt reserves one deduplicated Telegram operational notice (market holidays or provider delay are possible). Triggers and publishing are best effort, not exact deadlines.
+- Strategy 4 imports official NSE CM UDiFF OHLCV by ISIN, validated trade date, OHLC structure, volume and archived NSE close. One shared archive fetch per required recent date, only cached for the current and historical leader union; at most the five latest verified sessions per run. Official observations cannot be overwritten by a stale Upstox reply. Upstox remains the hourly and historical daily source, and a fallback for absent official records. The correction checks the actual aligned observation at the target trading date, not HTTP success. Raw OHLCV remains in the ignored private cache; only derived results and freshness are published.
+- Weekly/monthly breakouts continue to require completed periods and all verified daily bars. A missing report on the current period's last day does not confirm the period; holiday-ended periods may wait for the subsequent verified session. The watchlist has separate NSE, hourly, daily, weekly and monthly freshness cards; stale daily/closed-period cells are visibly pending instead of showing a misleading no-breakout result. Existing strategy filters, saved settings, paper portfolios and notification selections are preserved.
+- Existing Apps Script projects require the owner to paste the updated `apps-script/Code.gs`, save and run `testConnection` and `installScheduler`; existing GitHub credentials and five-minute trigger remain valid. The GitHub fallback is already configured to attempt the evening retries without that change. No tokens are included in source.
 
 ## v2.7 — Telegram chart cards and before/after follow-ups
 
