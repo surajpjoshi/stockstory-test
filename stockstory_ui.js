@@ -279,6 +279,7 @@ function alertRender(){
  $("alertWarning").hidden=!alertError;$("alertWarning").textContent=alertError;
  if(alertFeed){$("alertAsOf").textContent="Published "+pbTime(alertFeed.generatedAt)+" · NSE as of "+(alertFeed.marketAsOf||"unavailable")+" · Sources: "+Object.entries(alertFeed.sources||{}).map(([k,v])=>"S"+k+" "+v).join(" | ");
  const c=alertFeed.config||{};$("alertProfileSummary").textContent="Universe: "+c.universe+" · strategies "+(c.strategies||[]).join(", ")+" · breakout "+(c.breakout_periods||[]).join(", ")+" · "+(c.breakout_frames||[]).join(", ")+" · volume ≥ "+c.breakout_min_volume+"× · paper capital ₹"+Number(c.paper_capital||0).toLocaleString("en-IN")+" · daily email "+c.email_after_ist+" IST.";
+ $("alertChartProfile").textContent=(c.telegram_chart_cards===false?"Telegram text alerts":"Telegram chart cards on · up to "+(c.telegram_photo_limit??10)+" photos per run, remaining as text")+" · "+((c.telegram_followup_sessions??7)>0?"follow-up after "+(c.telegram_followup_sessions??7)+" trading sessions":"follow-ups off")+". Edit server profile to change.";
  const serverTypes=alertValidTypes(c.notification_types),disabled=alertTypes.filter(x=>!serverTypes.includes(x[0])).map(x=>x[1]);
  $("alertServerTypes").textContent="Telegram & email: "+serverTypes.length+"/9 types enabled"+(disabled.length?" · muted: "+disabled.join(", "):" · all enabled")+".";
  if(!alertProfileLoaded){$("alertProfile").value=JSON.stringify({...c,notification_types:serverTypes},null,2);alertProfileLoaded=true}}

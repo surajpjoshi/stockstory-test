@@ -54,5 +54,8 @@
     "HIGH VOLUME BREAKOUT",
     "RETEST",
     "MULTI-TIMEFRAME BREAKOUT"
-  ]
+  ],
+  "telegram_chart_cards": true,
+  "telegram_photo_limit": 10,
+  "telegram_followup_sessions": 7
 }

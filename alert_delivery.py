@@ -1,5 +1,6 @@
 """Reserve notification IDs before network delivery. Never publish secrets or recipients."""
-import argparse, json, os, ssl, smtplib, urllib.request, urllib.error
+import argparse, json, os, ssl, smtplib, urllib.request, urllib.error, uuid
+from alert_images import Archive, render_card, eligible_followup
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -64,21 +65,57 @@ def prepare(now,mode,configured):
     # A prior reservation may have been delivered before a runner crashed. Never resend it automatically.
     for v in records.values():
         if v["status"]=="reserved":v["status"]="uncertain"
-    state["records"]=records={k:v for k,v in records.items() if v["updated"]>= (now-timedelta(days=14)).isoformat()}
+    state["records"]=records={k:v for k,v in records.items() if v["updated"]>= (now-timedelta(days=60 if v.get("tracked_event") or k.startswith("telegram:outcome:") else 14)).isoformat()}
     out=[]
-    def reserve(ch,key,subject,body):
+    photo_limit=max(0,min(30,int(cfg.get("telegram_photo_limit",10)))) if cfg.get("telegram_chart_cards",True) else 0
+    photos=0
+    followup_sessions=max(0,min(30,int(cfg.get("telegram_followup_sessions",7))))
+    def reserve(ch,key,subject,body,event=None,outcome=None,track=False,photo_test=False):
+        nonlocal photos
         k=ch+":"+key;old=records.get(k)
-        if old and (old["status"]!="rejected" or old.get("attempts",1)>=3):return
+        if old and (old["status"]!="rejected" or old.get("attempts",1)>=3):return False
         records[k]={"channel":ch,"status":"reserved","updated":now.isoformat(),"attempts":(old or {}).get("attempts",0)+1}
-        out.append({"channel":ch,"id":k,"subject":subject,"body":body})
+        item={"channel":ch,"id":k,"subject":subject,"body":body}
+        if ch=="telegram" and track and event and eligible_followup(event):
+            records[k]["tracked_event"]=dict(event)
+        if ch=="telegram" and photos<photo_limit and (event or photo_test):
+            photos+=1;item.update(chart=True,event=event,outcome=outcome,photo_test=photo_test)
+        out.append(item)
+        return True
     test=mode=="alert-test"
     if test:
         for ch in ("telegram","email"):
-            if configured[ch]:reserve(ch,"test:"+os.getenv("GITHUB_RUN_ID",now.isoformat()),"Stock Story notification test","Stock Story test notification. This is not a trading signal.\n"+SITE)
+            if configured[ch]:reserve(ch,"test:"+os.getenv("GITHUB_RUN_ID",now.isoformat()),"Stock Story notification test","Stock Story test notification. This is not a trading signal.\n"+SITE,photo_test=ch=="telegram")
     elif mode not in ("publish","replay") and feed.get("session")==now.date().isoformat():
         if configured["telegram"] and cfg.get("telegram",True):
             for e in eligible(feed,now,cfg):
-                reserve("telegram",e["id"],"Stock Story alert","Stock Story · paper / research alert\n"+event_text(e)+"\n"+SITE)
+                reserve("telegram",e["id"],"Stock Story alert","Stock Story · paper / research alert\n"+event_text(e)+"\n"+SITE,event=e,track=True)
+        if configured["telegram"] and cfg.get("telegram",True) and followup_sessions and feed.get("marketReady") and feed.get("marketAsOf")==now.date().isoformat() and now.strftime("%H:%M")>=cfg.get("email_after_ist","16:45"):
+            try:
+                archive=Archive()
+                tracked=[(key,v["tracked_event"]) for key,v in records.items() if v.get("channel")=="telegram" and v.get("status")=="sent" and v.get("tracked_event") and enabled_event(v["tracked_event"],cfg)]
+                grouped={}
+                for key,e in tracked:
+                    g=(e.get("strategy"),event_type(e),e.get("frame"),e["time"][:10])
+                    group=grouped.setdefault(g,{})
+                    symbol=e.get("stockKey") or e.get("symbol")
+                    if symbol not in group or e["time"]<group[symbol]["time"]:group[symbol]=e
+                for key,e in tracked:
+                    outcome=archive.outcome(e,followup_sessions)
+                    if not outcome:continue
+                    g=(e.get("strategy"),event_type(e),e.get("frame"),e["time"][:10]);sample=list(grouped[g].values())
+                    measured=[o for event in sample if (o:=archive.outcome(event,followup_sessions)) is not None]
+                    winners=sum(o["returnPct"]>0 for o in measured)
+                    outcome["group"]=f"Same-day delivered cohort: {winners}/{len(measured)} stocks up; {len(measured)}/{len(sample)} measured"
+                    body=(f"Stock Story · Before → After\n{e['symbol']} | {event_type(e)} | {e['frame']}\n"
+                          f"Alert {e['time'][:10]} · NSE close {outcome['asOf']}\n"
+                          f"₹{e['price']:,.2f} → ₹{outcome['close']:,.2f} · {outcome['returnPct']:+.2f}% in {followup_sessions} subsequent sessions\n"
+                          f"{outcome['group']}.\nRaw price movement, not paper-trade P&L or a forecast. Corporate actions can affect raw prices.\n"
+                          f"https://chartink.com/stocks-new?symbol={quote(e['symbol'],safe='')}\n{SITE}")
+                    reserve("telegram",f"outcome:{followup_sessions}:{e['id']}","Stock Story follow-up",body,event=e,outcome=outcome)
+            except Exception as exc:
+                # Missing analytics cannot block today's normal stock alerts.
+                print("Follow-up evaluation unavailable:",type(exc).__name__)
         if configured["email"] and cfg.get("email",True) and feed.get("marketReady") and feed.get("marketAsOf")==now.date().isoformat() and now.strftime("%H:%M")>=cfg.get("email_after_ist","16:45"):
             today=[e for e in feed["events"] if e["time"][:10]==now.date().isoformat() and enabled_event(e,cfg)]
             lines=["Stock Story — daily paper-trading / research summary",now.date().isoformat()+" · IST",""]
@@ -102,6 +139,40 @@ def telegram(body):
     except urllib.error.HTTPError as e:
         return "rejected" if 400<=e.code<500 else "uncertain"
     except Exception:return "uncertain"
+def telegram_photo(photo,caption,event=None):
+    """Returns 'fallback' only for explicit media rejection; uncertain network sends are never repeated."""
+    token=os.environ["TELEGRAM_BOT_TOKEN"];chat=os.environ["TELEGRAM_CHAT_ID"]
+    boundary="StockStory"+uuid.uuid4().hex
+    buttons=[]
+    if event and event.get("symbol"):
+        buttons.append({"text":"Open Chartink","url":"https://chartink.com/stocks-new?symbol="+quote(event["symbol"],safe="")})
+    buttons.append({"text":"Open Stock Story","url":SITE})
+    fields={"chat_id":chat,"caption":caption[:950],"reply_markup":json.dumps({"inline_keyboard":[buttons]})}
+    chunks=[]
+    for name,value in fields.items():
+        chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8"))
+    chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="stockstory.png"\r\nContent-Type: image/png\r\n\r\n'.encode()+photo+b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode())
+    request=urllib.request.Request("https://api.telegram.org/bot"+token+"/sendPhoto",data=b"".join(chunks),headers={"Content-Type":"multipart/form-data; boundary="+boundary},method="POST")
+    try:
+        with urllib.request.urlopen(request,timeout=30) as r:
+            return "sent" if json.load(r).get("ok") else "fallback"
+    except urllib.error.HTTPError as e:
+        if e.code in (400,413):return "fallback"
+        return "rejected" if 400<=e.code<500 else "uncertain"
+    except Exception:return "uncertain"
+def send_telegram_batch(batch,archive):
+    x=batch[0]
+    if x.get("chart") and len(batch)==1:
+        try:photo=render_card(x.get("event") or {},archive,x.get("outcome"),x.get("photo_test",False))
+        except Exception as exc:
+            print("Chart rendering unavailable:",type(exc).__name__);photo=None
+        if photo:
+            # Links are in the inline keyboard; keep the caption short and plain.
+            caption="\n".join(line for line in x["body"].splitlines() if not line.startswith("https://"))
+            result=telegram_photo(photo,caption,x.get("event"))
+            if result!="fallback":return result
+    return telegram("\n\n".join(t["body"] for t in batch))
 def email(subject,body):
     msg=EmailMessage();msg["Subject"]=subject;msg["From"]=os.environ["ALERT_EMAIL_USER"];msg["To"]=os.environ["ALERT_EMAIL_TO"];msg.set_content(body)
     try:
@@ -116,15 +187,16 @@ def send(now,configured):
     out=read(OUTBOX,[])
     # Batch Telegram notifications to minimize messages and rate limits; record each event separately.
     batches=[]
+    archive=Archive() if any(x.get("chart") for x in out) else None
     for x in out:
         if state["records"].get(x["id"],{}).get("status")!="reserved":continue
-        if x["channel"]=="telegram" and batches and batches[-1][0]["channel"]=="telegram" and sum(len(t["body"])+2 for t in batches[-1])+len(x["body"])<=3800:
+        if x["channel"]=="telegram" and not x.get("chart") and batches and batches[-1][0]["channel"]=="telegram" and not batches[-1][0].get("chart") and sum(len(t["body"])+2 for t in batches[-1])+len(x["body"])<=3800:
             batches[-1].append(x)
         else:batches.append([x])
     for batch in batches:
         ch=batch[0]["channel"]
         try:
-            result=(telegram("\n\n".join(x["body"] for x in batch)) if ch=="telegram" else email(batch[0]["subject"],batch[0]["body"])) if configured[ch] else "rejected"
+            result=(send_telegram_batch(batch,archive) if ch=="telegram" else email(batch[0]["subject"],batch[0]["body"])) if configured[ch] else "rejected"
         except Exception:result="uncertain"
         for x in batch:
             state["records"][x["id"]].update(status=result,updated=datetime.now(IST).isoformat())

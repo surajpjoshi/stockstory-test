@@ -1,6 +1,12 @@
-# Stock Story v2.6
+# Stock Story v2.7
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.7 — Telegram chart cards and before/after follow-ups
+
+Telegram uses chart image + short caption + Chartink/Stock Story buttons when the cached completed candles or verified daily/hourly close history support a chart. Chart cards use the alert time as the cutoff; partial/future candles and unverified daily data are excluded. When only closes exist, a line chart is explicitly labeled; if data or rendering is unavailable, the existing text message is sent. No extra market API calls are made; raw OHLC data remains in private Actions caches. Up to 10 individual chart photos per run by default; other events are text-batched with duplicate protection. Failed breakout remains muted. Test mode sends a clearly labeled synthetic sample photo (if charts are enabled), not a live signal.
+
+After verified closing data becomes available, a successfully delivered entry-type alert with known signal price is followed up once after 7 subsequent trading sessions. The return uses the original signal price and the verified close exactly at that horizon, not actual realized paper P&L. Its same-day cohort is the unique stocks with that strategy, event type and timeframe for which alerts were successfully delivered, measured only where price history is complete. Missing outcomes are not counted as losses. No historical backfill messages are sent for pre-v2.7 alerts. Raw prices may be distorted by corporate actions. The server profile controls `telegram_chart_cards` (true), `telegram_photo_limit` (10), and `telegram_followup_sessions` (7, 0 disables follow-ups). A GitHub commit is required to apply edits; email/browser behavior is unchanged.
 
 ## v2.6 — Alert-type filtering
 

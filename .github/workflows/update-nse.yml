@@ -216,6 +216,10 @@ jobs:
             git commit -m "Refresh NSE constituents and closing prices"
             git push
           fi
+      - name: Prepare Telegram chart rendering
+        if: steps.alert_prepare.outcome == 'success' && steps.plan.outputs.mode != 'publish' && steps.plan.outputs.mode != 'replay'
+        continue-on-error: true
+        run: python -c 'from PIL import Image' || python -m pip install Pillow==11.3.0
       - name: Deliver reserved Telegram and email notifications
         if: steps.alert_prepare.outcome == 'success'
         continue-on-error: true
