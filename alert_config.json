@@ -1,11 +1,28 @@
 {
   "telegram": true,
   "email": true,
-  "strategies": [1, 2, 3, 4],
+  "strategies": [
+    1,
+    2,
+    3,
+    4
+  ],
   "universe": "Nifty 500",
-  "momentum_universes": ["Nifty 200", "Nifty 500"],
-  "breakout_periods": ["3M", "6M", "YTD"],
-  "breakout_frames": ["hourly", "daily", "weekly", "monthly"],
+  "momentum_universes": [
+    "Nifty 200",
+    "Nifty 500"
+  ],
+  "breakout_periods": [
+    "3M",
+    "6M",
+    "YTD"
+  ],
+  "breakout_frames": [
+    "hourly",
+    "daily",
+    "weekly",
+    "monthly"
+  ],
   "breakout_pivot": 3,
   "breakout_buffer": 0,
   "breakout_mode": "lower",
@@ -27,5 +44,15 @@
   "trail_monthly_exit": false,
   "breakout_failed_exit": true,
   "hourly_max_age_minutes": 180,
-  "email_after_ist": "16:45"
+  "email_after_ist": "16:45",
+  "notification_types": [
+    "MONTHLY RSI CROSS",
+    "BUY SIGNAL",
+    "PAPER BUY",
+    "PAPER SELL",
+    "BREAKOUT",
+    "HIGH VOLUME BREAKOUT",
+    "RETEST",
+    "MULTI-TIMEFRAME BREAKOUT"
+  ]
 }

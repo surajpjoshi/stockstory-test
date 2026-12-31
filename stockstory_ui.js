@@ -232,9 +232,29 @@ function renderPerformance(){
 }
 // Dashboard and analysis tabs share the same data engine and existing personal lists.
 const alertKey="stockstory.alerts.v1",alertNames={1:"Monthly RSI",2:"Monthly Momentum",3:"RSI Hourly Pullback",4:"Swing High Breakout"};
+const alertTypes=[["MONTHLY RSI CROSS","Monthly RSI crossover"],["BUY SIGNAL","RSI pullback buy signal"],["PAPER BUY","Paper buy"],["PAPER SELL","Paper sell / exit"],["BREAKOUT","Fresh breakout"],["HIGH VOLUME BREAKOUT","High-volume breakout"],["RETEST","Breakout retest"],["MULTI-TIMEFRAME BREAKOUT","Multi-timeframe breakout"],["FAILED BREAKOUT","Failed breakout"]];
+const DEFAULT_ALERT_TYPES=alertTypes.map(x=>x[0]).filter(t=>t!=="FAILED BREAKOUT");
+function alertEventType(e){return e.kind==="BREAKOUT"&&e.highVolume?"HIGH VOLUME BREAKOUT":e.kind}
+function alertValidTypes(value){return Array.isArray(value)?alertTypes.map(x=>x[0]).filter(x=>value.includes(x)):DEFAULT_ALERT_TYPES.slice()}
+function alertSelectedTypes(){return alertValidTypes(alertPrefs().types)}
+function alertTypeAllowed(e,types=alertSelectedTypes()){return types.includes(alertEventType(e))}
 let alertFeed=null,alertDelivery=null,alertBusy=false,alertError="",alertProfileLoaded=false,alertReg=null;
 function alertPrefs(){return readPrefs(alertKey)||{}}
 function alertSave(p){try{localStorage.setItem(alertKey,JSON.stringify({...alertPrefs(),...p}))}catch(e){}}
+function alertApplyTypes(types){
+ const valid=alertValidTypes(types);
+ for(let i=0;i<alertTypes.length;i++)$("alertType"+i).checked=valid.includes(alertTypes[i][0]);
+ // Suppressed published events are marked seen, preventing a pop-up flood if a type is re-enabled.
+ const p=alertPrefs(),seen=new Set(p.seen||[]);
+ if(p.enabled)for(const e of alertFeed?.events||[])if(!alertTypeAllowed(e,valid))seen.add(e.id);
+ alertSave({types:valid,seen:[...seen].slice(-4000)});alertRenderRows();
+}
+function alertProfileConfig(){
+ const cfg=JSON.parse($("alertProfile").value),allowed={...(alertFeed?.config||{}),notification_types:[]};
+ if(!cfg||typeof cfg!=="object"||Array.isArray(cfg)||Object.keys(cfg).some(k=>!Object.hasOwn(allowed,k)))throw Error("Invalid");
+ if(!Array.isArray(cfg.notification_types)||cfg.notification_types.some(t=>!alertTypes.some(x=>x[0]===t)))throw Error("Invalid alert types");
+ return cfg;
+}
 function alertBrowserSupported(){return typeof Notification!=="undefined"}
 function alertBrowserStatus(){
  const p=alertPrefs(),perm=alertBrowserSupported()?Notification.permission:"unsupported";
@@ -248,16 +268,20 @@ function alertChannel(id,ch,title){
 }
 function alertRenderRows(){
  const b=$("alertRows");b.replaceChildren();const q=$("alertSearch").value.trim().toLowerCase(),n=$("alertStrategy").value,f=$("alertFrame").value;
- const rows=(alertFeed?.events||[]).filter(e=>(n==="all"||String(e.strategy)===n)&&(f==="all"||e.frame===f)&&(!q||(e.symbol+" "+e.company).toLowerCase().includes(q)));
- for(const e of rows){const tr=node("tr");tr.append(node("td","",pbTime(e.observedAt||e.time)),node("td","",alertNames[e.strategy]||"Strategy "+e.strategy),momStockCell(e),node("td","",e.highVolume&&e.kind==="BREAKOUT"?"HIGH VOLUME BREAKOUT":e.kind),node("td","",e.frame),node("td","num",Number.isFinite(e.price)?"₹"+e.price.toLocaleString("en-IN",{maximumFractionDigits:2}):"—"),node("td","",(e.ranks?.join(", ")||"")+(e.ranks?.length?" · ":"")+(e.details||"")));b.append(tr)}
- if(!rows.length)historyEmpty(b,7,alertError?"Feed unavailable. Try Refresh alerts.":alertFeed?"No matching published alerts. Missing source coverage is not a verified no-signal result.":"Loading alert feed…");
+ const matching=(alertFeed?.events||[]).filter(e=>(n==="all"||String(e.strategy)===n)&&(f==="all"||e.frame===f)&&(!q||(e.symbol+" "+e.company).toLowerCase().includes(q)));
+ const types=alertSelectedTypes(),rows=matching.filter(e=>alertTypeAllowed(e,types));
+ $("alertTypeCount").textContent=alertFeed?rows.length+" of "+matching.length+" matching alerts shown · "+(matching.length-rows.length)+" hidden by type · "+types.length+"/9 types enabled":types.length+"/9 alert types enabled";
+ for(const e of rows){const tr=node("tr");tr.append(node("td","",pbTime(e.observedAt||e.time)),node("td","",alertNames[e.strategy]||"Strategy "+e.strategy),momStockCell(e),node("td","",alertEventType(e)),node("td","",e.frame),node("td","num",Number.isFinite(e.price)?"₹"+e.price.toLocaleString("en-IN",{maximumFractionDigits:2}):"—"),node("td","",(e.ranks?.join(", ")||"")+(e.ranks?.length?" · ":"")+(e.details||"")));b.append(tr)}
+ if(!rows.length)historyEmpty(b,7,alertError?"Feed unavailable. Try Refresh alerts.":alertFeed?matching.length?"All matching alerts are hidden by your alert-type filter. Select more types to view them.":"No matching published alerts. Missing source coverage is not a verified no-signal result.":"Loading alert feed…");
 }
 function alertRender(){
  alertChannel("alertTelegram","telegram","Telegram");alertChannel("alertEmail","email","Email");alertBrowserStatus();
  $("alertWarning").hidden=!alertError;$("alertWarning").textContent=alertError;
  if(alertFeed){$("alertAsOf").textContent="Published "+pbTime(alertFeed.generatedAt)+" · NSE as of "+(alertFeed.marketAsOf||"unavailable")+" · Sources: "+Object.entries(alertFeed.sources||{}).map(([k,v])=>"S"+k+" "+v).join(" | ");
  const c=alertFeed.config||{};$("alertProfileSummary").textContent="Universe: "+c.universe+" · strategies "+(c.strategies||[]).join(", ")+" · breakout "+(c.breakout_periods||[]).join(", ")+" · "+(c.breakout_frames||[]).join(", ")+" · volume ≥ "+c.breakout_min_volume+"× · paper capital ₹"+Number(c.paper_capital||0).toLocaleString("en-IN")+" · daily email "+c.email_after_ist+" IST.";
- if(!alertProfileLoaded){$("alertProfile").value=JSON.stringify(c,null,2);alertProfileLoaded=true}}
+ const serverTypes=alertValidTypes(c.notification_types),disabled=alertTypes.filter(x=>!serverTypes.includes(x[0])).map(x=>x[1]);
+ $("alertServerTypes").textContent="Telegram & email: "+serverTypes.length+"/9 types enabled"+(disabled.length?" · muted: "+disabled.join(", "):" · all enabled")+".";
+ if(!alertProfileLoaded){$("alertProfile").value=JSON.stringify({...c,notification_types:serverTypes},null,2);alertProfileLoaded=true}}
  alertRenderRows();
 }
 async function alertNotify(title,body,tag){
@@ -272,11 +296,13 @@ async function alertNotify(title,body,tag){
 async function alertCheckBrowser(){
  const p=alertPrefs();if(!p.enabled||!alertBrowserSupported()||Notification.permission!=="granted"||!alertFeed)return;
  const recent=(alertFeed.events||[]).filter(e=>Date.parse(e.observedAt||e.time)>=Number(p.enabledAt||0)-120000&&Date.parse(e.observedAt||e.time)>Date.now()-24*3600000);
- const seen=new Set(p.seen||[]),unseen=recent.filter(e=>!seen.has(e.id));
+ const seen=new Set(p.seen||[]),types=alertSelectedTypes(),muted=recent.filter(e=>!alertTypeAllowed(e,types)&&!seen.has(e.id));
+ if(muted.length){for(const e of muted)seen.add(e.id);alertSave({seen:[...seen].slice(-4000)})}
+ const unseen=recent.filter(e=>!seen.has(e.id)&&alertTypeAllowed(e,types));
  if(!unseen.length)return;
  const deliver=async()=>{
-  const current=new Set(alertPrefs().seen||[]);const batch=unseen.filter(e=>!current.has(e.id));if(!batch.length)return;
-  const title=batch.length===1?"Stock Story · "+batch[0].symbol:"Stock Story · "+batch.length+" new alerts",body=batch.slice(0,5).map(e=>e.symbol+" · "+e.kind+" · "+e.frame).join("\n")+(batch.length>5?"\nOpen Alerts for more":"");
+  const current=new Set(alertPrefs().seen||[]);const batch=unseen.filter(e=>!current.has(e.id)&&alertTypeAllowed(e));if(!batch.length)return;
+  const title=batch.length===1?"Stock Story · "+batch[0].symbol:"Stock Story · "+batch.length+" new alerts",body=batch.slice(0,5).map(e=>e.symbol+" · "+alertEventType(e)+" · "+e.frame).join("\n")+(batch.length>5?"\nOpen Alerts for more":"");
   if(await alertNotify(title,body,"stockstory-"+batch[0].id))alertSave({seen:[...current,...batch.map(e=>e.id)].slice(-4000)});
  };
  if(typeof navigator!=="undefined"&&navigator.locks)await navigator.locks.request("stockstory-notify",deliver);else await deliver();
@@ -292,7 +318,20 @@ async function alertLoad(){
 }
 function renderAlerts(){alertRender();if(!alertFeed&&!alertBusy)alertLoad()}
 function alertInit(){
- const p=alertPrefs();for(const id of ["alertStrategy","alertFrame"]){restoreChoice(id,p[id]);$(id).addEventListener("change",()=>{alertSave({[id]:$(id).value});alertRenderRows()})}
+ const p=alertPrefs(),selectedTypes=alertSelectedTypes();
+ for(let i=0;i<alertTypes.length;i++){
+  const cb=$("alertType"+i);cb.checked=selectedTypes.includes(alertTypes[i][0]);
+  cb.addEventListener("change",()=>alertApplyTypes(alertTypes.filter((x,j)=>$("alertType"+j).checked).map(x=>x[0])));
+ }
+ $("alertTypesAll").onclick=()=>alertApplyTypes(alertTypes.map(x=>x[0]));
+ $("alertTypesNone").onclick=()=>alertApplyTypes([]);
+ $("alertTypesDefault").onclick=()=>alertApplyTypes(DEFAULT_ALERT_TYPES);
+ $("alertUseServerTypes").onclick=()=>{
+  if(!alertFeed){$("alertTypeCount").textContent="Refresh alerts first to load the current server profile.";return}
+  try{const cfg=JSON.parse($("alertProfile").value);cfg.notification_types=alertSelectedTypes();$("alertProfile").value=JSON.stringify(cfg,null,2);$("alertServerDetails").open=true;$("alertProfileNote").textContent="Selection copied to server profile draft. Copy/download the configuration and commit alert_config.json to GitHub to apply it to Telegram/email. Broadcast settings have not changed yet.";$("alertServerDetails").scrollIntoView?.({block:"nearest",behavior:"smooth"})}catch(e){$("alertProfileNote").textContent="Server profile JSON is invalid. Correct it before applying the selection."}
+ };
+ $("alertCopyConfig").onclick=async()=>{try{const cfg=alertProfileConfig();await navigator.clipboard.writeText(JSON.stringify(cfg,null,2)+"\n");$("alertProfileNote").textContent="Configuration copied. Open Edit GitHub configuration, paste it, and commit the change."}catch(e){$("alertProfileNote").textContent="Could not copy configuration; check the profile or use Download configuration."}};
+ for(const id of ["alertStrategy","alertFrame"]){restoreChoice(id,p[id]);$(id).addEventListener("change",()=>{alertSave({[id]:$(id).value});alertRenderRows()})}
  readSearch("alertSearch",p);$("alertSearch").addEventListener("input",()=>{alertSave({alertSearch:$("alertSearch").value});alertRenderRows()});
  $("alertRefresh").onclick=alertLoad;
  $("alertEnable").onclick=async()=>{
@@ -303,7 +342,7 @@ function alertInit(){
   }catch(e){}alertBrowserStatus();
  };
  $("alertTestBrowser").onclick=async()=>{if(!await alertNotify("Stock Story","Test notification — no trading signal.","stockstory-test"))$("alertBrowserNote").textContent="Enable browser notifications and allow permission first."};
- $("alertDownload").onclick=()=>{try{const cfg=JSON.parse($("alertProfile").value);if(!cfg||typeof cfg!=="object"||Array.isArray(cfg)||Object.keys(cfg).some(k=>!Object.hasOwn(alertFeed?.config||{},k)))throw Error("Invalid");const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)+"\n"],{type:"application/json"})),a=node("a");a.href=url;a.download="alert_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);$("alertProfileNote").textContent="Download ready. Commit alert_config.json to GitHub to apply it."}catch(e){$("alertProfileNote").textContent="Invalid profile JSON. Use only existing profile keys."}};
+ $("alertDownload").onclick=()=>{try{const cfg=alertProfileConfig();const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)+"\n"],{type:"application/json"})),a=node("a");a.href=url;a.download="alert_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);$("alertProfileNote").textContent="Download ready. Commit alert_config.json to GitHub to apply it."}catch(e){$("alertProfileNote").textContent="Invalid profile JSON. Use only existing profile keys."}};
  if(typeof setInterval==="function"){setInterval(()=>{if(activeView==="alerts"||alertPrefs().enabled)alertLoad()},60000);window.addEventListener("focus",()=>{if(activeView==="alerts"||alertPrefs().enabled)alertLoad()})}
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }

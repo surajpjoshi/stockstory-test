@@ -6,3 +6,7 @@ const feed=build(args);assert.equal(feed.events.length,1);assert.equal(feed.even
 assert.equal(build({...args,cfg:{strategies:[]}}).events.length,0);assert.equal(config({breakout_min_volume:-1}).breakout_min_volume,0);
 assert.equal(build({...args,now:new Date("2027-01-01T16:50:00+05:30"),previous:feed}).events.length,1);
 console.log("Alert feed tests passed: stable IDs, current-day events, excludes backtests, configurable strategies and retention.");
+
+assert.equal(config({}).notification_types.includes("FAILED BREAKOUT"),false);assert.deepStrictEqual(config({notification_types:[]}).notification_types,[]);assert.deepStrictEqual(config({notification_types:["HIGH VOLUME BREAKOUT","HIGH VOLUME BREAKOUT","invalid"]}).notification_types,["HIGH VOLUME BREAKOUT"]);
+assert.equal(feed.config.notification_types.includes("PAPER BUY"),true);
+console.log("Notification profile defaults and type validation passed.");

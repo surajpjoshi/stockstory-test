@@ -11,6 +11,15 @@ STATUS=Path("data/alert_delivery.json")
 OUTBOX=Path(".alert-cache/outbox.json")
 SITE="https://surajpjoshi.github.io/stockstory-test/#alerts"
 NAMES={1:"Monthly RSI above 70",2:"Monthly Momentum",3:"Monthly RSI / Hourly Pullback",4:"Swing High Breakout"}
+# These are notification preferences only; the source feed and simulation stay intact.
+ALERT_TYPES=['MONTHLY RSI CROSS', 'BUY SIGNAL', 'PAPER BUY', 'PAPER SELL', 'BREAKOUT', 'HIGH VOLUME BREAKOUT', 'RETEST', 'MULTI-TIMEFRAME BREAKOUT', 'FAILED BREAKOUT']
+DEFAULT_ALERT_TYPES=[t for t in ALERT_TYPES if t!="FAILED BREAKOUT"]
+def event_type(event):
+    return "HIGH VOLUME BREAKOUT" if event.get("kind")=="BREAKOUT" and event.get("highVolume") else event.get("kind")
+def enabled_event(event,cfg):
+    types=cfg.get("notification_types",DEFAULT_ALERT_TYPES)
+    if not isinstance(types,list):types=DEFAULT_ALERT_TYPES
+    return event.get("strategy") in cfg.get("strategies",[]) and event_type(event) in types
 def read(p, default):
     return json.loads(p.read_text()) if p.exists() else default
 def write(p,v):
@@ -46,7 +55,7 @@ def eligible(feed,now,cfg):
         t=datetime.fromisoformat(e.get("observedAt") or e["time"]).astimezone(IST)
         if t.date()!=now.date() or t>now:continue
         if e["frame"]=="hourly" and now-t>timedelta(minutes=cfg.get("hourly_max_age_minutes",180)):continue
-        if e["strategy"] in cfg.get("strategies",[]):results.append(e)
+        if enabled_event(e,cfg):results.append(e)
     return results
 def prepare(now,mode,configured):
     feed=read(FEED,{});cfg=feed.get("config",{})
@@ -71,7 +80,7 @@ def prepare(now,mode,configured):
             for e in eligible(feed,now,cfg):
                 reserve("telegram",e["id"],"Stock Story alert","Stock Story · paper / research alert\n"+event_text(e)+"\n"+SITE)
         if configured["email"] and cfg.get("email",True) and feed.get("marketReady") and feed.get("marketAsOf")==now.date().isoformat() and now.strftime("%H:%M")>=cfg.get("email_after_ist","16:45"):
-            today=[e for e in feed["events"] if e["time"][:10]==now.date().isoformat() and e["strategy"] in cfg.get("strategies",[])]
+            today=[e for e in feed["events"] if e["time"][:10]==now.date().isoformat() and enabled_event(e,cfg)]
             lines=["Stock Story — daily paper-trading / research summary",now.date().isoformat()+" · IST",""]
             for n,name in NAMES.items():
                 es=[e for e in today if e["strategy"]==n]

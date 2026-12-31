@@ -22,6 +22,33 @@ class AlertTests(unittest.TestCase):
                 self.assertTrue(status["channels"]["email"]["configured"])
                 self.assertEqual(status["channels"]["telegram"]["uncertain"],1)
             finally:os.chdir(old)
+    def test_notification_type_preferences(self):
+        old=os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                now=datetime(2026,12,31,16,50,tzinfo=a.IST)
+                event={"strategy":4,"frame":"hourly","time":"2026-12-31T15:30:00+05:30","price":100,"details":"test"}
+                events=[
+                    dict(event,id="failure",kind="FAILED BREAKOUT",symbol="FAILTEST",highVolume=True),
+                    dict(event,id="normal",kind="BREAKOUT",symbol="NORMALTEST"),
+                    dict(event,id="high",kind="BREAKOUT",symbol="HIGHTEST",highVolume=True),
+                    dict(event,id="exit",kind="PAPER SELL",symbol="SELLTEST",details="Failed breakout · net P&L")
+                ]
+                cfg={"strategies":[4],"telegram":True,"email":True}
+                feed={"schema":1,"session":"2026-12-31","marketAsOf":"2026-12-31","marketReady":True,"config":cfg,"events":events}
+                configured={"telegram":True,"email":True}
+                self.assertEqual([e["id"] for e in a.eligible(feed,now,cfg)],["normal","high","exit"])
+                a.write(a.FEED,feed);a.prepare(now,"hourly",configured);out=a.read(a.OUTBOX,[])
+                self.assertEqual(len(out),4)
+                self.assertTrue(all("FAILTEST" not in row["body"] for row in out))
+                summary=next(x["body"] for x in out if x["channel"]=="email")
+                self.assertIn("SELLTEST",summary);self.assertIn("HIGHTEST",summary)
+                self.assertEqual(len(a.read(a.FEED,{})["events"]),4)
+                cfg["notification_types"]=["HIGH VOLUME BREAKOUT"];self.assertEqual([e["id"] for e in a.eligible(feed,now,cfg)],["high"])
+                cfg["notification_types"]=["FAILED BREAKOUT"];self.assertEqual([e["id"] for e in a.eligible(feed,now,cfg)],["failure"])
+                cfg["notification_types"]=[];self.assertEqual(a.eligible(feed,now,cfg),[])
+            finally:os.chdir(old)
     def test_missing_secrets(self):
         with patch.dict(os.environ,{},clear=True):self.assertEqual(a.setting(),{"telegram":False,"email":False})
 if __name__=="__main__":unittest.main()

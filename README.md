@@ -1,6 +1,12 @@
-# Stock Story v2.5
+# Stock Story v2.6
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.6 — Alert-type filtering
+
+The Alerts tab has separate checkboxes for all nine event types, saved on each browser. The selected types also apply to pop-up browser notifications. The default hides standalone FAILED BREAKOUT alerts; all other event types remain enabled. The server notification profile mirrors this default for Telegram messages and daily email summaries, via the new notification_types array in alert_config.json. Normal and high-volume breakouts are independently selectable. The raw alerts feed, swing breakout history, signals, performance statistics, and paper exit rules are unchanged; PAPER SELL alerts are distinct even if a failed breakout caused the exit.
+
+Use **Use selection for Telegram & email** to populate the server configuration draft, then copy/download the JSON and commit it to alert_config.json in GitHub. A static website cannot update repository settings directly without an authorized service. The dashboard distinguishes local filters from published server settings. All historical events remain viewable by selecting their types.
 
 ## v2.5 — Installable Stock Story app
 

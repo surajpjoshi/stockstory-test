@@ -4,11 +4,13 @@ const fs=require("fs"),crypto=require("crypto"),E=require("./stockstory_engine")
 const read=(path,def=null)=>fs.existsSync(path)?JSON.parse(fs.readFileSync(path,"utf8")):def;
 const day=t=>String(t||"").slice(0,10),stamp=d=>d+"T15:30:00+05:30",ist=d=>new Date(+d+19800000).toISOString().slice(0,10);
 const number=(x,d,min,max)=>typeof x==="number"&&Number.isFinite(x)&&x>=min&&x<=max?x:d;
+const ALERT_TYPES=["MONTHLY RSI CROSS", "BUY SIGNAL", "PAPER BUY", "PAPER SELL", "BREAKOUT", "HIGH VOLUME BREAKOUT", "RETEST", "MULTI-TIMEFRAME BREAKOUT", "FAILED BREAKOUT"];
+const DEFAULT_ALERT_TYPES=ALERT_TYPES.filter(t=>t!=="FAILED BREAKOUT");
 function config(raw){
  const list=(x,allowed,def)=>Array.isArray(x)?[...new Set(x.filter(v=>allowed.includes(v)))]:def;
  const opt=(x,allowed,d)=>allowed.includes(x)?x:d;
  return {
- telegram:raw.telegram!==false,email:raw.email!==false,strategies:list(raw.strategies,[1,2,3,4],[1,2,3,4]),
+ telegram:raw.telegram!==false,email:raw.email!==false,notification_types:list(raw.notification_types,ALERT_TYPES,DEFAULT_ALERT_TYPES),strategies:list(raw.strategies,[1,2,3,4],[1,2,3,4]),
  universe:opt(raw.universe,["Nifty 200","Nifty 500"],"Nifty 500"),momentum_universes:list(raw.momentum_universes,["Nifty 200","Nifty 500"],["Nifty 200","Nifty 500"]),
  breakout_periods:list(raw.breakout_periods,B.PERIODS,B.PERIODS),breakout_frames:list(raw.breakout_frames,B.FRAMES,B.FRAMES),
  breakout_pivot:opt(raw.breakout_pivot,B.WIDTHS,3),breakout_buffer:opt(raw.breakout_buffer,B.BUFFERS,0),breakout_mode:opt(raw.breakout_mode,["lower","any"],"lower"),
