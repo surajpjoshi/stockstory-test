@@ -348,13 +348,13 @@ function alertInit(){
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="alerts"?"alerts":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical","history","strategy","analysis","alerts"].includes(view)?view:"dashboard";
+ activeView=["dashboard","performance","technical","history","strategy","analysis","alerts","health"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts"]){
+ for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts","health"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -370,6 +370,7 @@ function render(){
  else if(activeView==="strategy")renderStrategy();
  else if(activeView==="analysis")renderStockAnalysis();
  else if(activeView==="alerts")renderAlerts();
+ else if(activeView==="health")renderHealth();
  else if(activeView==="technical")renderIndicators();
  else renderPerformance();
  if(stateReady)persistView();
@@ -1204,7 +1205,72 @@ function pwaInit(){
  sync();
 }
 
+// Data Health reads published evidence independently of alert delivery and scanners.
+const HEALTH=window.StockStoryHealth,healthPrefsKey="stockstory.health.settings.v1";
+let healthRemote={},healthBusy=false,healthLoaded=false,healthErrors=[],healthModel=null,healthChecked=null,healthDesiredGapScope=null;
+const healthFmt=x=>!x?"—":/^\d{4}-\d{2}-\d{2}$/.test(x)?dateLabel(x):Number.isFinite(Date.parse(x))?ist.format(new Date(x)):"—";
+const healthSlot=x=>x?x.replace("T"," ")+" IST":"—";
+const healthChip=state=>node("span","health-status health-"+String(state).toLowerCase().replace(/[^a-z]+/g,"-"),state||"Unknown");
+const healthRepo="surajpjoshi/stockstory-test";
+function healthRunCell(id){const td=node("td","health-timestamp","—");if(/^\d+$/.test(String(id||""))){const a=node("a","chartink-link","Run ↗");a.href="https://github.com/"+healthRepo+"/actions/runs/"+id;a.target="_blank";a.rel="noopener noreferrer";td.replaceChildren(a)}return td}
+function healthSave(){try{localStorage.setItem(healthPrefsKey,JSON.stringify({healthState:$("healthState").value,healthGapScope:$("healthGapScope").value,healthGapSearch:$("healthGapSearch").value}))}catch(e){}}
+function healthRenderGaps(){
+ if(!healthModel)return;const scope=$("healthGapScope").value,q=$("healthGapSearch").value.trim().toLowerCase(),all=healthModel.gaps.filter(r=>(scope==="all"||r.source===scope)&&(!q||[r.name,r.symbol,r.reason,r.source].some(v=>String(v||"").toLowerCase().includes(q))));
+ const body=$("healthGaps");body.replaceChildren();for(const r of all.slice(0,100)){const tr=node("tr"),stock=node("td");stock.append(r.symbol?chartinkLabel(r.symbol,"",r.name):node("span","",r.name));tr.append(momCell(r.source),stock,momCell(healthFmt(r.asOf),"health-timestamp"),momCell(r.reason,"health-detail"));body.append(tr)}
+ if(!all.length)historyEmpty(body,4,"No matching gaps in the available reports.");$("healthGapCount").textContent=Math.min(100,all.length)+" displayed · "+all.length+" matching · "+healthModel.gaps.length+" total";$("healthGapCsv").disabled=!all.length;
+}
+function healthRenderSources(){if(!healthModel)return;const val=$("healthState").value,body=$("healthSources");body.replaceChildren();
+ for(const r of healthModel.rows.filter(r=>val==="all"||val==="issues"&&["Partial","Awaiting","Auth required","Unavailable"].includes(r.state)||val===r.state)){const tr=node("tr"),label=node("td"),st=node("td");label.append(node("strong","",r.name),node("small","",r.provider));st.append(healthChip(r.state));tr.append(label,st,momCell(healthFmt(r.actual),"health-timestamp"),momCell(healthFmt(r.expected),"health-timestamp"),momCell(r.coverage),momCell(r.detail,"health-detail"));body.append(tr)}
+ if(!body.children.length)historyEmpty(body,6,"No matching source states.");
+}
+function healthRender(){
+ const now=new Date(),expectedPeriods=Object.fromEntries(["weekly","monthly"].map(frame=>[frame,BO.expectedPeriodDate(frame,engine,now.toISOString())]));
+ healthModel=HEALTH.summarize({snapshot,prices,pullback:pullbackReport,analysis:saData,momentum:momentumReport,breakout:healthRemote.breakout||null,status:healthRemote.status||null,feed:healthRemote.feed||null,delivery:healthRemote.delivery||null,expectedPeriods,now});const m=healthModel;
+ dashCard("healthNse","Latest jointly verified NSE close",healthFmt(m.joint),"Index + equity archives · target "+healthFmt(m.targetDaily),m.joint&&m.joint>=m.targetDaily?"pos":"neutral");
+ dashCard("healthHour","Nominal completed hourly target",m.hrTarget?healthFmt(m.hrTarget).replace(/:\d{2} (am|pm)$/i," $1"):"—","Hourly coverage assessed per monitored universe");
+ dashCard("healthIssues","Sources needing attention",String(m.issues),m.rows.length+" source/report checks · not investment signals",m.issues?"neg":"pos");
+ dashCard("healthLatestRun","Last recorded refresh",m.last?String(m.last.state||"Unknown").toUpperCase():"Unavailable",m.last?(m.last.mode||"unknown")+" · "+healthFmt(m.last.generated_at):"No public refresh receipt",m.last?.state==="ready"?"pos":m.last?"neg":"neutral");
+ const messages=[healthBusy?"Refreshing public evidence…":healthChecked?"Status files checked "+healthFmt(healthChecked)+".":"Published status files have not been checked.","Embedded NSE snapshot generated "+healthFmt(m.priceGenerated)+"."];
+ if(healthErrors.length)messages.push("Could not read: "+healthErrors.join(", ")+". Missing evidence is not treated as current.");
+ const newerHour=(recent,embedded)=>recent&&(!embedded||Date.parse(recent)>Date.parse(embedded)),analysisLatest=Object.values(saData.rows||{}).map(r=>r.hourly?.asOf).filter(Boolean).sort().at(-1);
+ if(m.last&&(m.last.nse_as_of&&(!m.joint||m.last.nse_as_of>m.joint)||newerHour(m.last.strategy_hourly_as_of,pullbackReport.hourly_as_of)||newerHour(m.last.analysis_hourly_as_of,analysisLatest)))messages.push("A newer workflow receipt exists: reload the app to load its embedded market and strategy reports.");
+ $("healthFetchStatus").textContent=messages.join(" ");$("healthRefresh").disabled=healthBusy;
+ healthRenderSources();
+ $("healthNextHourly").textContent="Next nominal: "+healthFmt(m.schedule.nextHourly);$("healthHourlySlots").textContent=m.schedule.hourlySlots.join(" · ")+" IST";
+ $("healthNextDaily").textContent="Next nominal: "+healthFmt(m.schedule.nextDaily);$("healthDailySlots").textContent=m.schedule.dailySlots.join(" · ")+" IST";
+ const observed=(r)=>r?"Last recorded slot: "+healthSlot(r.slot)+" · "+r.state:"No scheduled slot receipt in the retained history.";
+ $("healthHourlyObserved").textContent=observed(m.hourlySlot);$("healthDailyObserved").textContent=observed(m.dailySlot);
+ $("healthScheduleNote").textContent=(m.eodReady?"Current-date EOD readiness recorded; remaining evening downloads may be skipped. ":"")+"Weekday schedule, subject to holidays, delayed dispatch and provider publication. Apps Script installation, primary/fallback setting and live trigger status are not remotely verified.";
+ const stages=$("healthStages");stages.replaceChildren();for(const r of m.stages){const tr=node("tr"),st=node("td");st.append(healthChip(r.attempt?.outcome||"Unknown"));tr.append(momCell(r.label),st,momCell(healthFmt(r.attempt?.at)),momCell(healthFmt(r.success?.at)),healthRunCell(r.attempt?.run_id));stages.append(tr)}
+ const slots=$("healthSlots");slots.replaceChildren();for(const r of m.slots){const tr=node("tr"),st=node("td");st.append(healthChip(r.state||"Unknown"));tr.append(momCell(healthSlot(r.slot)),momCell(r.mode),st,momCell(healthFmt(r.generated_at)),momCell((r.issues||[]).join("; ")||"—","health-detail"),healthRunCell(r.run_id));slots.append(tr)}if(!m.slots.length)historyEmpty(slots,6,"No recorded scheduled slots.");
+ const notices=$("healthNotifications");notices.replaceChildren();for(const c of m.channels){const name=c.key==="telegram"?"Telegram":"Email",id=c.key==="telegram"?"healthTelegram":"healthEmail",state=c.enabled===false?"Disabled":c.configured===false?"Not configured":c.status||"Unknown";dashCard(id,name,state==="sent"?"Sent":state.replaceAll("_"," "),c.lastSuccess?"Last success "+healthFmt(c.lastSuccess):"No acknowledged success recorded",state==="sent"?"pos":state==="rejected"||state==="uncertain"?"neg":"neutral");const tr=node("tr");tr.append(momCell(name),momCell(healthFmt(c.lastAttempt)),momCell(healthFmt(c.lastSuccess)),momCell(c.sent??"—"),momCell(c.uncertain??"—"));notices.append(tr)}
+ const alert=m.rows.find(r=>r.key==="alerts");dashCard("healthAlertFeed","Alert feed",alert?.state||"Unknown",alert?.actual?"Generated "+healthFmt(alert.actual):"No published feed",alert?.state==="Current"?"pos":"neutral");
+ const desired=healthDesiredGapScope||$("healthGapScope").value||"all";addOptions($("healthGapScope"),[["all","All sources"],...[...new Set(m.gaps.map(r=>r.source))].sort().map(x=>[x,x])],desired);if(healthLoaded||$("healthGapScope").value===desired)healthDesiredGapScope=null;healthRenderGaps();
+}
+async function healthLoad(){
+ if(healthBusy)return;healthBusy=true;healthRender();healthErrors=[];
+ const feeds=[["status","update_status.json"],["breakout","breakout_report.json"],["feed","alert_feed.json"],["delivery","alert_delivery.json"]];
+ await Promise.all(feeds.map(async ([key,name])=>{try{const r=await fetch("./data/"+name,{cache:"no-store"});if(!r.ok)throw Error("Not published");const value=await r.json();if(!value||value.schema!==1)throw Error("Invalid report");healthRemote[key]=value}catch(e){delete healthRemote[key];healthErrors.push(name)}}));
+ healthChecked=new Date().toISOString();healthLoaded=true;healthBusy=false;if(activeView==="health")healthRender();
+}
+function renderHealth(){healthRender();if(!healthBusy&&(!healthLoaded||Date.now()-Date.parse(healthChecked)>60000))healthLoad()}
+async function healthCheckGitHub(){
+ const button=$("healthGitHubCheck");button.disabled=true;$("healthGitHubStatus").textContent="Checking public GitHub workflow runs…";
+ try{const res=await fetch("https://api.github.com/repos/"+healthRepo+"/actions/runs?branch=master&per_page=20",{cache:"no-store",headers:{Accept:"application/vnd.github+json"}});if(!res.ok)throw Error("HTTP "+res.status);const r=await res.json();if(!Array.isArray(r.workflow_runs))throw Error("Unexpected response");
+ const body=$("healthGitHubRows");body.replaceChildren();const runs=r.workflow_runs;for(const run of runs){const tr=node("tr"),st=node("td");st.append(healthChip(run.status==="completed"?run.conclusion||"completed":run.status||"unknown"));tr.append(momCell(run.display_title||run.name||"GitHub workflow"),st,momCell(healthFmt(run.created_at)),momCell(healthFmt(run.updated_at)),healthRunCell(run.id));body.append(tr)}if(!runs.length)historyEmpty(body,5,"No workflow runs returned.");$("healthGitHubWrap").hidden=false;$("healthGitHubStatus").textContent="Public API checked "+healthFmt(new Date().toISOString())+" · "+runs.filter(r=>r.status!=="completed").length+" queued/running in latest "+runs.length+" runs. GitHub success is not a market-data guarantee.";
+ }catch(e){$("healthGitHubWrap").hidden=true;$("healthGitHubStatus").textContent="Live GitHub status unavailable (network, access or public rate limit). Use the GitHub Actions link; published stage receipts remain visible."}finally{button.disabled=false}
+}
+function healthInit(){
+ const p=readPrefs(healthPrefsKey)||{};healthDesiredGapScope=p.healthGapScope||null;restoreChoice("healthState",p.healthState);readSearch("healthGapSearch",p);
+ $("healthRefresh").onclick=healthLoad;$("healthReload").onclick=()=>{persistView();location.reload()};$("healthManualPrices").onclick=manualUpdate;$("healthGitHubCheck").onclick=healthCheckGitHub;
+ $("healthState").addEventListener("change",()=>{healthRenderSources();healthSave()});$("healthGapScope").addEventListener("change",()=>{healthDesiredGapScope=null;healthRenderGaps();healthSave()});$("healthGapSearch").addEventListener("input",()=>{healthRenderGaps();healthSave()});
+ if(typeof setInterval==="function")setInterval(()=>{if(activeView==="health"&&!healthBusy)healthLoad()},60000);
+ $("healthSourceCsv").onclick=()=>{if(healthModel)momentumDownload([["Source","Provider","State","Data through","Expected","Coverage","Diagnostics"],...healthModel.rows.map(r=>[r.name,r.provider,r.state,r.actual,r.expected,r.coverage,r.detail])],"Stock-Story-Data-Health.csv")};
+ $("healthGapCsv").onclick=()=>{if(healthModel)momentumDownload([["Source","Stock or index","Symbol","As of","Reason"],...healthModel.gaps.map(r=>[r.source,r.name,r.symbol,r.asOf,r.reason])],"Stock-Story-Coverage-Gaps.csv")};
+}
+
 function init(){
+ healthInit();
  const latest=engine.latest;$("latestDate").textContent="Latest NSE close: "+(latest?dateLabel(latest):"not available");$("updatedAt").textContent="Price snapshot updated: "+(prices.generated_at&&Number.isFinite(Date.parse(prices.generated_at))?ist.format(new Date(prices.generated_at))+" IST":"—");
  for(const id of ["from","to","dashEnd","technicalEnd","histEnd","strategyEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
  $("strategyEnd").value=latest||"";
@@ -1240,7 +1306,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
