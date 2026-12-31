@@ -277,17 +277,29 @@ function dailyDrawdown(p,dates,getClose,from="2026-01-01",through="2026-12-31"){
  return {drawdown:days&&missing===0?drawdown:null,days,missing,observed:days?drawdown:null};
 }
 
-// Freeze the four-way comparison at the end of 2026 even as future live data
-// is collected. A Jan-2027 opening cannot fill a 2026 exit or entry.
+// The historical 2026 simulation and the independent 2027+ replay must
+// never share positions, cash or fills. Preserve December's last mark rather
+// than incorrectly valuing a historical portfolio using a January close.
+const HISTORICAL_END="2026-12-31T23:59:59+05:30",FORWARD_START="2027-01-01T00:00:00+05:30";
 function comparisonRows2026(rows){
- const end="2026-12-31T23:59:59+05:30";
  return (rows||[]).map(r=>{
-   const s=r.scenario;if(!s||!s.mark||s.mark.time<=end)return r;
+   const s=r.scenario;if(!s)return r;
+   const end=HISTORICAL_END;
    const events=(s.trailEvents||[]).map(x=>x[0]<=end?[x[0],x[1],x[2],x[3]&&x[3]<=end?x[3]:null,x[3]&&x[3]<=end?x[4]:null]:x);
-   const candidates=s.candidates.filter(c=>c.signal.time<=end).map(c=>({...c,entry:c.entry?.time<=end?c.entry:null,forced:c.forced?.time<=end?c.forced:null,frontier:(c.frontier||[]).filter(x=>x.time<=end).map(x=>({...x,fill:x.fill?.time<=end?x.fill:null})),trail:c.trail?.filter(i=>events[i]?.[0]<=end),pending:!c.entry||c.entry.time>end}));
-   return {...r,scenario:{...s,candidates,trailEvents:events,mark:s.yearEndMark||null,tail:[]}};
+   const candidates=s.candidates.filter(c=>c.signal.time<=end).map(c=>({...c,entry:c.entry?.time<=end?c.entry:null,forced:c.forced?.time<=end?c.forced:null,frontier:(c.frontier||[]).filter(x=>x.time<=end).map(x=>({...x,fill:x.fill?.time<=end?x.fill:null})),trail:c.trail?.filter(i=>events[i]?.[0]<=end),pending:c.pending||!!(c.entry&&c.entry.time>end)}));
+   const mark=s.mark?.time<=end?s.mark:s.yearEndMark||null;
+   return {...r,scenario:{...s,candidates,trailEvents:events,mark,tail:(s.tail||[]).filter(x=>x.time<=end)}};
  });
 }
+function forwardRows2027(rows){
+ return (rows||[]).map(r=>{
+   const s=r.scenario;if(!s)return {...r,events:[],trades:[],position:null,signal:null,setup:null};
+   const candidates=s.candidates.filter(c=>c.signal.time>=FORWARD_START).map(c=>({...c,setups:(c.setups||[]).filter(x=>x.time>=FORWARD_START)})).filter(c=>c.setups.length);
+   return {...r,scenario:{...s,candidates,mark:s.mark?.time>=FORWARD_START?s.mark:null,tail:(s.tail||[]).filter(x=>x.time>=FORWARD_START)}};
+ });
+}
+function reportRows(rows,period){return period==="forward"?forwardRows2027(rows):comparisonRows2026(rows)}
+function livePeriod(day){return day>="2027-01-01"?"forward":"historical"}
 
 function comparisonConfigs(base=DEFAULTS){
  const common={...settings(base),mode:"percentage",target:10,rsi:0};
@@ -299,5 +311,5 @@ function comparisonConfigs(base=DEFAULTS){
  ];
 }
 
-return {cleanBars,evaluate,scan,plan2026,prepare,replay,settings,candidateExit,portfolio,dailyDrawdown,comparisonRows2026,comparisonConfigs,trailingFrontier,DEFAULTS};
+return {cleanBars,evaluate,scan,plan2026,prepare,replay,settings,candidateExit,portfolio,dailyDrawdown,comparisonRows2026,forwardRows2027,reportRows,livePeriod,comparisonConfigs,trailingFrontier,DEFAULTS};
 });
