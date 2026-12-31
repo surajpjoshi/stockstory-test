@@ -54,7 +54,7 @@ function build({snapshot,history,momentum,pullback,breakout,previous,cfg,now}){
  run(3,()=>{
   source[3]=pullback?.state||"unavailable";
   if(!pullback?.rows)return;
-  const rows=pullback.rows.filter(r=>map.has(r.key)),p=P.portfolio(rows,{stop:c.paper_stop,target:c.paper_target,rsi:c.pullback_rsi,mode:c.pullback_exit,trailActivation:c.trail_activation,trailTrigger:c.trail_trigger,trailRSI:c.trail_rsi,trailDistance:c.trail_distance,trailHourlyExit:c.trail_hourly_exit,trailMonthlyExit:c.trail_monthly_exit},paper);
+  const rows=P.reportRows(pullback.rows.filter(r=>map.has(r.key)),P.livePeriod(today)),p=P.portfolio(rows,{stop:c.paper_stop,target:c.paper_target,rsi:c.pullback_rsi,mode:c.pullback_exit,trailActivation:c.trail_activation,trailTrigger:c.trail_trigger,trailRSI:c.trail_rsi,trailDistance:c.trail_distance,trailHourlyExit:c.trail_hourly_exit,trailMonthlyExit:c.trail_monthly_exit},paper);
   if(!p){source[3]="unavailable (portfolio data incomplete)";return}
   for(const e of p.events){const a=map.get(e.key)||e,t=e.type==="SELL"?p.trades.find(t=>t.key===e.key&&t.exit===e.time):null;
    emit(3,e.type==="ENTRY"?"PAPER BUY":e.type==="SELL"?"PAPER SELL":e.type,a,e.time,"hourly",e.price,t?(t.reason+" · net P&L ₹"+money(t.netPnl)):e.type==="ENTRY"?e.qty+" shares · simulated entry":"Hourly RSI "+money(e.previousRSI)+" → "+money(e.rsi), "",{qty:e.qty??t?.qty??null});
@@ -75,7 +75,8 @@ function build({snapshot,history,momentum,pullback,breakout,previous,cfg,now}){
     if(e.fail?.[0])emit(4,"FAILED BREAKOUT",e,e.fail[0],frame,null,detail,e.time,{...extra});
    }
    if(period===c.breakout_paper_period)for(const frame of c.breakout_frames){
-    const p=B.simulate(rows,engine,o,frame);
+    const forward=P.livePeriod(today)==="forward",paperOptions=forward?{...o,from:"2027-01-01"}:o;
+    const p=B.simulate(forward?rows.filter(e=>day(e.time)>=paperOptions.from):rows,engine,paperOptions,frame);
     for(const t of [...p.trades,...p.open]){
      emit(4,"PAPER BUY",t,t.entry,frame,t.price,t.qty+" shares · "+period+" paper portfolio","",{qty:t.qty});
      if(t.exitTime)emit(4,"PAPER SELL",t,t.exitTime,frame,t.exitPrice,t.reason+" · net P&L ₹"+money(t.net),"",{qty:t.qty});
