@@ -30,12 +30,26 @@ function supertrend(bars,n=10,m=3){
  if(bull===null)bull=b.close>=mid;else if(bull&&b.close<lower)bull=false;else if(!bull&&b.close>upper)bull=true;value=bull?lower:upper}
  return {value,bull};
 }
-function closesFor(engine,a){return engine.dates.map((d,i)=>engine.coverage[d]?.stocks==="ok"&&valid(a.record?.closes?.[i])?a.record.closes[i]:null)}
+function closesFor(engine,a){return engine.dates.map((d,i)=>engine.coverage[d]?.stocks==="ok"?engine.actions.price(a.key,i,engine.latest):null)}
 function tail(xs){const out=[];for(let i=xs.length-1;i>=0&&valid(xs[i]);i--)out.push(xs[i]);return out.reverse()}
 function dailyFromOHLC(engine,asset,raw){
- const end=engine.latest,bars=ohlc(raw,end),current=last(bars),close=last(asset.record?.closes||[]);
- if(!current||current.date!==end||!valid(close)||Math.abs(current.close-close)>Math.max(.06,close*.002))return {asOf:current?.date||null,aligned:false,reason:!current?"No OHLC response":"Daily OHLC not synchronized with NSE closing snapshot"};
- const map=new Map(bars.map(b=>[b.date,b]));let contiguous=bars.filter(b=>b.date<engine.earliest);for(const d of engine.dates){if(d<bars[0].date)continue;const bar=map.get(d);if(!bar||engine.coverage[d]?.stocks!=="ok")contiguous=[];else contiguous.push(bar)}
+ const end=engine.latest,all=ohlc(raw,end),currentRaw=last(all),pos=new Map(engine.dates.map((d,i)=>[d,i])),close=last(asset?.record?.closes||[]);
+ const bars=[];let mismatched=0,adjusted=0;
+ for(const b of all){
+   const i=pos.get(b.date),rawClose=asset?.record?.closes?.[i],normalized=engine.actions.price(asset?.key,i,end);
+   if(i===undefined||engine.coverage[b.date]?.stocks!=="ok"||!valid(normalized)||!valid(rawClose)){mismatched++;continue}
+   const near=(a,c)=>Math.abs(a-c)<=Math.max(.06,c*.002),f=engine.actions.factor(asset.key,b.date,end);
+   // Provider history may already be adjusted. Accept only a basis that
+   // agrees with a verified NSE observation and a known share factor.
+   const rawBasis=near(b.close,rawClose),adjustedBasis=f!==1&&near(b.close,normalized);
+   if(!rawBasis&&!adjustedBasis){mismatched++;continue}
+   const scale=rawBasis?1/f:1,volume=rawBasis&&finite(b.volume)?b.volume*f:f===1?b.volume:null;
+   if(scale!==1)adjusted++;
+   bars.push({...b,open:b.open*scale,high:b.high*scale,low:b.low*scale,close:b.close*scale,volume});
+ }
+ const current=last(bars);
+ if(!current||current.date!==end||!valid(close))return {asOf:currentRaw?.date||null,aligned:false,mismatched,reason:!currentRaw?"No OHLC response":"Daily OHLC not synchronized with NSE closing snapshot"};
+ const map=new Map(bars.map(b=>[b.date,b]));let contiguous=[];for(const d of engine.dates){if(d<bars[0].date)continue;const bar=map.get(d);if(!bar||engine.coverage[d]?.stocks!=="ok")contiguous=[];else contiguous.push(bar)}
  // Use the actual provider OHLC trailing segment; no invented candles.
  const from=E.shiftMonths(end,-12),year=bars.filter(b=>b.date>=from),expected=engine.dates.filter(d=>d>=from),full=bars[0].date<=E.shiftDays(from,7)&&expected.length>0&&engine.earliest<=E.shiftDays(from,7)&&expected.every(d=>map.has(d)&&engine.coverage[d]?.stocks==="ok");
  const win=(n,key,fn)=>contiguous.length>=n?fn(...contiguous.slice(-n).map(b=>b[key])):null;
@@ -45,22 +59,23 @@ function dailyFromOHLC(engine,asset,raw){
  const rsi={monthly:frameRSI(d=>d.slice(0,7)),weekly:frameRSI(weekKey),daily:E.wilderRSI(c)};
  const di=directional(contiguous),st=supertrend(contiguous),prior=contiguous.at(-2);
  const volumes=contiguous.slice(-21,-1).map(b=>b.volume),volume=current.volume!==null&&volumes.length===20&&volumes.every(x=>finite(x))&&mean(volumes)>0?{ratio:current.volume/mean(volumes),bullish:current.close>current.open,average:mean(volumes),current:current.volume}:null;
- return {asOf:end,aligned:true,first:bars[0].date,bars:contiguous.length,rsi,high:year.length?Math.max(...year.map(b=>b.high)):null,low:year.length?Math.min(...year.map(b=>b.low)):null,full52:full,highLowFrom:year[0]?.date||null,ema20:ema(c,20),ema50:ema(c,50),ema200:ema(c,200),sma200:sma(c,200),macd:macd(c),...di,supertrend:st,swingHigh20:win(20,"high",Math.max),swingLow20:win(20,"low",Math.min),swingHigh60:win(60,"high",Math.max),swingLow60:win(60,"low",Math.min),volume,previousClose:prior?.close||null};
+ return {asOf:end,aligned:true,mismatched,adjusted,first:bars[0].date,bars:contiguous.length,rsi,high:year.length?Math.max(...year.map(b=>b.high)):null,low:year.length?Math.min(...year.map(b=>b.low)):null,full52:full,highLowFrom:year[0]?.date||null,ema20:ema(c,20),ema50:ema(c,50),ema200:ema(c,200),sma200:sma(c,200),macd:macd(c),...di,supertrend:st,swingHigh20:win(20,"high",Math.max),swingLow20:win(20,"low",Math.min),swingHigh60:win(60,"high",Math.max),swingLow60:win(60,"low",Math.min),volume,previousClose:prior?.close||null};
 }
-function hourlyFrom(engine,raw,asOf){
+function hourlyFrom(engine,raw,asOf,key){
  const bars=P.cleanBars((raw||[]).map(c=>[c[0],Number(c[1]),Number(c[4])]),asOf),lastBar=last(bars);if(!lastBar)return null;
- let series=[];for(let i=0;i<bars.length;i++){const b=bars[i],p=bars[i-1];let cont=!p||b.day===p.day&&b.slot===p.slot+1;if(p&&b.day!==p.day){const at=engine.dates.indexOf(b.day);cont=p.slot===6&&b.slot===0&&(at>0?engine.dates[at-1]===p.day:b.day>engine.latest&&p.day===engine.latest&&E.dayDiff(p.day,b.day)<=4)}if(!cont)series=[];series.push(b)}
+ let series=[];for(let i=0;i<bars.length;i++){const b=bars[i],p=bars[i-1];let cont=!p||b.day===p.day&&b.slot===p.slot+1;if(p&&b.day!==p.day){const at=engine.dates.indexOf(b.day);cont=p.slot===6&&b.slot===0&&(at>0?engine.dates[at-1]===p.day:b.day>engine.latest&&p.day===engine.latest&&E.dayDiff(p.day,b.day)<=4)}if(p&&key&&engine.actions.between(key,p.day,b.day).length)cont=false;if(!cont)series=[];series.push(b)}
  const c=series.map(b=>b.close),rsi=E.wilderRSI(c),previous=E.wilderRSI(c.slice(0,-1)),recent=series.slice(-21,-1);let dip=null;
  for(let i=c.length-recent.length-1;i<c.length-1;i++){if(i<0)continue;const v=E.wilderRSI(c.slice(0,i+1));if(finite(v)&&v<30)dip={value:v,time:series[i].end}}
  return {asOf:lastBar.end,previousAsOf:series.at(-2)?.end||null,bars:c.length,rsi,previous,dip,recovering:finite(rsi)&&finite(previous)&&!!dip&&rsi>previous,macd:macd(c)};
 }
 function report(engine,asset,extra={}){
- const end=engine.latest,series=closesFor(engine,asset),c=tail(series),close=last(c),prior=c.at(-2)??null,ret={};for(const p of periods){ret[p]=((r)=>r.error?null:E.returnPct(series[r.baseIndex],series[r.endIndex]))(engine.range(p))}
+ const end=engine.latest,series=closesFor(engine,asset),c=tail(series),close=last(c),prior=c.at(-2)??null,ret={};for(const p of periods){ret[p]=((r)=>r.error?null:engine.actions.returns(asset.key,r.baseIndex,r.endIndex))(engine.range(p))}
  const rsi={monthly:engine.stockRSI(asset,"monthly").value,weekly:engine.stockRSI(asset,"weekly").value,daily:engine.stockRSI(asset,"daily").value};
  const from=E.shiftMonths(end,-12),idx=engine.dates.findIndex(d=>d>=from),year=idx>=0?series.slice(idx).filter(valid):[],full=idx>=0&&engine.earliest<=E.shiftDays(from,7)&&series.slice(idx).every(valid);
- const daily=extra.daily?.aligned&&extra.daily.asOf===end?extra.daily:null,hourly=extra.hourly||null,hrFresh=!!hourly&&(hourly.asOf?.slice(0,10)>end||hourly.asOf?.slice(0,10)===end&&hourly.asOf?.slice(11,16)==="15:30");
+ const daily=extra.daily?.aligned&&extra.daily.asOf===end&&(extra.daily.mismatched!==undefined||!engine.actions.between(asset.key,extra.daily.first||engine.earliest,end).length)?extra.daily:null,hourly=extra.hourly||null,hrFresh=!!hourly&&(hourly.asOf?.slice(0,10)>end||hourly.asOf?.slice(0,10)===end&&hourly.asOf?.slice(11,16)==="15:30");
  if(daily?.rsi)for(const f of ["monthly","weekly","daily"])if(finite(daily.rsi[f]))rsi[f]=daily.rsi[f];
- const d=daily||{ema20:ema(c,20),ema50:ema(c,50),ema200:ema(c,200),sma200:sma(c,200),macd:macd(c),high:year.length?Math.max(...year):null,low:year.length?Math.min(...year):null,full52:full,highLowFrom:idx>=0?engine.dates[idx+series.slice(idx).findIndex(valid)]:null,swingHigh20:c.length>=20?Math.max(...c.slice(-20)):null,swingLow20:c.length>=20?Math.min(...c.slice(-20)):null,swingHigh60:c.length>=60?Math.max(...c.slice(-60)):null,swingLow60:c.length>=60?Math.min(...c.slice(-60)):null,volume:null};
+ const fallback={ema20:ema(c,20),ema50:ema(c,50),ema200:ema(c,200),sma200:sma(c,200),macd:macd(c),high:year.length?Math.max(...year):null,low:year.length?Math.min(...year):null,full52:full,highLowFrom:idx>=0?engine.dates[idx+series.slice(idx).findIndex(valid)]:null,swingHigh20:c.length>=20?Math.max(...c.slice(-20)):null,swingLow20:c.length>=20?Math.min(...c.slice(-20)):null,swingHigh60:c.length>=60?Math.max(...c.slice(-60)):null,swingLow60:c.length>=60?Math.min(...c.slice(-60)):null,volume:null};
+ const d=daily?{...fallback,...daily,...Object.fromEntries(["ema20","ema50","ema200","sma200"].filter(k=>daily[k]===null&&finite(fallback[k])).map(k=>[k,fallback[k]]))}:fallback;
  const check=(v,f)=>finite(v)?f(v):null,above=v=>finite(close)&&finite(v)?close>v:null,h=hrFresh?hourly:null;
  const validation=[["Monthly RSI > 70",rsi.monthly,check(rsi.monthly,v=>v>70)],["Weekly RSI > 60",rsi.weekly,check(rsi.weekly,v=>v>60)],["Hourly RSI below 30 (recent 20 candles)",h?.dip?.value??(finite(h?.rsi)&&h.rsi<30?h.rsi:null),h&&finite(h.rsi)?!!h.dip||h.rsi<30:null],["Hourly RSI recovery",h?.rsi??null,h&&finite(h.rsi)&&finite(h.previous)?h.recovering:null],["Bullish volume confirmation ≥1.5× 20-session average",d.volume?.ratio??null,d.volume?d.volume.ratio>=1.5&&d.volume.bullish:null],["Price above 200 DMA",d.sma200??null,above(d.sma200)]];
  const levels=[["52-week "+(daily?"intraday":"closing")+" high",d.high],["60-session swing high",d.swingHigh60],["20-session swing high",d.swingHigh20],["20 EMA",d.ema20],["50 EMA",d.ema50],["200 EMA",d.ema200],["200 DMA",d.sma200],["Supertrend (10,3)",d.supertrend?.value],["20-session swing low",d.swingLow20],["60-session swing low",d.swingLow60],["52-week low",d.low]].filter(x=>valid(x[1])&&valid(close));
