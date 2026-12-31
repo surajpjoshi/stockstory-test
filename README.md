@@ -4,6 +4,8 @@ Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the a
 
 ## v3.0 — Step 3: Corporate Actions & Data Accuracy
 
+The initial deployment can run in publish-only mode; the first Stock Analysis refresh bootstraps filing evidence and verifies recent OHLC. Later scheduled daily updates maintain the filings archive.
+
 - **Data Health → Corporate Actions & Price Accuracy**: filters and CSV for source evidence, ex-dates, share factors, raw moves, declared dividends, pending filings, and unresolved large price gaps. The audit runs on the embedded raw NSE archive even before official filings have been downloaded.
 - The daily price update attempts the official NSE corporate-filings website export (best-effort public web endpoint, not a guaranteed API). It retains previous evidence on failure, tracks checked date ranges, and never treats an empty/failed response as verified. Stock Analysis bootstraps the first attempt on an existing archive. For an official NSE downloaded CSV, run `python corporate_actions.py --csv path/to/CorporateActions.csv`, then `python update_constituents.py --render-only`. A CSV import does not claim full date coverage.
 - Same-ISIN bonus factors and explicit old/new split face values are applied only where both neighboring verified NSE closes are compatible with the declared ratio. Ambiguous ratios, conflicting filings, multi-ISIN transitions, mergers/rights and unexplained single-session gaps (40% fall / 65% rise) require review; no factor is inferred from price alone. Comparisons across a review boundary are unavailable; cash dividends are recorded but not reinvested. Raw NSE closes and quantities are never overwritten.
