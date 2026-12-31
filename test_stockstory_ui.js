@@ -376,4 +376,19 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  reopen("#strategy",scripts[1],new Map(),new Map());change("strategyRule","swing-breakout");change("boFrame","daily");await new Promise(resolve=>setImmediate(resolve));
  assert(requests.includes("./"+shardPath));assert(ids.boSignalRows.textContent.includes(r.label));assert.equal(ids.boFrame.value,"daily");
  console.log("Swing Breakout UI: async report, historical signals, volume threshold, paper portfolio, CSV, custom date controls, persisted filters and timeframe shards passed.");
+ // Health is a distinct page with data-only fetches; never loads replay shards.
+ const healthRequests=[],healthPrefs=new Map(),receipt={schema:1,last:{mode:"daily",state:"partial",generated_at:tm,nse_as_of:d,stages:{prices:"success",analysis:"failure"},run_id:"123"},slots:{}};
+ const boHealth={...metadata,rows:{[r.key]:{symbol:r.label,current:true,dailyVerified:d,frames:{daily:{mark:frame.mark}}}},freshness:{daily:{expected:d,latest:d,current:1,total:1},hourly:{latest:null,available:0,total:1}},coverage:{pending_hourly_ranges:3}};
+ const delivery={schema:1,updatedAt:tm,channels:{telegram:{configured:true,enabled:true,status:"sent",lastSuccess:tm,sent:7,uncertain:0},email:{configured:true,enabled:true,status:"ready"}}};
+ let failStatus=false;
+ context.fetch=async path=>{healthRequests.push(path);const result=path.endsWith("update_status.json")&&!failStatus?receipt:path.endsWith("breakout_report.json")?boHealth:path.endsWith("alert_delivery.json")?delivery:path.endsWith("alert_feed.json")?{schema:1,generatedAt:tm,marketAsOf:d,sources:{3:"partial"},events:[]}:path.startsWith("https://api.github.com/")?{workflow_runs:[{id:123,display_title:"Stock Story daily",status:"in_progress",created_at:tm,updated_at:tm}]}:null;return {ok:!!result,json:async()=>result}};
+ reopen("#health",scripts[1],new Map(),healthPrefs);await new Promise(resolve=>setImmediate(resolve));
+ assert(!ids.healthPage.hidden&&ids.dashboardPage.hidden&&ids.analysisFilters.hidden);
+ assert(ids.healthSources.textContent.includes("Swing breakout hourly"));assert(ids.healthStages.textContent.includes("failure"));assert(ids.healthTelegram.textContent.includes("Sent"));assert(ids.healthGapScope.options.some(o=>o.value==="Swing breakout hourly"));assert(!healthRequests.some(p=>p.includes("breakout_shards")));
+ change("healthState","issues");change("healthGapScope","Swing breakout hourly");change("healthGapSearch",r.label,"input");assert(ids.healthSources.textContent.includes("Partial")||ids.healthSources.textContent.includes("Unavailable"));assert(ids.healthGaps.textContent.includes(r.label));ids.healthSourceCsv.click();assert((await downloadBlob.text()).includes("Source"));ids.healthGapCsv.click();assert((await downloadBlob.text()).includes("Reason"));
+ reopen("#health",scripts[1],new Map(),healthPrefs);await new Promise(resolve=>setImmediate(resolve));assert.equal(ids.healthState.value,"issues");assert.equal(ids.healthGapScope.value,"Swing breakout hourly");assert.equal(ids.healthGapSearch.value,r.label);
+ ids.healthGitHubCheck.click();await new Promise(resolve=>setImmediate(resolve));assert(ids.healthGitHubRows.textContent.includes("in_progress"));assert.equal(ids.healthGitHubWrap.hidden,false);
+ failStatus=true;ids.healthRefresh.click();await new Promise(resolve=>setImmediate(resolve));assert(ids.healthFetchStatus.textContent.includes("update_status.json"));assert(ids.healthLatestRun.textContent.includes("Unavailable"));
+ console.log("Data Health UI passed: navigation, evidence-only fetches, saved status/gap filters, coverage gaps, CSV, notification status, live GitHub status and missing report recovery.");
+
 })().catch(e=>{console.error(e);process.exitCode=1});
