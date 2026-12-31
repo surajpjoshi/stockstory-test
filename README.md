@@ -1,6 +1,12 @@
-# Stock Story v2.4
+# Stock Story v2.5
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.5 — Installable Stock Story app
+
+Stock Story is a Progressive Web App (PWA) with a manifest, app icons, standalone mode, a manual Refresh app button, and the existing notification service worker. Open the live HTTPS site in Chrome/Edge on Android or Windows, choose **Install app**, and launch it from the home screen or desktop. On iPhone/iPad, use Safari Share → Add to Home Screen and enable Open as Web App if offered. No app-store download is needed.
+
+The PWA uses network-first navigation and an explicit offline message rather than serving stale cached market prices. All data, alerts, browser permissions and existing saved settings remain as before on the same browser and origin. Device/browser storage may be separate (notably for iOS home-screen web apps). Telegram and email are server-side; app notifications are checked while open only. Installation itself does not implement background Web Push. The Install app button displays browser-specific directions when a native install prompt is not available. Localhost is also supported.
 
 ## v2.4 — Alerts & Notifications
 

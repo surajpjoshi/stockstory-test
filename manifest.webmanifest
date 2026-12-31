@@ -1,0 +1,15 @@
+{
+  "name": "Stock Story",
+  "short_name": "Stock Story",
+  "description": "NSE market dashboard, technical analysis, strategy signals and paper trading.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f8",
+  "theme_color": "#192637",
+  "lang": "en-IN",
+  "icons": [
+    {"src":"icons/stockstory-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"icons/stockstory-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

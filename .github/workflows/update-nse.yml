@@ -257,7 +257,8 @@ jobs:
       - name: Prepare static webpage
         run: |
           mkdir -p site
-          cp index.html nse-monitor.html alerts-sw.js alert_config.json site/
+          cp index.html nse-monitor.html alerts-sw.js alert_config.json manifest.webmanifest site/
+          cp -r icons site/
           mkdir -p site/data
           for f in data/alert_feed.json data/alert_delivery.json; do if [ -f "$f" ]; then cp "$f" site/data/; fi; done
           if [ -f data/breakout_report.json ]; then mkdir -p site/data; cp data/breakout_report.json site/data/; fi

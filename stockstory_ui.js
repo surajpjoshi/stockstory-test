@@ -1118,6 +1118,33 @@ function exportSA(){if(!saRows.length)return;const cols=["Rank","Symbol","Compan
  momentumDownload([cols,...saRows.map(r=>[r.rank,r.asset.label,r.asset.company,r.end,r.asset.change,r.rsi.monthly,r.rsi.weekly,r.rsi.daily,r.hrFresh?r.hourly?.rsi:null,r.hourly?.asOf,r.daily.high,r.daily.low,r.ohlc,r.daily.full52,r.correct,r.daily.ema20,r.daily.ema50,r.daily.ema200,r.daily.sma200,r.daily.adx,r.daily.supertrend?.value,r.daily.macd?.line,r.hrFresh?r.hourly?.macd?.line:null,r.status,r.overall,...r.validation.map(x=>x[2]===true?"Pass":x[2]===false?"Not met":"Unverified")])],"Stock-Story-Analysis-"+$("saUniverse").value.replace(" ","-")+"-"+$("saPeriod").value+".csv")
 }
 
+// Installable Stock Story web app. Reuse the notifications worker so permissions and
+// notification-click behavior remain unchanged; no stale market snapshots are cached.
+function pwaInit(){
+ const install=$("installApp"),refresh=$("refreshApp"),help=$("installHelp");
+ if(typeof navigator==="undefined"||!["https:","http:"].includes(location.protocol)||!window.isSecureContext)return;
+ let deferred=null,installed=false;
+ const media=typeof window.matchMedia==="function"?window.matchMedia("(display-mode: standalone)"):null;
+ const standalone=()=>installed||!!media?.matches||navigator.standalone===true;
+ function sync(){install.hidden=standalone();refresh.hidden=!standalone();if(standalone())help.hidden=true}
+ function showHelp(){
+  const agent=navigator.userAgent||"",apple=/iPhone|iPad|iPod/i.test(agent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  $("installHelpText").textContent=apple?"In Safari, tap Share → Add to Home Screen. If shown, turn on Open as Web App, then tap Add.":/Android/i.test(agent)?"In Chrome, tap the three-dot menu → Install app or Add to Home screen, then confirm.":"In Chrome or Edge, use the install icon in the address bar or the browser menu's Install app option. If the install option is not available, reload this page once.";
+  help.hidden=false;help.scrollIntoView?.({block:"nearest",behavior:"smooth"});
+ }
+ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;sync()});
+ window.addEventListener("appinstalled",()=>{deferred=null;installed=true;sync()});
+ media?.addEventListener?.("change",sync);
+ install.onclick=async()=>{
+  if(deferred){const prompt=deferred;deferred=null;try{await prompt.prompt();const choice=await prompt.userChoice;if(choice?.outcome==="accepted"){installed=true;sync();return}}catch(e){}}
+  showHelp();
+ };
+ $("installHelpClose").onclick=()=>{help.hidden=true;install.focus?.()};
+ refresh.onclick=()=>location.reload();
+ if(navigator.serviceWorker){navigator.serviceWorker.register("./alerts-sw.js",{updateViaCache:"none"}).then(reg=>{alertReg=reg}).catch(()=>{});}
+ sync();
+}
+
 function init(){
  const latest=engine.latest;$("latestDate").textContent="Latest NSE close: "+(latest?dateLabel(latest):"not available");$("updatedAt").textContent="Price snapshot updated: "+(prices.generated_at&&Number.isFinite(Date.parse(prices.generated_at))?ist.format(new Date(prices.generated_at))+" IST":"—");
  for(const id of ["from","to","dashEnd","technicalEnd","histEnd","strategyEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
@@ -1184,7 +1211,7 @@ function init(){
  $("strategyLatest").onclick=()=>{$("strategyEnd").value=engine.latest;renderStrategy()};
  $("strategyCsv").onclick=exportStrategy;
  saRestore();for(const id of ["saUniverse","saPeriod"])$(id).addEventListener("change",renderStockAnalysis);$("saStock").addEventListener("change",()=>{saSelectedBy[$("saUniverse").value+"|"+$("saPeriod").value]=$("saStock").value;renderStockAnalysis()});$("saStop").addEventListener("change",()=>{const v=Number($("saStop").value);if(Number.isFinite(v)&&v>=.1&&v<=99)saStop=v;$("saStop").value=String(saStop);renderStockAnalysis()});$("saExport").onclick=exportSA;
- alertInit();stateReady=true;setView(viewForHash());
+ pwaInit();alertInit();stateReady=true;setView(viewForHash());
 }
 init();
 })();
