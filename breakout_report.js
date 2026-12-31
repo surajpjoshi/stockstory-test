@@ -24,7 +24,7 @@ for(const item of plan){
      const f=B.derive(bars,B.START,t=>eligible(t,frame));if(f.mark&&(!frames[frame]?.mark||f.mark.time>=frames[frame].mark.time)&&(!frames[frame]?.first||f.first<=frames[frame].first))frames[frame]=f;
    }
  }
- if(r?.hourly?.length){const f=B.derive(B.hourlyBars(r.hourly,engine,asOf),B.START,t=>eligible(t,"hourly"));if(f.mark&&(!frames.hourly?.mark||f.mark.time>=frames.hourly.mark.time)&&(!frames.hourly?.first||f.first<=frames.hourly.first))frames.hourly=f}
+ if(r?.hourly?.length){const f=B.derive(B.hourlyBars(r.hourly,engine,asOf,item.key),B.START,t=>eligible(t,"hourly"));if(f.mark&&(!frames.hourly?.mark||f.mark.time>=frames.hourly.mark.time)&&(!frames.hourly?.first||f.first<=frames.hourly.first))frames.hourly=f}
  rows[item.key]={symbol:item.symbol,company:item.company,frames,firstRank:item.first,lastRank:item.last,current:item.current,dailyVerified:r?.daily_checked||null,errors:r?.errors||[]};
 }
 const coverage=input.coverage||{},current=plan.filter(x=>x.current),freshness={};
