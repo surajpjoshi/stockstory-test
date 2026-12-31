@@ -202,6 +202,8 @@ def run(args):
                 history=merge(history,results);atomic_json(PRICE_DATA,history);results=[]
     if results:history=merge(history,results)
     if not history["generated_at"]:history["generated_at"]=now()
+    from corporate_actions import refresh as refresh_corporate_actions
+    refresh_corporate_actions(history,today=current.date())
     atomic_json(PRICE_DATA,history);render(snapshot)
     print("PRICE RESULT",len(history["dates"]),"market sessions;",len(history["indices"]),"indices;",len(history["stocks"]),"securities;",len(history.get("volume_dates",[])),"volume sessions",flush=True)
     errors=[d for d,c in history["coverage"].items() if start.isoformat()<=d<=end.isoformat() and (c["index"]=="error" or (c["index"]=="ok" and c["stocks"]!="ok"))]
