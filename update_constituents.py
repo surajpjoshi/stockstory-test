@@ -190,7 +190,7 @@ def render(snapshot):
             analysis=analysis_path.read_text(encoding="utf-8") if analysis_path.exists() else '{"schema":1,"state":"unavailable","rows":{}}'
             analysis=analysis.replace("<","\\u003c").replace("\u2028","\\u2028").replace("\u2029","\\u2029")
             source=source.replace("__STOCK_ANALYSIS_DATA__",analysis)
-            source=source.replace("__STOCKSTORY_ENGINE__",(ROOT/"stockstory_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"pullback_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"stock_analysis_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"breakout_engine.js").read_text(encoding="utf-8")).replace("__STOCKSTORY_UI__",(ROOT/"stockstory_ui.js").read_text(encoding="utf-8"))
+            source=source.replace("__STOCKSTORY_ENGINE__",(ROOT/"stockstory_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"pullback_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"stock_analysis_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"breakout_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"data_health_engine.js").read_text(encoding="utf-8")).replace("__STOCKSTORY_UI__",(ROOT/"stockstory_ui.js").read_text(encoding="utf-8"))
         output=ROOT/output_name
         tmp=output.with_suffix(".html.tmp")
         tmp.write_text(source.replace("__NSE_EMBEDDED_DATA__",data).replace("__NSE_PRICE_DATA__",payload),encoding="utf-8")
