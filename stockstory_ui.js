@@ -1207,7 +1207,8 @@ function pwaInit(){
 
 // Data Health reads published evidence independently of alert delivery and scanners.
 const HEALTH=window.StockStoryHealth,healthPrefsKey="stockstory.health.settings.v1";
-let healthRemote={},healthBusy=false,healthLoaded=false,healthErrors=[],healthModel=null,healthChecked=null,healthDesiredGapScope=null;
+const healthEmbedded=window.StockStoryHealthReceipt?.schema===1?window.StockStoryHealthReceipt:null;
+let healthRemote=healthEmbedded?{status:healthEmbedded}:{},healthStatusFallback=false,healthBusy=false,healthLoaded=false,healthErrors=[],healthModel=null,healthChecked=null,healthDesiredGapScope=null;
 const healthFmt=x=>!x?"—":/^\d{4}-\d{2}-\d{2}$/.test(x)?dateLabel(x):Number.isFinite(Date.parse(x))?ist.format(new Date(x)):"—";
 const healthSlot=x=>x?x.replace("T"," ")+" IST":"—";
 const healthChip=state=>node("span","health-status health-"+String(state).toLowerCase().replace(/[^a-z]+/g,"-"),state||"Unknown");
@@ -1231,6 +1232,7 @@ function healthRender(){
  dashCard("healthIssues","Sources needing attention",String(m.issues),m.rows.length+" source/report checks · not investment signals",m.issues?"neg":"pos");
  dashCard("healthLatestRun","Last recorded refresh",m.last?String(m.last.state||"Unknown").toUpperCase():"Unavailable",m.last?(m.last.mode||"unknown")+" · "+healthFmt(m.last.generated_at):"No public refresh receipt",m.last?.state==="ready"?"pos":m.last?"neg":"neutral");
  const messages=[healthBusy?"Refreshing public evidence…":healthChecked?"Status files checked "+healthFmt(healthChecked)+".":"Published status files have not been checked.","Embedded NSE snapshot generated "+healthFmt(m.priceGenerated)+"."];
+ if(healthStatusFallback)messages.push("Live workflow receipt unavailable; showing the last receipt embedded at website build time. Reload app after deployment for a newer snapshot.");
  if(healthErrors.length)messages.push("Could not read: "+healthErrors.join(", ")+". Missing evidence is not treated as current.");
  const newerHour=(recent,embedded)=>recent&&(!embedded||Date.parse(recent)>Date.parse(embedded)),analysisLatest=Object.values(saData.rows||{}).map(r=>r.hourly?.asOf).filter(Boolean).sort().at(-1);
  if(m.last&&(m.last.nse_as_of&&(!m.joint||m.last.nse_as_of>m.joint)||newerHour(m.last.strategy_hourly_as_of,pullbackReport.hourly_as_of)||newerHour(m.last.analysis_hourly_as_of,analysisLatest)))messages.push("A newer workflow receipt exists: reload the app to load its embedded market and strategy reports.");
@@ -1250,7 +1252,11 @@ function healthRender(){
 async function healthLoad(){
  if(healthBusy)return;healthBusy=true;healthRender();healthErrors=[];
  const feeds=[["status","update_status.json"],["breakout","breakout_report.json"],["feed","alert_feed.json"],["delivery","alert_delivery.json"]];
- await Promise.all(feeds.map(async ([key,name])=>{try{const r=await fetch("./data/"+name,{cache:"no-store"});if(!r.ok)throw Error("Not published");const value=await r.json();if(!value||value.schema!==1)throw Error("Invalid report");healthRemote[key]=value}catch(e){delete healthRemote[key];healthErrors.push(name)}}));
+ await Promise.all(feeds.map(async ([key,name])=>{
+ const paths=key==="status"?["./update_status.json","./data/"+name]:["./data/"+name];
+ for(const path of paths){try{const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw Error("Not published");const value=await r.json();if(!value||value.schema!==1)throw Error("Invalid report");healthRemote[key]=value;if(key==="status")healthStatusFallback=false;return}catch(e){}}
+ if(key==="status"&&healthEmbedded){healthRemote.status=healthEmbedded;healthStatusFallback=true}else{delete healthRemote[key];healthErrors.push(name)}
+ }));
  healthChecked=new Date().toISOString();healthLoaded=true;healthBusy=false;if(activeView==="health")healthRender();
 }
 function renderHealth(){healthRender();if(!healthBusy&&(!healthLoaded||Date.now()-Date.parse(healthChecked)>60000))healthLoad()}
