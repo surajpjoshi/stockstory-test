@@ -1,6 +1,15 @@
-# Stock Story v2.9.1
+# Stock Story v3.0
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v3.0 — Step 3: Corporate Actions & Data Accuracy
+
+- **Data Health → Corporate Actions & Price Accuracy**: filters and CSV for source evidence, ex-dates, share factors, raw moves, declared dividends, pending filings, and unresolved large price gaps. The audit runs on the embedded raw NSE archive even before official filings have been downloaded.
+- The daily price update attempts the official NSE corporate-filings website export (best-effort public web endpoint, not a guaranteed API). It retains previous evidence on failure, tracks checked date ranges, and never treats an empty/failed response as verified. Stock Analysis bootstraps the first attempt on an existing archive. For an official NSE downloaded CSV, run `python corporate_actions.py --csv path/to/CorporateActions.csv`, then `python update_constituents.py --render-only`. A CSV import does not claim full date coverage.
+- Same-ISIN bonus factors and explicit old/new split face values are applied only where both neighboring verified NSE closes are compatible with the declared ratio. Ambiguous ratios, conflicting filings, multi-ISIN transitions, mergers/rights and unexplained single-session gaps (40% fall / 65% rise) require review; no factor is inferred from price alone. Comparisons across a review boundary are unavailable; cash dividends are recorded but not reinvested. Raw NSE closes and quantities are never overwritten.
+- Stock Story and Data Management performance, relative strength, historical leadership, Wilder RSI, and comparable volume use the shared audit. Actual displayed endpoint prices remain raw. Upstox daily Stock Analysis compares each dated OHLC bar with official NSE raw or verified-adjusted close, rejects misaligned observations, and repairs the latest five sessions using the official NSE UDiFF archive shared with Swing Breakout. Missing historical OHLC is still not fabricated.
+- Swing Breakout and RSI pullback use raw execution candles with corporate-action boundaries and suppress stale cross-boundary setups/exit fills. Paper holdings crossing a capital event withhold marks rather than falsely record a stop or profit. Monthly Momentum uses adjusted cross-date ranking returns and pauses rebalancing of holdings requiring reconciliation. Existing frozen momentum signals and source trade reports are preserved; this is not a corporate-action entitlement/cash-in-lieu ledger, and historical reports may change when replayed with verified evidence. A full historical report refresh is needed before comparing old/new performance. No schedule, token, alert preference or stored raw quote changes.
+- Tests: `node test_corporate_actions.js` and `python -m unittest test_corporate_actions` cover verified split/duplicate/conflict, ambiguous identity, unexplained gaps, raw immutability, failure retention, point-in-time returns, provider raw/already-adjusted OHLC, official repair, and paper-boundary guards.
 
 ## v2.9.1 — Step 2: Data Health Dashboard
 
