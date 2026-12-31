@@ -105,7 +105,11 @@ def make_handler(controller):
                 try:self._reply(200,(controller.root/("nse-monitor.html" if path=="/nse-monitor.html" else "index.html")).read_bytes(),"text/html; charset=utf-8")
                 except OSError:self._json(503,{"error":"Dashboard is not generated. Run update_constituents.py first."})
                 return
-            if path=="/data/breakout_report.json" or re.fullmatch(r"/data/breakout_shards/(hourly|daily|weekly|monthly)-\d{3}\.json",path):
+            if path=="/alerts-sw.js":
+                try:self._reply(200,(controller.root/"alerts-sw.js").read_bytes(),"text/javascript; charset=utf-8")
+                except OSError:self._json(404,{"error":"Service worker unavailable."})
+                return
+            if path in {"/data/breakout_report.json","/data/alert_feed.json","/data/alert_delivery.json","/alert_config.json"} or re.fullmatch(r"/data/breakout_shards/(hourly|daily|weekly|monthly)-\d{3}\.json",path):
                 try:self._reply(200,(controller.root/path.lstrip("/")).read_bytes(),"application/json; charset=utf-8")
                 except OSError:self._json(404,{"error":"Breakout report not generated yet."})
                 return

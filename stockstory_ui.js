@@ -231,13 +231,90 @@ function renderPerformance(){
  $("groupNote").textContent=selected?engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category+(selected.status==="monthly"?" · month-end list":"")):"Create a group using Manage indices & lists.";benchmarkCard("benchmark50",engine.benchmark50,benchmark50);benchmarkCard("benchmarkSelected",selected,currentSelectedReturn,ranked);benchmarkCard("benchmark500",engine.benchmark500,benchmark500);warnings(r,ranked);renderStrength(r);chooseRows(r,ranked);renderChart();
 }
 // Dashboard and analysis tabs share the same data engine and existing personal lists.
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+const alertKey="stockstory.alerts.v1",alertNames={1:"Monthly RSI",2:"Monthly Momentum",3:"RSI Hourly Pullback",4:"Swing High Breakout"};
+let alertFeed=null,alertDelivery=null,alertBusy=false,alertError="",alertProfileLoaded=false,alertReg=null;
+function alertPrefs(){return readPrefs(alertKey)||{}}
+function alertSave(p){try{localStorage.setItem(alertKey,JSON.stringify({...alertPrefs(),...p}))}catch(e){}}
+function alertBrowserSupported(){return typeof Notification!=="undefined"}
+function alertBrowserStatus(){
+ const p=alertPrefs(),perm=alertBrowserSupported()?Notification.permission:"unsupported";
+ dashCard("alertBrowser","Browser",!alertBrowserSupported()?"Unavailable":perm==="denied"?"Blocked":p.enabled&&perm==="granted"?"Enabled":"Disabled","Only while this page is open");
+ $("alertEnable").textContent=p.enabled&&perm==="granted"?"Disable browser notifications":"Enable browser notifications";
+ $("alertBrowserNote").textContent=perm==="denied"?"Allow notifications in your browser's site settings, then enable again.":perm==="unsupported"?"This browser does not offer notification permission here. Use Telegram or email.":"New events are checked every minute, with local duplicate protection. Enabling does not replay old signals.";
+}
+function alertChannel(id,ch,title){
+ const s=alertDelivery?.channels?.[ch];const labels={disabled:"Disabled",not_configured:"Not configured",ready:"Ready",sent:"Delivered",rejected:"Rejected",uncertain:"Unconfirmed",reserved:"Pending"};
+ dashCard(id,title,s?labels[s.status]||s.status:"Awaiting status",s?.lastSuccess?"Last delivery "+pbTime(s.lastSuccess):ch==="email"?"Daily summary after verified NSE close":"New strategy events",s?.status==="sent"?"positive":"");
+}
+function alertRenderRows(){
+ const b=$("alertRows");b.replaceChildren();const q=$("alertSearch").value.trim().toLowerCase(),n=$("alertStrategy").value,f=$("alertFrame").value;
+ const rows=(alertFeed?.events||[]).filter(e=>(n==="all"||String(e.strategy)===n)&&(f==="all"||e.frame===f)&&(!q||(e.symbol+" "+e.company).toLowerCase().includes(q)));
+ for(const e of rows){const tr=node("tr");tr.append(node("td","",pbTime(e.observedAt||e.time)),node("td","",alertNames[e.strategy]||"Strategy "+e.strategy),momStockCell(e),node("td","",e.highVolume&&e.kind==="BREAKOUT"?"HIGH VOLUME BREAKOUT":e.kind),node("td","",e.frame),node("td","num",Number.isFinite(e.price)?"₹"+e.price.toLocaleString("en-IN",{maximumFractionDigits:2}):"—"),node("td","",(e.ranks?.join(", ")||"")+(e.ranks?.length?" · ":"")+(e.details||"")));b.append(tr)}
+ if(!rows.length)historyEmpty(b,7,alertError?"Feed unavailable. Try Refresh alerts.":alertFeed?"No matching published alerts. Missing source coverage is not a verified no-signal result.":"Loading alert feed…");
+}
+function alertRender(){
+ alertChannel("alertTelegram","telegram","Telegram");alertChannel("alertEmail","email","Email");alertBrowserStatus();
+ $("alertWarning").hidden=!alertError;$("alertWarning").textContent=alertError;
+ if(alertFeed){$("alertAsOf").textContent="Published "+pbTime(alertFeed.generatedAt)+" · NSE as of "+(alertFeed.marketAsOf||"unavailable")+" · Sources: "+Object.entries(alertFeed.sources||{}).map(([k,v])=>"S"+k+" "+v).join(" | ");
+ const c=alertFeed.config||{};$("alertProfileSummary").textContent="Universe: "+c.universe+" · strategies "+(c.strategies||[]).join(", ")+" · breakout "+(c.breakout_periods||[]).join(", ")+" · "+(c.breakout_frames||[]).join(", ")+" · volume ≥ "+c.breakout_min_volume+"× · paper capital ₹"+Number(c.paper_capital||0).toLocaleString("en-IN")+" · daily email "+c.email_after_ist+" IST.";
+ if(!alertProfileLoaded){$("alertProfile").value=JSON.stringify(c,null,2);alertProfileLoaded=true}}
+ alertRenderRows();
+}
+async function alertNotify(title,body,tag){
+ if(!alertBrowserSupported()||Notification.permission!=="granted")return false;
+ try{
+  if(typeof navigator!=="undefined"&&navigator.serviceWorker&&location.protocol!=="file:"){
+   alertReg=alertReg||await navigator.serviceWorker.register("./alerts-sw.js");const ready=alertReg.active?alertReg:await navigator.serviceWorker.ready;await ready.showNotification(title,{body,tag,data:{url:"#alerts"}});return true;
+  }
+ }catch(e){}
+ try{const n=new Notification(title,{body,tag});n.onclick=()=>{location.hash="#alerts";window.focus?.();n.close()};return true}catch(e){return false}
+}
+async function alertCheckBrowser(){
+ const p=alertPrefs();if(!p.enabled||!alertBrowserSupported()||Notification.permission!=="granted"||!alertFeed)return;
+ const recent=(alertFeed.events||[]).filter(e=>Date.parse(e.observedAt||e.time)>=Number(p.enabledAt||0)-120000&&Date.parse(e.observedAt||e.time)>Date.now()-24*3600000);
+ const seen=new Set(p.seen||[]),unseen=recent.filter(e=>!seen.has(e.id));
+ if(!unseen.length)return;
+ const deliver=async()=>{
+  const current=new Set(alertPrefs().seen||[]);const batch=unseen.filter(e=>!current.has(e.id));if(!batch.length)return;
+  const title=batch.length===1?"Stock Story · "+batch[0].symbol:"Stock Story · "+batch.length+" new alerts",body=batch.slice(0,5).map(e=>e.symbol+" · "+e.kind+" · "+e.frame).join("\n")+(batch.length>5?"\nOpen Alerts for more":"");
+  if(await alertNotify(title,body,"stockstory-"+batch[0].id))alertSave({seen:[...current,...batch.map(e=>e.id)].slice(-4000)});
+ };
+ if(typeof navigator!=="undefined"&&navigator.locks)await navigator.locks.request("stockstory-notify",deliver);else await deliver();
+}
+async function alertLoad(){
+ if(alertBusy)return;alertBusy=true;alertError="";
+ try{
+  const r=await fetch("./data/alert_feed.json",{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const feed=await r.json();if(feed.schema!==1||!Array.isArray(feed.events))throw Error("Invalid");alertFeed=feed;
+  try{const d=await fetch("./data/alert_delivery.json",{cache:"no-store"});if(d.ok)alertDelivery=await d.json()}catch(e){}
+  await alertCheckBrowser();
+ }catch(e){alertError="Alert feed not available yet. The site must publish a successful update."}
+ finally{alertBusy=false;if(activeView==="alerts")alertRender()}
+}
+function renderAlerts(){alertRender();if(!alertFeed&&!alertBusy)alertLoad()}
+function alertInit(){
+ const p=alertPrefs();for(const id of ["alertStrategy","alertFrame"]){restoreChoice(id,p[id]);$(id).addEventListener("change",()=>{alertSave({[id]:$(id).value});alertRenderRows()})}
+ readSearch("alertSearch",p);$("alertSearch").addEventListener("input",()=>{alertSave({alertSearch:$("alertSearch").value});alertRenderRows()});
+ $("alertRefresh").onclick=alertLoad;
+ $("alertEnable").onclick=async()=>{
+  if(!alertBrowserSupported()){alertBrowserStatus();return}
+  if(alertPrefs().enabled&&Notification.permission==="granted"){alertSave({enabled:false});alertBrowserStatus();return}
+  try{if(await Notification.requestPermission()!=="granted"){alertBrowserStatus();return}
+   if(!alertFeed)await alertLoad();alertSave({enabled:true,enabledAt:Date.now(),seen:(alertFeed?.events||[]).map(e=>e.id).slice(-4000)});await alertNotify("Stock Story","Browser notifications enabled.","stockstory-enabled");
+  }catch(e){}alertBrowserStatus();
+ };
+ $("alertTestBrowser").onclick=async()=>{if(!await alertNotify("Stock Story","Test notification — no trading signal.","stockstory-test"))$("alertBrowserNote").textContent="Enable browser notifications and allow permission first."};
+ $("alertDownload").onclick=()=>{try{const cfg=JSON.parse($("alertProfile").value);if(!cfg||typeof cfg!=="object"||Array.isArray(cfg)||Object.keys(cfg).some(k=>!Object.hasOwn(alertFeed?.config||{},k)))throw Error("Invalid");const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)+"\n"],{type:"application/json"})),a=node("a");a.href=url;a.download="alert_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);$("alertProfileNote").textContent="Download ready. Commit alert_config.json to GitHub to apply it."}catch(e){$("alertProfileNote").textContent="Invalid profile JSON. Use only existing profile keys."}};
+ if(typeof setInterval==="function"){setInterval(()=>{if(activeView==="alerts"||alertPrefs().enabled)alertLoad()},60000);window.addEventListener("focus",()=>{if(activeView==="alerts"||alertPrefs().enabled)alertLoad()})}
+ if(p.enabled&&alertBrowserSupported())alertLoad();
+}
+
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="alerts"?"alerts":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical","history","strategy","analysis"].includes(view)?view:"dashboard";
+ activeView=["dashboard","performance","technical","history","strategy","analysis","alerts"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical","history","strategy","analysis"]){
+ for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -252,6 +329,7 @@ function render(){
  else if(activeView==="history")renderHistory();
  else if(activeView==="strategy")renderStrategy();
  else if(activeView==="analysis")renderStockAnalysis();
+ else if(activeView==="alerts")renderAlerts();
  else if(activeView==="technical")renderIndicators();
  else renderPerformance();
  if(stateReady)persistView();
@@ -1076,7 +1154,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical","history","strategy","analysis"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
@@ -1106,7 +1184,7 @@ function init(){
  $("strategyLatest").onclick=()=>{$("strategyEnd").value=engine.latest;renderStrategy()};
  $("strategyCsv").onclick=exportStrategy;
  saRestore();for(const id of ["saUniverse","saPeriod"])$(id).addEventListener("change",renderStockAnalysis);$("saStock").addEventListener("change",()=>{saSelectedBy[$("saUniverse").value+"|"+$("saPeriod").value]=$("saStock").value;renderStockAnalysis()});$("saStop").addEventListener("change",()=>{const v=Number($("saStop").value);if(Number.isFinite(v)&&v>=.1&&v<=99)saStop=v;$("saStop").value=String(saStop);renderStockAnalysis()});$("saExport").onclick=exportSA;
- stateReady=true;setView(viewForHash());
+ alertInit();stateReady=true;setView(viewForHash());
 }
 init();
 })();

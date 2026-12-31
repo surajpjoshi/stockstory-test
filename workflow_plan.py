@@ -4,7 +4,7 @@ from datetime import datetime,time,timedelta,timezone
 from pathlib import Path
 IST=timezone(timedelta(hours=5,minutes=30))
 HOURS=("10:20","11:20","12:20","13:20","14:20","15:20","15:35")
-MODES=("auto","daily","hourly","strategy","analysis","publish","full","replay","breakout")
+MODES=("auto","daily","hourly","strategy","analysis","publish","full","replay","breakout","alert-test")
 def select_mode(event,mode,schedule,message):
     if mode not in MODES:raise ValueError("Unsupported refresh mode")
     if mode!="auto":return mode

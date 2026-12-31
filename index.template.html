@@ -43,6 +43,7 @@
  <a id="technicalTab" href="#technical" class="suite-link"><span class="suite-icon">∿</span> Technical Overview</a>
  <a id="historyTab" href="#history" class="suite-link"><span class="suite-icon">▥</span> Historical Rankings &amp; Leadership</a>
  <a id="strategyTab" href="#strategy" class="suite-link"><span class="suite-icon">◎</span> Strategy</a>
+ <a id="alertsTab" href="#alerts" class="suite-link"><span class="suite-icon">♧</span> Alerts</a>
  <a id="analysisTab" href="#analysis" class="suite-link"><span class="suite-icon">◈</span> Stock Analysis</a>
  <a id="manageLink" href="nse-monitor.html" class="suite-link"><span class="suite-icon">▤</span> Data Management</a>
 </nav>
@@ -350,6 +351,18 @@
   <section class="section"><div class="section-heading"><div><h2>Overall technical assessment</h2><p>Transparent, rule-based research score; not a backtested trading model</p></div><strong id="saOverall"></strong></div><div id="saRatings"></div><p class="section-foot" id="saScoreNote"></p></section>
  </div>
 </section>
+
+<section id="alertsPage" hidden aria-labelledby="alertsTitle">
+ <div class="market-heading"><div><h2 id="alertsTitle">Alerts &amp; Notifications</h2><p>Strategy signals, paper trades and delivery status</p></div><button id="alertRefresh" class="button" type="button">Refresh alerts</button></div>
+ <div class="market-cards"><div class="market-card" id="alertTelegram"></div><div class="market-card" id="alertEmail"></div><div class="market-card" id="alertBrowser"></div></div>
+ <section class="section"><div class="section-heading"><div><h2>Browser notifications</h2><p>Receive newly published signals while Stock Story is open. No background push when the website is closed.</p></div></div>
+ <div class="history-controls"><button type="button" class="button" id="alertEnable">Enable browser notifications</button><button type="button" class="small-btn" id="alertTestBrowser">Test browser notification</button></div><p class="section-foot" id="alertBrowserNote"></p></section>
+ <section class="section"><div class="section-heading"><div><h2>Server alert profile</h2><p>Applies to Telegram, email and the shared feed. Configure separately from browser strategy filters.</p></div><a class="small-btn" href="https://github.com/surajpjoshi/stockstory-test/actions/workflows/update-nse.yml" target="_blank" rel="noopener">Run alert-test ↗</a></div>
+ <div id="alertProfileSummary"></div>
+ <details><summary>Edit server alert profile</summary><p class="section-foot">Edit the JSON, download it, then commit it as alert_config.json in the repository. Never enter tokens or passwords here.</p><textarea id="alertProfile" style="width:100%;min-height:220px;font:12px monospace" spellcheck="false" aria-label="Server alert profile JSON"></textarea><div class="history-controls"><button class="button" id="alertDownload" type="button">Download configuration</button><a class="small-btn" href="https://github.com/surajpjoshi/stockstory-test/edit/master/alert_config.json" target="_blank" rel="noopener">Edit GitHub configuration ↗</a><a class="small-btn" href="https://github.com/surajpjoshi/stockstory-test/settings/secrets/actions" target="_blank" rel="noopener">Configure GitHub secrets ↗</a></div><p id="alertProfileNote" class="section-foot"></p></details>
+ </section>
+ <section class="section"><div class="section-heading"><div><h2>Recent strategy alerts</h2><p id="alertAsOf">Awaiting published alert feed</p></div></div><div class="history-controls"><div class="dash-field"><label for="alertStrategy">Strategy</label><select id="alertStrategy"><option value="all">All strategies</option><option value="1">Monthly RSI above 70</option><option value="2">Monthly Momentum</option><option value="3">RSI Hourly Pullback</option><option value="4">Swing High Breakout</option></select></div><div class="dash-field"><label for="alertFrame">Timeframe</label><select id="alertFrame"><option value="all">All timeframes</option><option>hourly</option><option>daily</option><option>weekly</option><option>monthly</option><option>multiple</option></select></div><div class="dash-field"><label for="alertSearch">Stock search</label><input id="alertSearch" type="search" placeholder="Symbol or company"></div></div><p class="warning" id="alertWarning" hidden></p><div class="table-wrap"><table class="dash-stock-table"><thead><tr><th>Time (IST)</th><th>Strategy</th><th>Stock</th><th>Signal</th><th>Timeframe</th><th>Price</th><th>Details</th></tr></thead><tbody id="alertRows"></tbody></table></div><p class="section-foot">Signals and entries/exits are simulated research events, not real orders. Incomplete candle coverage can suppress alerts.</p></section>
+ </section>
 
 <footer class="footer"><p><strong>Source:</strong> NSE Index Monitor v2.1 historical EOD snapshots. Raw, unadjusted closing prices; corporate actions may distort price returns. Stock rankings use current membership, not point-in-time membership. Custom sector performance is an equal-weighted return of members priced at both endpoints, with coverage reported. Missing prices are never treated as zero.</p><span>Stock Story v2.3</span></footer>
 </main>

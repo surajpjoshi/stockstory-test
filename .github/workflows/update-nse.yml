@@ -6,7 +6,7 @@ on:
       mode:
         description: "Select refresh mode"
         type: choice
-        options: [auto, daily, hourly, strategy, analysis, breakout, publish, full]
+        options: [auto, daily, hourly, strategy, analysis, breakout, publish, full, alert-test]
         default: auto
       slot:
         description: "Optional scheduled slot in IST (YYYY-MM-DDTHH:MM)"
@@ -29,6 +29,18 @@ on:
         default: false
     secrets:
       UPSTOX_ACCESS_TOKEN:
+        required: false
+      TELEGRAM_BOT_TOKEN:
+        required: false
+      TELEGRAM_CHAT_ID:
+        required: false
+      ALERT_EMAIL_USER:
+        required: false
+      ALERT_EMAIL_APP_PASSWORD:
+        required: false
+      ALERT_EMAIL_TO:
+        required: false
+      ALERT_EMAIL_HOST:
         required: false
   push:
     branches: [master]
@@ -153,7 +165,7 @@ jobs:
           path: .breakout-cache/candles.json.gz
           key: breakout-ohlcv-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Record refresh state and source freshness
-        if: steps.plan.outputs.mode != 'publish'
+        if: steps.plan.outputs.mode != 'publish' && steps.plan.outputs.mode != 'alert-test'
         env:
           REFRESH_MODE: ${{ steps.plan.outputs.mode }}
           REFRESH_SLOT: ${{ steps.plan.outputs.slot }}
@@ -168,6 +180,23 @@ jobs:
           ANALYSIS_OUTCOME: ${{ steps.stock_analysis.outcome }}
           BREAKOUT_OUTCOME: ${{ steps.breakout.outcome }}
         run: python workflow_status.py
+      - name: Build strategy notification feed
+        id: alert_feed
+        continue-on-error: true
+        run: node alert_report.js
+      - name: Reserve new notification deliveries
+        id: alert_prepare
+        if: steps.alert_feed.outcome == 'success'
+        continue-on-error: true
+        env:
+          REFRESH_MODE: ${{ steps.plan.outputs.mode }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERT_EMAIL_USER: ${{ secrets.ALERT_EMAIL_USER }}
+          ALERT_EMAIL_APP_PASSWORD: ${{ secrets.ALERT_EMAIL_APP_PASSWORD }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_EMAIL_HOST: ${{ secrets.ALERT_EMAIL_HOST }}
+        run: python alert_delivery.py prepare
       - name: Website Publishing — regenerate pages
         run: python update_constituents.py --render-only
       - name: Validate generated snapshot and HTML
@@ -177,7 +206,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/constituents.json index.html nse-monitor.html
-          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/breakout_report.json data/update_status.json; do
+          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/breakout_report.json data/update_status.json data/alert_feed.json data/alert_state.json data/alert_delivery.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if [ -d data/breakout_shards ]; then git add -A data/breakout_shards; fi
@@ -185,6 +214,26 @@ jobs:
             echo "No changes"
           else
             git commit -m "Refresh NSE constituents and closing prices"
+            git push
+          fi
+      - name: Deliver reserved Telegram and email notifications
+        if: steps.alert_prepare.outcome == 'success'
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERT_EMAIL_USER: ${{ secrets.ALERT_EMAIL_USER }}
+          ALERT_EMAIL_APP_PASSWORD: ${{ secrets.ALERT_EMAIL_APP_PASSWORD }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_EMAIL_HOST: ${{ secrets.ALERT_EMAIL_HOST }}
+        run: python alert_delivery.py send
+      - name: Record notification delivery results
+        if: steps.alert_prepare.outcome == 'success'
+        continue-on-error: true
+        run: |
+          git add data/alert_state.json data/alert_delivery.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Record Stock Story notification delivery status"
             git push
           fi
   deploy-pages:
@@ -208,7 +257,9 @@ jobs:
       - name: Prepare static webpage
         run: |
           mkdir -p site
-          cp index.html nse-monitor.html site/
+          cp index.html nse-monitor.html alerts-sw.js alert_config.json site/
+          mkdir -p site/data
+          for f in data/alert_feed.json data/alert_delivery.json; do if [ -f "$f" ]; then cp "$f" site/data/; fi; done
           if [ -f data/breakout_report.json ]; then mkdir -p site/data; cp data/breakout_report.json site/data/; fi
           if [ -d data/breakout_shards ]; then mkdir -p site/data; cp -r data/breakout_shards site/data/; fi
           if [ -f data/update_status.json ]; then cp data/update_status.json site/; fi

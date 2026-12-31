@@ -1,6 +1,25 @@
-# Stock Story v2.3
+# Stock Story v2.4
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v2.4 — Alerts & Notifications
+
+The **Alerts** tab displays a rolling seven-day public signal feed for all four strategies, email/Telegram delivery status, and opt-in browser notifications. No actual brokerage orders are made. The existing Google Apps Script and GitHub Actions refresh schedule is unchanged. Notification processing runs after market reports are built and the reservation ledger is committed, before Pages deployment. Repeated runs use stable per-event IDs. Explicitly rejected sends may be retried (up to three attempts); uncertain sends are not repeated automatically.
+
+### Setup
+
+1. Telegram: create a bot with @BotFather, send your bot /start, and obtain the private chat ID via the Bot API getUpdates method on your own machine. Create repository Actions secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.
+2. Email: create ALERT_EMAIL_USER, ALERT_EMAIL_APP_PASSWORD (an email provider app password, not your normal login password), and ALERT_EMAIL_TO. Gmail SMTP with STARTTLS on port 587 is the default; optional ALERT_EMAIL_HOST overrides the host.
+3. In GitHub Actions > Refresh NSE constituents and prices > Run workflow, select **alert-test**. This sends only an explicit test message to the configured channels, no trading signals. The dashboard shows delivery status, not destinations.
+4. In the Alerts tab click Enable browser notifications and approve permission; Test browser notification checks your device. The site polls every minute while open. No guaranteed push when the site is closed or suspended.
+
+Never store credentials in alert_config.json, Javascript, URLs shared with others or any public repository file. Secrets belong in GitHub Settings > Secrets and variables > Actions. Changing a profile is not a credential operation.
+
+### Server profile and coverage
+
+Edit alert_config.json in the repository to change enabled strategies, Telegram/email, the Nifty 200/500 scope, Momentum portfolio scopes, breakout ranking windows (3M/6M/YTD), frames, pivot, buffer, volume threshold, and paper allocation/exit parameters. The initial alert profile uses Nifty 500 for RSI/pullback/breakout and both Momentum universes. Breakout paper trades are independent for each timeframe using the primary 3M ranking period; other selected periods produce deduplicated breakout/retest/failed-breakout signals. A common-session multi-timeframe confirmation is emitted once per stock/session. Strategy 3 uses the portfolio evaluator with combined exit by default; percentage-only and trailing modes are available via the profile. Saved browser filters remain independent. Custom range collection stays in the Strategy tab and does not trigger server alerts in v2.4.
+
+Telegram delivers current-session events; hourly events older than 180 minutes are skipped by default. Daily email is emitted once after 16:45 IST only when current-session stock and index closes are verified. Strategy 2 sends forward paper trades only (starts January 2027), not backtests or previews. Monthly RSI crossover is provisional until monthly close; weekly/monthly breakouts use completed candles. Late, missing or incomplete archives can suppress notifications. Delivery may be delayed by data refresh, GitHub runner availability and provider/network restrictions. The public feed contains market research events only and never credentials, email addresses or chat IDs.
 
 ## v2.3 — Strategy 4: Swing High Breakout (multi-timeframe)
 - Strategy → Swing High Breakout: independently choose Nifty 500, Nifty 200 or My Stocks; positive Top 20 gainers for 3M, 6M, YTD or custom dates. The latest ranking uses verified daily NSE closing returns. Hourly historic eligibility uses the previous verified NSE session; daily, weekly and monthly use the signal session close. Historical windows recalculate the ranks on each date (not using today's winners). For custom history, rank from the selected custom start through each signal date, up to custom end. Historical official universe membership is today's constituent list; results carry survivorship bias.
