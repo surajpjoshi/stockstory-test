@@ -48,6 +48,7 @@ function prepare(engine,asset,raw,asOf,from="2025-01-01"){
  const adjacent=(a,b)=>{
    if(!a)return false;
    if(a.day===b.day)return b.slot===a.slot+1;
+   if(engine.actions?.between(asset.key,a.day,b.day).length)return false;
    if(a.slot!==6||b.slot!==0)return false;
    const i=positions.get(b.day);
    return i===undefined?a.day===engine.latest&&priorGate(b.day)!==null:sessions[i-1]===a.day&&engine.covered(a.day,b.day);
@@ -123,6 +124,7 @@ function candidateExit(c,rawSettings=DEFAULTS,trailEvents=null){
    }
    if(!reason&&forced){reason="Monthly RSI no longer above 70";fill=forced;trigger=forced.time}
    else if(reason&&forced&&(!fill||forced.time<fill.time))fill=forced;
+   if(c.actionBoundary&&fill?.time.slice(0,10)>=c.actionBoundary)fill=null;
    return {reason,fill,trigger,trailing:{peak,stopPrice,activated:active,activationTime}};
  }
  const forced=cfg.mode==="combined"?c.forced:null;
@@ -137,6 +139,7 @@ function candidateExit(c,rawSettings=DEFAULTS,trailEvents=null){
  }
  if(!reason&&forced){reason="Monthly RSI no longer above 70";fill=forced;trigger=forced.time}
  else if(reason&&forced&&(!fill||forced.time<fill.time))fill=forced;
+ if(c.actionBoundary&&fill?.time.slice(0,10)>=c.actionBoundary)fill=null;
  return {reason,fill,trigger};
 }
 // Chronological cash-constrained paper portfolio. Independent candidate signals
@@ -181,14 +184,14 @@ function portfolio(rows,rawSettings=DEFAULTS,opts={}){
      const vacancies=limit-positions.size,price=c.entry.price,qty=positive(price)&&vacancies>0?Math.floor((cash/vacancies+1e-8)/(price*(1+fee))):0;
      if(qty<1||positions.has(e.key)||qty*price*(1+fee)>cash+1e-7){skipped++;month(e.time).skipped++;continue}
      const entryFee=qty*price*fee;cash=Math.max(0,cash-qty*price-entryFee);fills++;
-     const p={key:e.key,symbol:e.row.symbol,company:e.row.company,entry:c.entry.time,price,qty,entryFee,signal:c.signal.time,setupTime,out:candidateExit(c,cfg,e.row.scenario.trailEvents),mark:e.row.scenario.mark};
+     const p={key:e.key,symbol:e.row.symbol,company:e.row.company,entry:c.entry.time,price,qty,entryFee,signal:c.signal.time,setupTime,out:candidateExit(c,cfg,e.row.scenario.trailEvents),mark:c.actionBoundary?null:e.row.scenario.mark,actionBoundary:c.actionBoundary||null};
      positions.set(e.key,p);events.push({type:"ENTRY",time:p.entry,price,key:e.key,qty});const m=month(p.entry);m.entries++;m.cash=cash;
    }
  }
  flush("9999");
  const open=[...positions.values()].map(p=>{
    const {out,mark,...holding}=p,usable=mark&&positive(mark.price)&&mark.time>=p.entry,markPrice=usable?mark.price:null;
-   return {...holding,...(out.trailing?{trailing:out.trailing}:{}),mark:markPrice,markTime:usable?mark.time:null,markValue:usable?p.qty*markPrice:null,grossPnl:usable?p.qty*(markPrice-p.price):null,netPnl:usable?p.qty*(markPrice-p.price)-p.entryFee:null,return:usable?100*(markPrice/p.price-1):null,reason:out.reason?out.reason+" · pending fill":null};
+   return {...holding,...(out.trailing?{trailing:out.trailing}:{}),mark:markPrice,markTime:usable?mark.time:null,markValue:usable?p.qty*markPrice:null,grossPnl:usable?p.qty*(markPrice-p.price):null,netPnl:usable?p.qty*(markPrice-p.price)-p.entryFee:null,return:usable?100*(markPrice/p.price-1):null,reason:p.actionBoundary?"Corporate action review; valuation withheld":out.reason?out.reason+" · pending fill":null};
  });
  const sum=(xs,k)=>xs.reduce((n,x)=>n+(Number.isFinite(x[k])?x[k]:0),0),valued=open.every(p=>p.markValue!==null),marketValue=valued?sum(open,"markValue"):null,equity=valued?cash+marketValue:null;
  return {capital,limit,feePct,cash,marketValue,equity,return:equity===null?null:100*(equity/capital-1),realized:sum(trades,"netPnl"),unrealized:valued?sum(open,"netPnl"):null,signals,fills,skipped,noFill,trades,open,events,months:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month))};
@@ -205,7 +208,7 @@ function replay(row,rawSettings=DEFAULTS){
    // A signal consumes its setup. An unfilled signal is not treated as a trade.
    blockedThrough=signal.time;
    if(!c.entry){if(c.pending)pending=signal;else signal=null;continue;}
-   position={entry:c.entry.time,price:c.entry.price,signal:signal.time,crossDate:signal.crossDate,setupTime:setup.time};
+   position={entry:c.entry.time,price:c.entry.price,signal:signal.time,crossDate:signal.crossDate,setupTime:setup.time,actionBoundary:c.actionBoundary||null};
    events.push({type:"ENTRY",time:position.entry,price:position.price,signal:signal.time});
    const {reason,fill,trigger,trailing}=candidateExit(c,cfg,scenario.trailEvents);
    if(trailing)position.trailing=trailing;
@@ -220,11 +223,11 @@ function replay(row,rawSettings=DEFAULTS){
  const setup=!position&&!pending?scenario.tail.find(s=>s.time>exitAt&&s.time>blockedThrough)||null:null;
  let status=!gateNow?(row.monthlyRSI>70?"CROSS DATE UNKNOWN":"NOT ELIGIBLE"):!mark?"NO HOURLY DATA":row.crossDate>=mark.day?"WATCH":row.hourlyRSI===null?"WARM-UP":position?"PAPER HOLDING":pending?"BUY SIGNAL":setup?"SETUP":"WATCH";
  if(position)status=exitPending||(!gateNow&&(cfg.mode==="combined"||cfg.mode==="trailing"&&cfg.trailMonthlyExit))?"EXIT WATCH":"PAPER HOLDING";
- const marked=position&&mark?{...position,mark:mark.price,markTime:mark.time,return:(mark.price/position.price-1)*100,pnl:mark.price-position.price,...(exitPending?{exitPending}: {})}:null;
+ const marked=position&&position.actionBoundary?{...position,mark:null,markTime:null,return:null,pnl:null}:position&&mark?{...position,mark:mark.price,markTime:mark.time,return:(mark.price/position.price-1)*100,pnl:mark.price-position.price,...(exitPending?{exitPending}: {})}:null;if(position?.actionBoundary)status="CORPORATE ACTION REVIEW";
  return {...row,setup:setup||signal&&{time:signal.setupTime,rsi:null}||null,signal,position:marked,status,events,trades};
 }
 function evaluate(engine,asset,raw,asOf,from="2025-01-01",config=DEFAULTS){
- const row=prepare(engine,asset,raw,asOf,from);return row?replay(row,config):null;
+ const row=prepare(engine,asset,raw,asOf,from);return row?{...replay(guardRows([row],engine)[0],config),scenario:row.scenario}:null;
 }
 function scan(engine,assets,data,asOf,from="2025-01-01",config=DEFAULTS){
  const initial=engine.monthlyRSIStrategy(assets,engine.latest),candidates=initial.rows.filter(r=>r.monthlyRSI>70||data[r.key]?.length);
@@ -257,7 +260,7 @@ function plan2026(engine,assets,extended=false){
 // Reconstruct daily marked equity from fills and verified NSE closing prices.
 // No forward fill over missing prices; drawdown unavailable across missing days.
 function dailyDrawdown(p,dates,getClose,from="2026-01-01",through="2026-12-31"){
- if(!p||!positive(p.capital))return {drawdown:null,days:0,missing:0};
+ if(!p||!positive(p.capital)||p.open?.some(x=>x.actionBoundary))return {drawdown:null,days:0,missing:0};
  const orders=[];for(const t of [...p.trades,...p.open]){
    orders.push({date:t.entry.slice(0,10),time:t.entry,side:"entry",trade:t});
    if(t.exit)orders.push({date:t.exit.slice(0,10),time:t.exit,side:"exit",trade:t});
@@ -298,7 +301,36 @@ function forwardRows2027(rows){
    return {...r,scenario:{...s,candidates,mark:s.mark?.time>=FORWARD_START?s.mark:null,tail:(s.tail||[]).filter(x=>x.time>=FORWARD_START)}};
  });
 }
-function reportRows(rows,period){return period==="forward"?forwardRows2027(rows):comparisonRows2026(rows)}
+function guardRows(rows,engine){
+ if(!engine?.actions)return rows;
+ return rows.map(r=>{
+   const s=r.scenario;if(!s)return r;
+   const list=engine.actions.byKey.get(r.key)||[];
+   if(!list.length)return r;
+   const day=t=>String(t||"").slice(0,10),firstAffected=(from,to)=>list.find(a=>a.ex_date>day(from)&&a.ex_date<=day(to));
+   const candidates=[];
+   for(const c of s.candidates||[]){
+     // The archived scenario may predate this audit. Reject a setup formed
+     // across a capital event or within three trading sessions of its date.
+     const signalDay=day(c.signal?.time),i=engine.dates.findLastIndex(d=>d<=signalDay),warm=engine.dates[Math.max(0,i-3)]||signalDay;
+     const recent=list.some(a=>a.ex_date>=warm&&a.ex_date<=signalDay);
+     if(recent||firstAffected(c.setups?.[0]?.time||c.signal?.time,c.signal?.time))continue;
+     if(!c.entry){candidates.push(c);continue}
+     const cross=firstAffected(c.signal.time,c.entry.time);
+     if(cross)continue;
+     const boundary=firstAffected(c.entry.time,s.mark?.time||engine.latest);
+     if(!boundary){candidates.push(c);continue}
+     const before=t=>t&&day(t)<boundary.ex_date,trailEvents=s.trailEvents||[];
+     candidates.push({...c,actionBoundary:boundary.ex_date,forced:before(c.forced?.time)?c.forced:null,
+       frontier:(c.frontier||[]).filter(x=>before(x.time)).map(x=>({...x,fill:before(x.fill?.time)?x.fill:null})),
+       trail:c.trail?.filter(i=>before(trailEvents[i]?.[0]))});
+   }
+   // Trail points are shared; null only a candidate's cross-boundary fill
+   // at evaluation time (guarded in candidateExit).
+   return {...r,corporateReview:true,scenario:{...s,candidates}};
+ });
+}
+function reportRows(rows,period,engine){return guardRows(period==="forward"?forwardRows2027(rows):comparisonRows2026(rows),engine)}
 function livePeriod(day){return day>="2027-01-01"?"forward":"historical"}
 
 function comparisonConfigs(base=DEFAULTS){

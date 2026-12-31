@@ -135,7 +135,15 @@ def main():
                 r=rows.setdefault(key,{})
                 for frame in ("daily","hourly"):
                     if u.get(frame):r[frame]=merge_daily(r.get(frame,[]),u[frame],r.get("nse_days",[])) if frame=="daily" else merge(r.get(frame,[]),u[frame])
-                if u.get("daily"):r["daily_history_requested"]=True
+                if u.get("daily"):
+                    if u.get("daily_provider",not u.get("nse_days")):r["daily_history_requested"]=True
+                    # The analysis stage already downloaded and verified these
+                    # official archive dates; preserve them without another fetch.
+                    rows_for_day={c[0][:10]:c for c in u["daily"]}
+                    for d in u.get("nse_days",[]):
+                        c=rows_for_day.get(d)
+                        if c and aligned_candle({"daily":[c]},key,d,history,positions):
+                            r["daily"]=merge_daily(r.get("daily",[]),[c]);r["nse_days"]=sorted(set(r.get("nse_days",[]))|{d})
                 if u.get("hourly") and source_date==str(today):
                     r["live_checked"]=raw.get("asOf")
                     # Do not claim coverage for missing/unverified dates; the

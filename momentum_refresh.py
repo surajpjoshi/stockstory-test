@@ -124,7 +124,7 @@ def refresh(workers):
     # host clock/future dates). Cache keeps prior successful data indefinitely.
     end=hdates[-1] if hdates else max(idx,default=None)
     if not end:
-        report=build_report(cache,snapshot,paper,now());atomic_json(REPORT,report);render(snapshot);return 2
+        report=build_report(cache,snapshot,paper,now(),history);atomic_json(REPORT,report);render(snapshot);return 2
     pending=[]
     for d in days(INDEX_START,end):
         if d in closed and d not in idx:continue
@@ -147,7 +147,7 @@ def refresh(workers):
                 cache["closed"]=sorted(closed);save_cache(cache)
     cache["closed"]=sorted(closed);save_cache(cache)
     # Index-only verified history remains useful even if some stocks failed.
-    report=build_report(cache,snapshot,paper,now())
+    report=build_report(cache,snapshot,paper,now(),history)
     report["archive_errors"]=sorted(failed,key=lambda r:r["date"])
     report["archive_pending"]=len(failed)
     atomic_json(PAPER,paper);atomic_json(REPORT,report);render(snapshot)

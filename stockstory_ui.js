@@ -65,7 +65,7 @@ function updateNavigation(r){$("prevPeriod").disabled=!prevWindow(r);$("nextPeri
 function resetWindow(){backStack=[];endAnchor=engine.latest;if($("period").value==="Custom"&&(!E.dateOK($("from").value)||!E.dateOK($("to").value))){$("from").value=engine.earliest||"";$("to").value=engine.latest||""}}
 function benchmarkCard(id,group,result,ranked){const el=$(id);el.replaceChildren();el.append(node("div","benchmark-title",group?.label||"Selected sector"),node("div","benchmark-return "+sign(result?.change),percent(result?.change)));let detail="No valid comparison prices";if(result){detail=result.kind==="official"?money.format(result.base)+" → "+money.format(result.end)+" · Official NSE close":"Equal-weighted · "+result.priced+"/"+result.total+" members priced";if(id==="benchmarkSelected"&&ranked&&result.kind==="official")detail+=" · "+ranked.priced.length+"/"+ranked.total+" member stocks priced"}else if(group?.kind==="custom")detail="No members with both closing prices";el.append(node("div","benchmark-detail",detail))}
 function warnings(r,ranked){const list=[];if(r.error)list.push(r.error);if(!selected)list.push("Create a sector in Manage indices & lists (NSE Monitor), then return to this page.");else if(selected.kind==="official"&&selected.status==="stale")list.push("This index is using its last verified constituent list.");else if(selected.kind==="official"&&selected.status==="monthly")list.push("This index uses a month-end constituent snapshot ("+(selected.source_as_of||"date not reported")+").");
- if(!r.error){if(r.indexGap)list.push("Some archive dates are unresolved; the chart uses published sessions only.");if(r.stockGap)list.push("Stock reports are incomplete for one or more selected sessions; missing observations are not filled.");if(ranked?.missing.length)list.push(ranked.missing.length+" member(s) lack one or both comparison closes and are excluded.");if(currentSelectedReturn?.kind==="custom"&&currentSelectedReturn.priced<currentSelectedReturn.total)list.push("Custom sector return covers "+currentSelectedReturn.priced+"/"+currentSelectedReturn.total+" unique members.");if(selected&&!currentSelectedReturn)list.push("Selected sector has no valid benchmark close or member return for this window.")}
+ if(!r.error){if(r.indexGap)list.push("Some archive dates are unresolved; the chart uses published sessions only.");if(r.stockGap)list.push("Stock reports are incomplete for one or more selected sessions; missing observations are not filled.");if(ranked?.missing.length)list.push(ranked.missing.length+" member(s) lack valid comparison closes or span an unresolved corporate-action gap and are excluded.");if(currentSelectedReturn?.kind==="custom"&&currentSelectedReturn.priced<currentSelectedReturn.total)list.push("Custom sector return covers "+currentSelectedReturn.priced+"/"+currentSelectedReturn.total+" unique members.");if(selected&&!currentSelectedReturn)list.push("Selected sector has no valid benchmark close or member return for this window.")}
  const el=$("dataWarning");el.hidden=!list.length;el.className="alert"+(r.error?" error":"");el.textContent=list.join("  ");
 }
 function emptyStrength(message){$("strengthRows").replaceChildren(node("div","empty",message));$("strengthFoot").textContent=""}
@@ -686,7 +686,7 @@ function renderMomentum(){
  else if(p.warning)warn.push(p.warning+(sum.as_of?" · Last verified valuation: "+dateLabel(sum.as_of):""));
  if(momentumReport.archive_pending)warn.push(momentumReport.archive_pending+" archive requests unavailable; the daily refresh retries missing inputs.");
  if(momentumReport.as_of&&engine.latest&&momentumReport.as_of<engine.latest)warn.push("Momentum archive is older than the main NSE stock snapshot.");
- warn.push("Backtest uses current membership and raw prices. Corporate actions are not adjusted; results are indicative, not actual returns.");
+ warn.push(momentumReport.corporate_accuracy===1?"Ranking returns use verified share factors. Raw simulated buys/sells remain unchanged; open holdings spanning capital events need reconciliation. Dividends excluded.":"This was generated before the corporate-action safeguards. Results remain provisional until the next Momentum refresh; original trades are preserved.");
  $("momentumWarning").hidden=!warn.length;$("momentumWarning").textContent=warn.join(" ");
  const d=sum.as_of?dateLabel(sum.as_of):p?.status==="pending"?"Initial virtual capital":"No verified valuation";
  dashCard("momentumValue","Portfolio value",rsMoney(sum.value),d);
@@ -829,14 +829,14 @@ function pullbackRowsForScope(){
  const assets=pullbackUniverse(),key=assets.map(a=>a.key).sort().join("|")+JSON.stringify(pbConfig);
  if(pullbackMemo?.key===key)return pullbackMemo;
  const d=engine.monthlyRSIStrategy(assets,engine.latest),raw=pullbackReport.rows||[],live=StockStoryPullback.livePeriod([engine.latest,pullbackReport.hourly_as_of?.slice(0,10)].filter(Boolean).sort().at(-1)||"");
- const liveRows=pullbackReport.scenario_version?StockStoryPullback.reportRows(raw,live):raw;
+ const liveRows=pullbackReport.scenario_version?StockStoryPullback.reportRows(raw,live,engine):raw;
  const lookup=new Map(liveRows.map(r=>[r.key,pullbackReport.scenario_version?StockStoryPullback.replay(r,pbConfig):r]));
  const assetKeys=new Set(assets.map(a=>a.key));
  const reportRows=raw.filter(r=>assetKeys.has(r.key));
  const rows=d.rows.filter(a=>a.monthlyRSI>70||lookup.get(a.key)?.position||lookup.get(a.key)?.events?.length||lookup.get(a.key)?.scenario?.candidates?.length).map(a=>{
    const h=lookup.get(a.key),current=a.monthlyRSI>70,cross=a.crossDate,hasHours=!!h?.hourlyAsOf;
    const stale=hasHours&&(h.hourlyAsOf.slice(0,10)<engine.latest||h.monthlyAsOf!==engine.latest||["needs_token","authentication_required"].includes(pullbackReport.state));
-   const status=!current&&!h?.position?"NOT ELIGIBLE":stale?"STALE HOURLY":h?.position&&(h.position.exitPending||(!current&&(pbConfig.mode==="combined"||pbConfig.mode==="trailing"&&pbConfig.trailMonthlyExit)))?"EXIT WATCH":h?.position?"PAPER HOLDING":!cross?"CROSS DATE UNKNOWN":!hasHours?"NO HOURLY DATA":h.status;
+   const status=h?.position?.actionBoundary?"CORPORATE ACTION REVIEW":!current&&!h?.position?"NOT ELIGIBLE":stale?"STALE HOURLY":h?.position&&(h.position.exitPending||(!current&&(pbConfig.mode==="combined"||pbConfig.mode==="trailing"&&pbConfig.trailMonthlyExit)))?"EXIT WATCH":h?.position?"PAPER HOLDING":!cross?"CROSS DATE UNKNOWN":!hasHours?"NO HOURLY DATA":h.status;
    return {...h,key:a.key,symbol:a.label,company:a.company,isin:a.isin,monthlyRSI:a.monthlyRSI,crossDate:cross,weeklyRSI:engine.stockRSI(a,"weekly").value,dailyRSI:engine.stockRSI(a,"daily").value,status};
  });
  return pullbackMemo={key,rows,reportRows,total:d.total,qualified:d.qualified};
@@ -891,7 +891,7 @@ function renderPBPortfolio(all,monthFilter){
  dashCard("pfUnrealized","Unrealized P&L",rup(p?.unrealized),"After entry fees; before any exit fee",sign(p?.unrealized));
  dashCard("pfTrades","Executed trades",p?p.fills:"—",p?p.trades.length+" closed · "+p.skipped+" skipped (cash/slots)":"Scenario report required");
  dashCard("pfOpen","Open positions",p?p.open.length:"—",p?p.signals+" eligible signals · "+p.noFill+" without verified fill":"Scenario report required");
- $("pbPortfolioNote").textContent="Each selected period starts with fresh cash and no carried holdings or setups. This adjustable replay is not an immutable forward ledger. Starting cash is divided among vacant slots at each eligible opening; existing holdings are retained. Whole shares, no leverage; same-time entries use symbol/ISIN sort order. Stops, trailing levels and targets trigger on completed hourly closes and fill at the next verified opening; actual execution can differ. Equity uses latest available marks, which can be stale. Review partial history, raw-price corporate actions and costs. "+(p&&stale?stale+" open position marks are older than the latest hourly snapshot. ":"");
+ $("pbPortfolioNote").textContent="Each selected period starts with fresh cash and no carried holdings or setups. This adjustable replay is not an immutable forward ledger. Starting cash is divided among vacant slots at each eligible opening; existing holdings are retained. Whole shares, no leverage; same-time entries use symbol/ISIN sort order. Stops, trailing levels and targets trigger on completed hourly closes and fill at the next verified opening; actual execution can differ. Equity uses latest available marks, which can be stale. Paper fills use raw execution prices. Open positions spanning a corporate-action review boundary have no valuation until share quantities are reconciled. Review partial history and costs. "+(p&&stale?stale+" open position marks are older than the latest hourly snapshot. ":"");
  const mbody=$("pbPortfolioMonthRows");mbody.replaceChildren();const months=(p?.months||[]).filter(m=>monthFilter==="all"||m.month===monthFilter);
  if(!months.length)historyEmpty(mbody,8,"No executed portfolio activity in this selection.");
  for(const m of months){const tr=node("tr");tr.append(momCell(m.month),momCell(m.signals,"num"),momCell(m.entries,"num"),momCell(m.exits,"num"),momCell(m.skipped,"num"),momCell(numMoney(m.gross),"num "+sign(m.gross)),momCell(numMoney(m.fees),"num"),momCell(numMoney(m.net),"num "+sign(m.net)));mbody.append(tr)}
@@ -913,7 +913,7 @@ function renderPBComparison(all){
  const memoKey=[scope,pbCapital,pbSlots,pbFee,pbConfig.stop].join("|");
  if(pbComparisonMemo?.key===memoKey&&pbComparisonMemo.all===all)pbComparison=pbComparisonMemo.rows;
  else{
-   const rows=StockStoryPullback.comparisonRows2026(all),opts={capital:pbCapital,slots:pbSlots,fee:pbFee},pos=new Map(engine.dates.map((d,i)=>[d,i]));
+   const rows=StockStoryPullback.reportRows(all,"historical",engine),opts={capital:pbCapital,slots:pbSlots,fee:pbFee},pos=new Map(engine.dates.map((d,i)=>[d,i]));
    const close=(key,date)=>engine.coverage[date]?.stocks==="ok"?engine.history.stocks?.[key]?.closes?.[pos.get(date)]:null;
    pbComparison=StockStoryPullback.comparisonConfigs(pbConfig).map(v=>{
      const p=StockStoryPullback.portfolio(rows,v.config,opts);
@@ -933,7 +933,7 @@ function exportPBComparison(){
 }
 function renderPullback(){
  const d=pullbackRowsForScope(),all=d.rows,above=all.filter(r=>r.monthlyRSI>70),period=$("pullbackPeriod").value,periodLabel=period==="forward"?"2027+ independent paper replay":"2026 historical backtest";
- const selected=StockStoryPullback.reportRows(d.reportRows,period);
+ const selected=StockStoryPullback.reportRows(d.reportRows,period,engine);
  const reportRows=pullbackReport.scenario_version?selected.map(r=>StockStoryPullback.replay(r,pbConfig)):period==="historical"?selected:[];
  const state=pullbackReport.state,hrs=pullbackReport.hourly_as_of,warning=[];
  $("pullbackExitNote").textContent=pullbackReport.scenario_version?pbConfigLabel()+" · 0 disables an adjustable exit. "+(pbConfig.mode==="trailing"?"Trailing uses highest completed hourly close; fixed target disabled. RSI exit options are independent of entry rules.":pbConfig.mode==="percentage"?"Both RSI exit conditions are ignored; RSI entry rules remain active.":"Monthly RSI ≤70 remains an exit.")+" Recalculated for the selected period.": "Custom exits are available after the next hourly report refresh; existing report shown.";
@@ -1080,7 +1080,7 @@ function renderBO(){
    const detail=frame==="nse"?(verified?"Index and stock closes verified":"NSE data incomplete"):!expected?"Awaiting freshness report":count+" / "+boWatch.length+" selected stocks current"+(count===boWatch.length?"":" · pending candles");
    card.append(node("div","market-card-label",label),node("div","market-card-value "+(frame==="nse"?verified?"pos":"neg":expected&&count===boWatch.length?"pos":"neg"),expected?(frame==="hourly"?boStamp(expected):dateLabel(expected)):"—"),node("div","market-card-detail",detail));freshness.append(card);
  }
- $("boWarning").textContent=boLoading?"Loading verified breakout report…":boError||ranking.error||(!validDates?"Invalid dates.":("Source: "+(report.source||"OHLCV not connected")+" · "+(report.generatedAt?boStamp(report.generatedAt):"Awaiting first update")+" · "+(report.state||"unavailable").toUpperCase()+". Historical collection: "+(c.daily_checked??0)+"/"+(c.planned_daily??0)+" daily histories; "+(c.pending_hourly_ranges??"—")+" hourly ranges pending. Results are provisional until complete."));
+ $("boWarning").textContent=boLoading?"Loading verified breakout report…":boError||ranking.error||(!validDates?"Invalid dates.":("Source: "+(report.source||"OHLCV not connected")+" · "+(report.generatedAt?boStamp(report.generatedAt):"Awaiting first update")+" · "+(report.state||"unavailable").toUpperCase()+". Historical collection: "+(c.daily_checked??0)+"/"+(c.planned_daily??0)+" daily histories; "+(c.pending_hourly_ranges??"—")+" hourly ranges pending. Results are provisional until complete. Raw-price events spanning corporate actions are suppressed; open shares require reconciliation."));
  $("boCoverageNote").textContent="Current ranking uses "+(ranking.range?dateLabel(ranking.range.base)+" → "+dateLabel(ranking.range.end):"available endpoints")+". "+(boWatch.length-covered)+" selected stock(s) lack daily OHLCV; "+(boWatch.length-hrs)+" lack hourly data. Custom periods and My Stocks are calculated locally; only historical eligibility under server-configured selections is collected and published. To enable missing symbols or a new custom window, download collection settings and replace breakout_config.json in the repository, then run the Swing Breakout Update. The browser cannot transmit saved My Stocks to the private collector automatically.";
  $("boWatchSub").textContent=boWatch.length+" gainers · "+(ranking.priced??0)+"/"+assets.length+" priced · latest qualifying signal through "+dateLabel(o.to);
  const body=$("boWatchRows");body.replaceChildren();
@@ -1214,7 +1214,7 @@ const healthSlot=x=>x?x.replace("T"," ")+" IST":"—";
 const healthChip=state=>node("span","health-status health-"+String(state).toLowerCase().replace(/[^a-z]+/g,"-"),state||"Unknown");
 const healthRepo="surajpjoshi/stockstory-test";
 function healthRunCell(id){const td=node("td","health-timestamp","—");if(/^\d+$/.test(String(id||""))){const a=node("a","chartink-link","Run ↗");a.href="https://github.com/"+healthRepo+"/actions/runs/"+id;a.target="_blank";a.rel="noopener noreferrer";td.replaceChildren(a)}return td}
-function healthSave(){try{localStorage.setItem(healthPrefsKey,JSON.stringify({healthState:$("healthState").value,healthGapScope:$("healthGapScope").value,healthGapSearch:$("healthGapSearch").value}))}catch(e){}}
+function healthSave(){try{localStorage.setItem(healthPrefsKey,JSON.stringify({healthState:$("healthState").value,healthGapScope:$("healthGapScope").value,healthGapSearch:$("healthGapSearch").value,caFilter:$("caFilter").value,caSearch:$("caSearch").value}))}catch(e){}}
 function healthRenderGaps(){
  if(!healthModel)return;const scope=$("healthGapScope").value,q=$("healthGapSearch").value.trim().toLowerCase(),all=healthModel.gaps.filter(r=>(scope==="all"||r.source===scope)&&(!q||[r.name,r.symbol,r.reason,r.source].some(v=>String(v||"").toLowerCase().includes(q))));
  const body=$("healthGaps");body.replaceChildren();for(const r of all.slice(0,100)){const tr=node("tr"),stock=node("td");stock.append(r.symbol?chartinkLabel(r.symbol,"",r.name):node("span","",r.name));tr.append(momCell(r.source),stock,momCell(healthFmt(r.asOf),"health-timestamp"),momCell(r.reason,"health-detail"));body.append(tr)}
@@ -1224,9 +1224,26 @@ function healthRenderSources(){if(!healthModel)return;const val=$("healthState")
  for(const r of healthModel.rows.filter(r=>val==="all"||val==="issues"&&["Partial","Awaiting","Auth required","Unavailable"].includes(r.state)||val===r.state)){const tr=node("tr"),label=node("td"),st=node("td");label.append(node("strong","",r.name),node("small","",r.provider));st.append(healthChip(r.state));tr.append(label,st,momCell(healthFmt(r.actual),"health-timestamp"),momCell(healthFmt(r.expected),"health-timestamp"),momCell(r.coverage),momCell(r.detail,"health-detail"));body.append(tr)}
  if(!body.children.length)historyEmpty(body,6,"No matching source states.");
 }
+let caFiltered=[];
+function caRender(){
+ const audit=engine.actions,feed=audit.feed||{},events=audit.rows,filter=$("caFilter").value,q=$("caSearch").value.trim().toLowerCase();
+ const adjusted=events.filter(r=>r.status==="Adjusted").length,review=events.filter(r=>r.status==="Review").length;
+ dashCard("caAdjusted","Verified capital adjustments",String(adjusted),"Same ISIN · share factors verified with raw closes",adjusted?"pos":"neutral");
+ dashCard("caReview","Events needing review",String(review),"Unexplained gaps or ambiguous filings",review?"neg":"pos");
+ dashCard("caFeed","NSE filings source",feed.state||"Not collected",feed.last_success?"Last success "+healthFmt(feed.last_success):"Awaiting first verified source refresh",feed.state==="ready"?"pos":"neutral");
+ $("caStatus").textContent=(feed.last_attempt?"Last attempted "+healthFmt(feed.last_attempt)+". ":"Official filings have not yet been collected. ")+(feed.last_import?"CSV imported "+healthFmt(feed.last_import)+". ":"")+(feed.errors?.length?"Source error: "+feed.errors.join(", ")+". ":"")+"Unverified price gaps are detected from the existing NSE closing archive, even if the filings source is unavailable. Only matching historical securities are listed.";
+ caFiltered=events.filter(r=>(filter==="all"||r.status===filter)&&(!q||[r.symbol,r.kind,r.reason,r.purpose,r.key].some(v=>String(v||"").toLowerCase().includes(q))));
+ const body=$("caRows");body.replaceChildren();
+ for(const r of caFiltered.slice(0,200)){
+   const tr=node("tr"),stock=node("td"),state=node("td");stock.append(chartinkLabel(r.symbol,"",r.key||r.symbol));const chip=healthChip(r.status==="Adjusted"?"Current":r.status==="Review"?"Partial":r.status);chip.textContent=r.status;state.append(chip);
+   tr.append(momCell(healthFmt(r.ex_date)),stock,momCell(r.kind),state,momCell(percent(r.observed),"num "+sign(r.observed)),momCell(Number.isFinite(r.factor)?String(Number(r.factor.toFixed(6)))+"×":"—"),momCell(r.reason+(r.purpose?" · "+r.purpose:"")+" · "+r.source,"health-detail"));body.append(tr)
+ }
+ if(!caFiltered.length)historyEmpty(body,7,"No matching corporate-action or gap observations.");
+ $("caCount").textContent=Math.min(caFiltered.length,200)+" displayed · "+caFiltered.length+" matching · "+events.length+" total";$("caCsv").disabled=!caFiltered.length;
+}
 function healthRender(){
  const now=new Date(),expectedPeriods=Object.fromEntries(["weekly","monthly"].map(frame=>[frame,BO.expectedPeriodDate(frame,engine,now.toISOString())]));
- healthModel=HEALTH.summarize({snapshot,prices,pullback:pullbackReport,analysis:saData,momentum:momentumReport,breakout:healthRemote.breakout||null,status:healthRemote.status||null,feed:healthRemote.feed||null,delivery:healthRemote.delivery||null,expectedPeriods,now});const m=healthModel;
+ healthModel=HEALTH.summarize({snapshot,prices,pullback:pullbackReport,analysis:saData,momentum:momentumReport,breakout:healthRemote.breakout||null,corporateActions:engine.actions,status:healthRemote.status||null,feed:healthRemote.feed||null,delivery:healthRemote.delivery||null,expectedPeriods,now});const m=healthModel;
  dashCard("healthNse","Latest jointly verified NSE close",healthFmt(m.joint),"Index + equity archives · target "+healthFmt(m.targetDaily),m.joint&&m.joint>=m.targetDaily?"pos":"neutral");
  dashCard("healthHour","Nominal completed hourly target",m.hrTarget?healthFmt(m.hrTarget).replace(/:\d{2} (am|pm)$/i," $1"):"—","Hourly coverage assessed per monitored universe");
  dashCard("healthIssues","Sources needing attention",String(m.issues),m.rows.length+" source/report checks · not investment signals",m.issues?"neg":"pos");
@@ -1237,7 +1254,7 @@ function healthRender(){
  const newerHour=(recent,embedded)=>recent&&(!embedded||Date.parse(recent)>Date.parse(embedded)),analysisLatest=Object.values(saData.rows||{}).map(r=>r.hourly?.asOf).filter(Boolean).sort().at(-1);
  if(m.last&&(m.last.nse_as_of&&(!m.joint||m.last.nse_as_of>m.joint)||newerHour(m.last.strategy_hourly_as_of,pullbackReport.hourly_as_of)||newerHour(m.last.analysis_hourly_as_of,analysisLatest)))messages.push("A newer workflow receipt exists: reload the app to load its embedded market and strategy reports.");
  $("healthFetchStatus").textContent=messages.join(" ");$("healthRefresh").disabled=healthBusy;
- healthRenderSources();
+ healthRenderSources();caRender();
  $("healthNextHourly").textContent="Next nominal: "+healthFmt(m.schedule.nextHourly);$("healthHourlySlots").textContent=m.schedule.hourlySlots.join(" · ")+" IST";
  $("healthNextDaily").textContent="Next nominal: "+healthFmt(m.schedule.nextDaily);$("healthDailySlots").textContent=m.schedule.dailySlots.join(" · ")+" IST";
  const observed=(r)=>r?"Last recorded slot: "+healthSlot(r.slot)+" · "+r.state:"No scheduled slot receipt in the retained history.";
@@ -1267,10 +1284,12 @@ async function healthCheckGitHub(){
  }catch(e){$("healthGitHubWrap").hidden=true;$("healthGitHubStatus").textContent="Live GitHub status unavailable (network, access or public rate limit). Use the GitHub Actions link; published stage receipts remain visible."}finally{button.disabled=false}
 }
 function healthInit(){
- const p=readPrefs(healthPrefsKey)||{};healthDesiredGapScope=p.healthGapScope||null;restoreChoice("healthState",p.healthState);readSearch("healthGapSearch",p);
+ const p=readPrefs(healthPrefsKey)||{};healthDesiredGapScope=p.healthGapScope||null;restoreChoice("healthState",p.healthState);readSearch("healthGapSearch",p);restoreChoice("caFilter",p.caFilter);readSearch("caSearch",p);
  $("healthRefresh").onclick=healthLoad;$("healthReload").onclick=()=>{persistView();location.reload()};$("healthManualPrices").onclick=manualUpdate;$("healthGitHubCheck").onclick=healthCheckGitHub;
  $("healthState").addEventListener("change",()=>{healthRenderSources();healthSave()});$("healthGapScope").addEventListener("change",()=>{healthDesiredGapScope=null;healthRenderGaps();healthSave()});$("healthGapSearch").addEventListener("input",()=>{healthRenderGaps();healthSave()});
  if(typeof setInterval==="function")setInterval(()=>{if(activeView==="health"&&!healthBusy)healthLoad()},60000);
+ $("caFilter").addEventListener("change",()=>{caRender();healthSave()});$("caSearch").addEventListener("input",()=>{caRender();healthSave()});
+ $("caCsv").onclick=()=>momentumDownload([["Ex date","Symbol","ISIN","Type","Status","Raw return %","Prior raw close","Ex date raw close","Share factor","Source","Reason","Purpose"],...caFiltered.map(r=>[r.ex_date,r.symbol,r.key,r.kind,r.status,r.observed,r.prior,r.after,r.factor,r.source,r.reason,r.purpose])],"Stock-Story-Corporate-Actions.csv");
  $("healthSourceCsv").onclick=()=>{if(healthModel)momentumDownload([["Source","Provider","State","Data through","Expected","Coverage","Diagnostics"],...healthModel.rows.map(r=>[r.name,r.provider,r.state,r.actual,r.expected,r.coverage,r.detail])],"Stock-Story-Data-Health.csv")};
  $("healthGapCsv").onclick=()=>{if(healthModel)momentumDownload([["Source","Stock or index","Symbol","As of","Reason"],...healthModel.gaps.map(r=>[r.source,r.name,r.symbol,r.asOf,r.reason])],"Stock-Story-Coverage-Gaps.csv")};
 }

@@ -1,5 +1,5 @@
 /* Stock Story — data and calculation engine, independent of the browser. */
-(function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.StockStoryEngine=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
+(function(root,factory){const api=factory(typeof module==="object"&&module.exports?require("./corporate_actions_engine"):root.StockStoryCorporateActions);if(typeof module==="object"&&module.exports)module.exports=api;else root.StockStoryEngine=api;})(typeof globalThis!=="undefined"?globalThis:this,function(CA){
 "use strict";
 const PERIODS=[["1D","Daily"],["1W","Weekly"],["1M","Monthly"],["3M","3 Months"],["6M","6 Months"],["1Y","Yearly"],["YTD","YTD"],["Custom","Custom"]];
 const DASHBOARD_PERIODS=["1W","1M","3M","6M","YTD","1Y"];
@@ -32,6 +32,7 @@ function compare(a,b,direction){return direction==="low"?a.change-b.change||a.la
  const RSI_PERIODS=["daily","weekly","monthly"];
 function createEngine(snapshot,history){
  const official=(snapshot.indices||[]).map(i=>({...i,kind:"official",label:i.name,key:i.id})),dates=history.dates||[],datePos=new Map(dates.map((d,i)=>[d,i])),coverage=history.coverage||{},stockPrices=history.stocks||{},indexPrices=history.indices||{},latest=dates.at(-1)||null,earliest=dates[0]||null;
+ const actions=CA.audit(history);
  const indexMap=new Map(official.map(i=>[i.id,i])),symbolMap=new Map(),aliasMap=new Map(),memberMaster=new Map();
  for(const [id,p] of Object.entries(stockPrices)){
    const sym=nrm(p.symbol);if(sym){const keys=symbolMap.get(sym)||[];keys.push(id);symbolMap.set(sym,keys)}
@@ -69,7 +70,7 @@ function createEngine(snapshot,history){
    const baseIndex=datePos.get(base),endIndex=datePos.get(end);
    return {period,base,end,baseTarget,endTarget,baseIndex,endIndex,dates:dates.slice(baseIndex,endIndex+1),indexGap:!covered(base,end),stockGap:dates.slice(baseIndex,endIndex+1).some(d=>coverage[d]?.stocks!=="ok")}
  }
- function assetReturn(asset,r){if(!asset||r.error)return null;const base=asset.record?.closes?.[r.baseIndex],end=asset.record?.closes?.[r.endIndex],change=returnPct(base,end);return change===null?null:{...asset,base,end,change}}
+ function assetReturn(asset,r){if(!asset||r.error)return null;const base=asset.record?.closes?.[r.baseIndex],end=asset.record?.closes?.[r.endIndex],change=actions.returns(asset.key,r.baseIndex,r.endIndex);return change===null?null:{...asset,base,end,change}}
  function stockRanking(group,r){const assets=members(group),priced=[],missing=[];for(const asset of assets){const data=assetReturn(asset,r);if(data)priced.push(data);else missing.push(asset)}return {assets,priced,missing,total:assets.length}}
  function rankRows(priced,mode="high",limit=10){const filtered=priced.filter(x=>mode==="gain"?x.change>0:mode==="loss"?x.change<0:true).sort((a,b)=>compare(a,b,mode==="low"||mode==="loss"?"low":"high"));return {rows:filtered.slice(0,limit==="all"?Infinity:Math.max(0,Number(limit)||10)),matching:filtered.length}}
  function groupResult(group,r){
@@ -81,9 +82,9 @@ function createEngine(snapshot,history){
    if(!result)return [];
    if(result.kind==="official")return r.dates.map((_,j)=>returnPct(result.base,result.record?.closes?.[r.baseIndex+j]));
    // Use the exact same fixed endpoint-valid cohort throughout the chart.
-   return r.dates.map((_,j)=>{const vals=result.cohort.map(x=>returnPct(x.base,x.record?.closes?.[r.baseIndex+j]));return vals.some(v=>v===null)?null:vals.reduce((a,v)=>a+v,0)/vals.length})
+   return r.dates.map((_,j)=>{const vals=result.cohort.map(x=>actions.returns(x.key,r.baseIndex,r.baseIndex+j));return vals.some(v=>v===null)?null:vals.reduce((a,v)=>a+v,0)/vals.length})
  }
- function stockSeries(x,r){return r.dates.map((_,j)=>returnPct(x.base,x.record?.closes?.[r.baseIndex+j]))}
+ function stockSeries(x,r){return r.dates.map((_,j)=>actions.returns(x.key,r.baseIndex,r.baseIndex+j))}
  function strength(groups,r,mode="high",limit=10){const priced=[],missing=[];for(const g of groups){const row=groupResult(g,r);if(row)priced.push(row);else missing.push(g)}return {...rankRows(priced,mode,limit),priced,missing,total:groups.length}}
  const benchmark50=official.find(i=>nrm(i.name)==="NIFTY 50"),benchmark500=official.find(i=>nrm(i.name)==="NIFTY 500");
  // Use the final *market session* of each calendar period, never the last
@@ -107,7 +108,7 @@ function createEngine(snapshot,history){
    const closes=[];let bars=0;
    for(const item of rsiPlan(frame,end)){
      if(item.breakBefore){closes.push(null);bars=0}
-     const close=coverage[item.date]?.stocks==="ok"?asset.record.closes?.[item.pos]:null;
+     const close=coverage[item.date]?.stocks==="ok"?actions.price(asset.key,item.pos,end):null;
      closes.push(close);bars=validPrice(close)?bars+1:0;
    }
    const result={value:wilderRSI(closes),bars};if(rsiCache.size>30000)rsiCache.clear();rsiCache.set(key,result);return result;
@@ -132,6 +133,10 @@ function createEngine(snapshot,history){
      const prices=asset.record?.closes||[],finished=[],timeline=[];let lastClose=null,lastBreak=false,previousRSI=null,current=null,crossDate=null,crossRSI=null,crossPos=null,prior=null;
      for(let j=0;j<plan.length;j++){
        const item=plan[j];
+       const changes=j?actions.between(asset.key,plan[j-1].date,item.date):[];
+       const factor=changes.filter(e=>e.status==="Adjusted").reduce((n,e)=>n*e.factor,1);
+       if(factor!==1){for(let k=0;k<finished.length;k++)if(validPrice(finished[k]))finished[k]/=factor;if(validPrice(lastClose))lastClose/=factor}
+       if(changes.some(e=>e.status!=="Adjusted")){finished.length=0;lastClose=null;previousRSI=null;crossDate=null;crossRSI=null;crossPos=null;}
        if(item.newMonth){
          if(lastBreak)finished.push(null);
          finished.push(lastClose);
@@ -187,9 +192,9 @@ function createEngine(snapshot,history){
      const values=seq.map(d=>coverage[d]?.volume==="ok"?data[volumePos.get(d)]:null);
      const current=validVolume(values[20])?values[20]:null;
      const count=values.slice(0,20).filter(validVolume).length;
-     const average=count===20?values.slice(0,20).reduce((a,b)=>a+b,0)/20:null;
+     const average=count===20&&!actions.review(asset.key,seq[0],end)?values.slice(0,20).reduce((a,b,i)=>a+b*actions.factor(asset.key,seq[i],end),0)/20:null;
      const ratio=current!==null&&average!==null&&average>0?current/average:null;
-     const change=returnPct(asset.record?.closes?.[ep-1],asset.record?.closes?.[ep]);
+     const change=actions.returns(asset.key,ep-1,ep);
      return {...asset,current,average,ratio,count,change};
    });
    const qualified=rows.filter(r=>Number.isFinite(r.ratio)).length;
@@ -268,8 +273,8 @@ function createEngine(snapshot,history){
          const a=items[k];let change=null;
          if(mode==="groups"){
            if(a.kind==="official"){const c=indexPrices[a.key]?.closes;change=returnPct(c?.[r.baseIndex],c?.[r.endIndex])}
-           else {let sum=0,n=0;for(const stock of customMembers.get(a.key)||[]){const c=stock.record?.closes,v=returnPct(c?.[r.baseIndex],c?.[r.endIndex]);if(v!==null){sum+=v;n++}}if(n)change=sum/n}
-         }else{const c=a.record?.closes;change=returnPct(c?.[r.baseIndex],c?.[r.endIndex])}
+           else {let sum=0,n=0;for(const stock of customMembers.get(a.key)||[]){const v=actions.returns(stock.key,r.baseIndex,r.endIndex);if(v!==null){sum+=v;n++}}if(n)change=sum/n}
+         }else{change=actions.returns(a.key,r.baseIndex,r.endIndex)}
          if(change!==null)ranked.push({k,label:a.label,key:a.key,change});
        }
      }
@@ -295,7 +300,7 @@ function createEngine(snapshot,history){
    return {window:w,rows,sessions,validSessions,topN,rankingPeriod,mode,eligibleAssets:rows.filter(r=>r.eligible>0).length,leaders:rows.filter(r=>r.appearances>0).length};
  }
 
- return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,monthlyRSIStrategy,volumeScan,dashboardSummary,dashboardAdjacent,historyWindow,uniqueMembers,historicalRanking};
+ return {official,indexMap,dates,latest,earliest,coverage,history,snapshot,actions,benchmark50,benchmark500,resolveStock,stockAsset,members,customGroups,watchGroup,range,stockRanking,rankRows,groupResult,groupSeries,stockSeries,strength,latestOnOrBefore,covered,stockIndicators,stockRSI,monthlyRSIStrategy,volumeScan,dashboardSummary,dashboardAdjacent,historyWindow,uniqueMembers,historicalRanking};
 }
 return {PERIODS,DASHBOARD_PERIODS,INDICATOR_PERIODS,RSI_PERIODS,wilderRSI,createEngine,returnPct,validPrice,shiftDays,shiftMonths,dayDiff,dateOK,validSymbol,nrm};
 });

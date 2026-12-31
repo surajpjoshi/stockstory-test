@@ -11,7 +11,31 @@ from urllib.error import HTTPError
 ROOT=Path(__file__).resolve().parent
 BASE="https://api.upstox.com/v3/historical-candle/"
 IST=timezone(timedelta(hours=5,minutes=30))
+def repair_daily(rows,plan,history,end,cached=None):
+    """Share verified official recent OHLCV across the entire leader union."""
+    from breakout_refresh import import_nse,merge_daily,aligned_candle
+    keys={x["key"]:x for x in plan["stocks"]};positions={d:i for i,d in enumerate(history.get("dates",[]))}
+    work={}
+    for k in keys:
+        source=(cached or {}).get(k,{})
+        work[k]={"daily":merge_daily(source.get("daily",[]),rows.get(k,{}).get("daily",[]),source.get("nse_days",[])),"nse_days":source.get("nse_days",[])}
+    count,requests,errors=import_nse(work,keys,list(keys),history,end,positions)
+    for k,r in work.items():
+        if r.get("daily"):
+            rows.setdefault(k,{"errors":[]})["daily"]=r["daily"]
+            rows[k]["nse_days"]=r.get("nse_days",[])
+    return {"official_ohlcv":count,"archive_requests":requests,"archive_errors":errors,
+            "aligned_daily":sum(aligned_candle(r,k,str(end),history,positions) for k,r in work.items())}
+
 def main():
+    # Bootstrap filing evidence once for an older published archive. Daily
+    # refresh owns subsequent scheduled attempts; no extra hourly requests.
+    history_path=ROOT/"data/price_history.json"
+    bootstrap=json.loads(history_path.read_text(encoding="utf-8"))
+    if not bootstrap.get("corporate_actions",{}).get("last_attempt"):
+        from corporate_actions import refresh
+        from update_constituents import atomic_json
+        refresh(bootstrap,today=datetime.now(IST).date());atomic_json(history_path,bootstrap)
     plan=json.loads(subprocess.check_output(["node","stock_analysis_report.js","--plan"],cwd=ROOT))
     token=os.environ.get("UPSTOX_ACCESS_TOKEN","").strip()
     old_path=ROOT/"data/stock_analysis_report.json"
@@ -45,8 +69,8 @@ def main():
             except Exception as e:record["errors"].append(name+": "+type(e).__name__)
             return None
         if not token:return key,{"errors":["Upstox token unavailable"]}
-        if not ((previous.get("daily") or {}).get("aligned") and previous["daily"].get("asOf")==str(end)):
-            record["daily"]=fetch("daily",BASE+f"{instr}/days/1/{end}/{end-timedelta(days=1461)}")
+        if not ((previous.get("daily") or {}).get("aligned") and previous["daily"].get("asOf")==str(end) and previous["daily"].get("bars",0)>=200):
+            record["daily"]=fetch("daily",BASE+f"{instr}/days/1/{end}/{end-timedelta(days=1461)}");record["daily_provider"]=bool(record["daily"])
         hist=fetch("hourly",BASE+f"{instr}/hours/1/{today-timedelta(days=1)}/{today-timedelta(days=35)}")
         if hist:
             # Today's completed intraday candles are optional. A failed call
@@ -58,8 +82,12 @@ def main():
     with ThreadPoolExecutor(max_workers=5) as pool:
         for future in as_completed([pool.submit(worker,x) for x in plan["stocks"]]):
             k,v=future.result();rows[k]=v
-    state="unavailable" if not token else "partial" if any(v["errors"] for v in rows.values()) else "ready"
-    raw={"state":state,"asOf":now.isoformat(),"rows":rows}
+    history=json.loads((ROOT/"data/price_history.json").read_text(encoding="utf-8"))
+    from breakout_refresh import load
+    coverage=repair_daily(rows,plan,history,end,load().get("rows",{}))
+    state="unavailable" if not token and not coverage["aligned_daily"] else "partial" if not token or coverage["archive_errors"] or coverage["aligned_daily"]<len(rows) or any(v["errors"] for v in rows.values()) else "ready"
+    raw={"state":state,"asOf":now.isoformat(),"rows":rows,"coverage":coverage}
+    print("STOCK ANALYSIS NSE OHLC",json.dumps(coverage),flush=True)
     # Reuse successful full OHLCV responses in Strategy 4 during the same
     # coordinated workflow. This handoff is private and never staged or hosted.
     handoff=ROOT/".breakout-cache"/"analysis-import.json"
