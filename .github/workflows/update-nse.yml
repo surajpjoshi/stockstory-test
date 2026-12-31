@@ -180,6 +180,7 @@ jobs:
           for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/breakout_report.json data/update_status.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
+          if [ -d data/breakout_shards ]; then git add -A data/breakout_shards; fi
           if git diff --cached --quiet; then
             echo "No changes"
           else
@@ -209,6 +210,7 @@ jobs:
           mkdir -p site
           cp index.html nse-monitor.html site/
           if [ -f data/breakout_report.json ]; then mkdir -p site/data; cp data/breakout_report.json site/data/; fi
+          if [ -d data/breakout_shards ]; then mkdir -p site/data; cp -r data/breakout_shards site/data/; fi
           if [ -f data/update_status.json ]; then cp data/update_status.json site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -363,5 +363,10 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  reopen("#strategy",scripts[1],new Map(),prefs);await new Promise(resolve=>setImmediate(resolve));
  assert.equal(ids.strategyRule.value,"swing-breakout");assert.equal(ids.boFrame.value,"daily");assert.equal(ids.boCapital.value,"250000");assert.equal(ids.boBuffer.value,"0.5");assert.equal(ids.boMode.value,"any");
  change("boPeriod","Custom");assert(!ids.boCustomStartField.hidden&&!ids.boCustomEndField.hidden);
- console.log("Swing Breakout UI: async report, historical signals, volume threshold, paper portfolio, CSV, custom date controls, persisted filters passed.");
+ // Sharded report loads only the saved selected timeframe and preserves metadata.
+ const shardPath="data/breakout_shards/daily-000.json",metadata={...data,format:"sharded",shards:[{frame:"daily",path:shardPath,keys:[r.key]}],rows:{[r.key]:{symbol:r.label,company:r.company,frames:{daily:{mark:frame.mark,levels:frame.levels}}}}};
+ const requests=[];context.fetch=async path=>{requests.push(path);return {ok:true,json:async()=>path.endsWith("breakout_report.json")?metadata:{schema:1,frame:"daily",rows:{[r.key]:frame}}}};
+ reopen("#strategy",scripts[1],new Map(),new Map());change("strategyRule","swing-breakout");change("boFrame","daily");await new Promise(resolve=>setImmediate(resolve));
+ assert(requests.includes("./"+shardPath));assert(ids.boSignalRows.textContent.includes(r.label));assert.equal(ids.boFrame.value,"daily");
+ console.log("Swing Breakout UI: async report, historical signals, volume threshold, paper portfolio, CSV, custom date controls, persisted filters and timeframe shards passed.");
 })().catch(e=>{console.error(e);process.exitCode=1});

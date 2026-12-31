@@ -48,7 +48,7 @@ function aggregate(bars,frame,engine,asOf){
  return out;
 }
 const variant=(width,buffer)=>width+"|"+buffer;
-function derive(bars,from=START){
+function derive(bars,from=START,eligible=()=>true){
  const events=[],entries=[],entryIndex=new Map(),eventIndex=new Map(),variants={},levels={};
  const next=new Array(bars.length);let f=null;
  for(let i=bars.length-1;i>=0;i--){next[i]=bars[i].nextOpen||f;if(bars[i].cont)f=[bars[i].openTime,bars[i].open]}
@@ -77,13 +77,13 @@ function derive(bars,from=START){
      if(left>=0&&bars[left].segment===seg){const h=bars[p].high;let peak=true;for(let j=left;j<=i;j++)if(j!==p&&bars[j].high>=h){peak=false;break}if(peak){prior=pivot;pivot=p;confirmed=b.time;fired=new Set()}}
      if(pivot<0||!b.cont)continue;
      const lower=prior>=0&&bars[pivot].high<bars[prior].high;
-     for(const buffer of BUFFERS){const threshold=bars[pivot].high*(1+buffer/100);if(!fired.has(buffer)&&bars[i-1].close<=threshold&&b.close>threshold){fired.add(buffer);if(day(b.time)>=from)variants[variant(w,buffer)].push(eventId(pivot,i,w,lower))}}
+     for(const buffer of BUFFERS){const threshold=bars[pivot].high*(1+buffer/100);if(!fired.has(buffer)&&bars[i-1].close<=threshold&&b.close>threshold){fired.add(buffer);if(day(b.time)>=from&&eligible(b.time))variants[variant(w,buffer)].push(eventId(pivot,i,w,lower))}}
    }
    if(pivot>=0)levels[w]={time:bars[pivot].time,confirmed,price:bars[pivot].high,lower:prior>=0&&bars[pivot].high<bars[prior].high};
  }
- const mark=bars.length?{time:bars.at(-1).time,price:bars.at(-1).close}:null;
+ const mark=bars.length?{time:bars.at(-1).time,price:bars.at(-1).close}:null;const rsi=bars.length?E.wilderRSI(bars.filter(b=>b.segment===bars.at(-1).segment).map(b=>b.close)):null;
  const ranges=[];for(const b of bars){if(!ranges.length||!b.cont)ranges.push([b.time,b.time,1]);else{const a=ranges.at(-1);a[1]=b.time;a[2]++}}
- return {first:bars[0]?.time||null,mark,barCount:bars.length,ranges,levels,events,entries,variants};
+ return {first:bars[0]?.time||null,mark,rsi,barCount:bars.length,ranges,levels,events,entries,variants};
 }
 function leaders(engine,assets,period,anchor=engine.latest,customFrom="",customTo=anchor){
  if(!anchor)return {rows:[],total:assets.length,priced:0,error:"No NSE closing data"};
@@ -106,7 +106,7 @@ function ranker(engine,assets,period,customFrom="",customTo=engine.latest){
 function plan(engine,config={}){
  const list=new Map(),scopes=["Nifty 200","Nifty 500"].map(name=>({assets:engine.members(engine.official.find(x=>x.label===name)||{kind:"official",stocks:[]}),periods:PERIODS}));
  if(Array.isArray(config.watch_symbols)&&config.watch_symbols.length)scopes.push({assets:engine.members(engine.watchGroup(config.watch_symbols.slice(0,500))),periods:PERIODS});
- const add=(a,d,current)=>{if(!/^IN[A-Z0-9]{10}$/.test(a.key))return;const old=list.get(a.key)||{key:a.key,symbol:a.label,company:a.company||"",first:d,last:d,current:false};old.first=d<old.first?d:old.first;old.last=d>old.last?d:old.last;old.current=old.current||current;list.set(a.key,old)};
+ const add=(a,d,current)=>{if(!/^IN[A-Z0-9]{10}$/.test(a.key))return;const old=list.get(a.key)||{key:a.key,symbol:a.label,company:a.company||"",first:d,last:d,current:false,rankDays:new Set()};old.rankDays.add(d);old.first=d<old.first?d:old.first;old.last=d>old.last?d:old.last;old.current=old.current||current;list.set(a.key,old)};
  const dates=engine.dates.filter(d=>d>=START);
  for(const scope of scopes)for(const period of scope.periods)for(const d of dates){for(const a of leaders(engine,scope.assets,period,d).rows)add(a,d,d===engine.latest)}
  for(const c of (Array.isArray(config.custom_ranges)?config.custom_ranges:[]).slice(0,12)){
@@ -114,7 +114,7 @@ function plan(engine,config={}){
    if(!group)continue;const assets=engine.members(group),end=engine.latestOnOrBefore(c.to);
    for(const d of dates.filter(d=>d>c.from&&d<=end))for(const a of leaders(engine,assets,"Custom",d,c.from,d).rows)add(a,d,d===end);
  }
- return [...list.values()].sort((a,b)=>Number(b.current)-Number(a.current)||b.last.localeCompare(a.last)||a.key.localeCompare(b.key));
+ return [...list.values()].map(a=>({...a,rankDays:[...a.rankDays].sort()})).sort((a,b)=>Number(b.current)-Number(a.current)||b.last.localeCompare(a.last)||a.key.localeCompare(b.key));
 }
 function signalRows(report,engine,assets,opts){
  const rank=ranker(engine,assets,opts.period,opts.customFrom,opts.customTo),allowed=new Set(assets.map(a=>a.key)),frames=opts.frame==="all"?FRAMES:[opts.frame],rows=[];

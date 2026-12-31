@@ -52,6 +52,16 @@ def covered(ranges,a,b):
         cursor=r+timedelta(days=1)
         if cursor>end:return True
     return False
+def missing_ranges(ranges,start,end):
+    cursor=date.fromisoformat(start);last=date.fromisoformat(end)
+    for left,right in sorted(ranges):
+        l,r=date.fromisoformat(left),date.fromisoformat(right)
+        if r<cursor:continue
+        if l>last:break
+        if l>cursor:yield str(cursor),str(min(last,l-timedelta(days=1)))
+        cursor=max(cursor,r+timedelta(days=1))
+        if cursor>last:return
+    if cursor<=last:yield str(cursor),str(last)
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--max-requests",type=int,default=240);a=ap.parse_args()
     plan=json.loads(subprocess.check_output(["node","breakout_report.js","--plan"],cwd=ROOT))
@@ -139,10 +149,10 @@ def main():
         # observed Top 20 eligibility, then through the current end for exits.
         start=max(date(2025,12,1),date.fromisoformat(item["first"])-timedelta(days=35))
         for left,right in chunks(start,min(end,yesterday)):
-            if not covered(done.get(k,[]),left,right):history_jobs.append((k,"hourly",left,right))
+            for a,b in missing_ranges(done.get(k,[]),left,right):history_jobs.append((k,"hourly",a,b))
     # Current leaders first, then historical daily and hourly coverage in batches.
     run_jobs(first_jobs);run_jobs(daily_jobs)
-    history_jobs=[j for j in history_jobs if not covered(done.get(j[0],[]),j[2],j[3])]
+    history_jobs=[(j[0],j[1],a,b) for j in history_jobs for a,b in missing_ranges(done.get(j[0],[]),j[2],j[3])]
     run_jobs(history_jobs)
     pending=sum(not covered(done.get(j[0],[]),j[2],j[3]) for j in history_jobs)
     daily_complete=sum(bool(rows.get(x["key"],{}).get("daily_checked")==str(end)) for x in plan["stocks"])

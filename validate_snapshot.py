@@ -137,24 +137,38 @@ if bo_path.exists():
     assert bo_path.stat().st_size<90_000_000
     bo=json.loads(bo_path.read_text(encoding="utf-8"))
     assert bo["schema"]==1 and isinstance(bo["rows"],dict)
-    for key,row in bo["rows"].items():
-        assert re.fullmatch(r"IN[A-Z0-9]{10}",key)
-        for frame,f in row["frames"].items():
-            assert frame in ("hourly","daily","weekly","monthly")
-            for e in f["events"]:
-                assert e["pivot"]<e["time"] and e["price"]>e["level"]>0
-                assert 0<=e["entry"]<len(f["entries"])
-                assert f["entries"][e["entry"]]["time"]==e["time"]
-                assert e["volume"] is None or e["volume"]>=0
-                assert e["avg"] is None or e["avg"]>0
-                if e["retest"]:assert e["retest"]>e["time"]
-                if e["fail"]:assert e["fail"][0]>e["time"]
-            for entry in f["entries"]:
-                if entry["open"]:assert entry["open"][0]>=entry["time"] and entry["open"][1]>0
-                for x in entry["frontier"]:
-                    assert x[0]>=entry["time"] and x[1]>0
-                    if x[2]:assert x[2]>=x[0] and x[3]>0
-            for variant,ids in f["variants"].items():
-                assert re.fullmatch(r"(?:[1-9]|10)\|(?:0|0\.5|1)",variant)
-                assert len(ids)==len(set(ids)) and all(type(i)==int and 0<=i<len(f["events"]) for i in ids)
+    def validate_frame(frame,f):
+        assert frame in ("hourly","daily","weekly","monthly")
+        for e in f["events"]:
+            assert e["pivot"]<e["time"] and e["price"]>e["level"]>0
+            assert 0<=e["entry"]<len(f["entries"])
+            assert f["entries"][e["entry"]]["time"]==e["time"]
+            assert e["volume"] is None or e["volume"]>=0
+            assert e["avg"] is None or e["avg"]>0
+            if e["retest"]:assert e["retest"]>e["time"]
+            if e["fail"]:assert e["fail"][0]>e["time"]
+        for entry in f["entries"]:
+            if entry["open"]:assert entry["open"][0]>=entry["time"] and entry["open"][1]>0
+            for x in entry["frontier"]:
+                assert x[0]>=entry["time"] and x[1]>0
+                if x[2]:assert x[2]>=x[0] and x[3]>0
+        for variant,ids in f["variants"].items():
+            assert re.fullmatch(r"(?:[1-9]|10)\|(?:0|0\.5|1)",variant)
+            assert len(ids)==len(set(ids)) and all(type(i)==int and 0<=i<len(f["events"]) for i in ids)
+    for key in bo["rows"]:assert re.fullmatch(r"IN[A-Z0-9]{10}",key)
+    if bo.get("format")=="sharded":
+        seen=set()
+        for shard in bo["shards"]:
+            assert re.fullmatch(r"data/breakout_shards/(hourly|daily|weekly|monthly)-\d{3}\.json",shard["path"])
+            sp=ROOT/shard["path"];assert sp.stat().st_size==shard["bytes"]<85_000_000
+            payload=json.loads(sp.read_text(encoding="utf-8"));frame=shard["frame"]
+            assert payload["schema"]==1 and payload["frame"]==frame and set(payload["rows"])==set(shard["keys"])
+            for key,f in payload["rows"].items():
+                assert (key,frame) not in seen;seen.add((key,frame))
+                assert bo["rows"][key]["frames"][frame]["mark"]==f["mark"]
+                validate_frame(frame,f)
+        assert seen=={(key,frame) for key,r in bo["rows"].items() for frame in r["frames"]}
+    else:
+        for key,row in bo["rows"].items():
+            for frame,f in row["frames"].items():validate_frame(frame,f)
     print("Swing Breakout validated:",len(bo["rows"]),"planned or historical leaders",bo["state"])
