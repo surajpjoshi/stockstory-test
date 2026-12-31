@@ -13,14 +13,14 @@ function dailyBars(raw,engine,key){
    map.set(d,{...v,day:d,time:stamp(d),openTime:stamp(d,"09:15")});
  }
  const bars=[...map.values()].sort((a,b)=>a.day.localeCompare(b.day));let segment=0;
- for(let i=0;i<bars.length;i++){const b=bars[i],a=bars[i-1];const pi=pos.get(b.day);b.cont=!!a&&(pi===undefined||a.day<engine.earliest?E.dayDiff(a.day,b.day)<=5:engine.dates[pi-1]===a.day&&engine.covered(a.day,b.day));if(!b.cont)segment++;b.segment=segment}
+ for(let i=0;i<bars.length;i++){const b=bars[i],a=bars[i-1];const pi=pos.get(b.day);b.cont=!!a&&!engine.actions?.between(key,a.day,b.day).length&&(pi===undefined||a.day<engine.earliest?E.dayDiff(a.day,b.day)<=5:engine.dates[pi-1]===a.day&&engine.covered(a.day,b.day));if(!b.cont)segment++;b.segment=segment}
  return bars;
 }
-function hourlyBars(raw,engine,asOf){
+function hourlyBars(raw,engine,asOf,key){
  const map=new Map();
  for(const c of raw||[]){const v=priceRow(c);if(!v)continue;const b=P.cleanBars([[c[0],v.open,v.close]],asOf)[0];if(b)map.set(b.time,{...v,day:b.day,slot:b.slot,time:b.end,openTime:b.time})}
  const bars=[...map.values()].sort((a,b)=>a.time.localeCompare(b.time)),pos=new Map(engine.dates.map((d,i)=>[d,i]));let segment=0;
- for(let i=0;i<bars.length;i++){const b=bars[i],a=bars[i-1],p=pos.get(b.day);b.cont=!!a&&(b.day===a.day?b.slot===a.slot+1:a.slot===6&&b.slot===0&&(p!==undefined?engine.dates[p-1]===a.day&&engine.covered(a.day,b.day):b.day>engine.latest&&a.day===engine.latest&&E.dayDiff(a.day,b.day)<=4));if(!b.cont)segment++;b.segment=segment}
+ for(let i=0;i<bars.length;i++){const b=bars[i],a=bars[i-1],p=pos.get(b.day);b.cont=!!a&&(b.day===a.day?b.slot===a.slot+1:a.slot===6&&b.slot===0&&(p!==undefined?engine.dates[p-1]===a.day&&engine.covered(a.day,b.day):b.day>engine.latest&&a.day===engine.latest&&E.dayDiff(a.day,b.day)<=4));if(a&&key&&engine.actions?.between(key,a.day,b.day).length)b.cont=false;if(!b.cont)segment++;b.segment=segment}
  return bars;
 }
 function periodCutoff(d,frame){let cutoff=endOf(d,frame);while([0,6].includes(new Date(cutoff+"T00:00:00Z").getUTCDay()))cutoff=E.shiftDays(cutoff,-1);return cutoff}
@@ -131,7 +131,12 @@ function signalRows(report,engine,assets,opts){
      for(const idx of f.variants?.[variant(opts.width,opts.buffer)]||[]){const e=f.events[idx];if(!e||day(e.time)<opts.from||day(e.time)>opts.to||opts.mode==="lower"&&!e.lower.includes(opts.width))continue;
        const r=rank(e.time,frame)?.get(key);if(!r)continue;
        const ratio=finite(e.volume)&&valid(e.avg)?e.volume/e.avg:null;if(opts.volume>0&&(!finite(ratio)||ratio<opts.volume))continue;
-       rows.push({...e,key,symbol:record.symbol,company:record.company,frame,ratio,rank:r.rank,change:r.change,rankDate:r.rankDate,fill:f.entries[e.entry],mark:f.mark});
+       const actions=engine.actions,all=actions?.byKey.get(key)||[],signalDay=day(e.time),i=engine.dates.findLastIndex(d=>d<=signalDay),warm=engine.dates[Math.max(0,i-(frame==="monthly"?420:frame==="weekly"?105:frame==="daily"?20:4))]||signalDay;
+       if(all.some(a=>a.ex_date>=warm&&a.ex_date<=signalDay)||actions?.between(key,day(e.pivot),signalDay).length)continue;
+       const until=all.find(a=>a.ex_date>signalDay&&a.ex_date<=opts.to)?.ex_date||null,before=t=>!until||day(t)<until;
+       const rawFill=f.entries[e.entry],fill=rawFill?{...rawFill,open:rawFill.open&&before(rawFill.open[0])?rawFill.open:null,frontier:(rawFill.frontier||[]).filter(x=>before(x[0])).map(x=>[x[0],x[1],x[2]&&before(x[2])?x[2]:null,x[2]&&before(x[2])?x[3]:null])}:null;
+       const fail=e.fail&&before(e.fail[0])?[e.fail[0],e.fail[1]&&before(e.fail[1])?e.fail[1]:null,e.fail[1]&&before(e.fail[1])?e.fail[2]:null]:null;
+       rows.push({...e,key,symbol:record.symbol,company:record.company,frame,ratio,rank:r.rank,change:r.change,rankDate:r.rankDate,fill,mark:f.mark&&before(f.mark.time)?f.mark:null,fail,retest:e.retest&&before(e.retest)?e.retest:null,actionBoundary:until});
      }
    }
  }
@@ -153,7 +158,7 @@ function simulate(rows,engine,opts,frame){
  for(const {e,open} of orders){flush(open[0]);const vacancies=opts.slots-positions.size,qty=vacancies>0&&!positions.has(e.key)?Math.floor(cash/vacancies/(open[1]*(1+fee))):0;if(qty<1){skipped++;continue}const entryFee=qty*open[1]*fee;cash-=qty*open[1]+entryFee;fees+=entryFee;month(open[0]).buys++;positions.set(e.key,{key:e.key,symbol:e.symbol,company:e.company,frame,signal:e.time,entry:open[0],price:open[1],qty,entryFee,exit:exitFor(e,open),mark:e.mark})}
  flush(end);
  const ix=engine.dates.indexOf(engine.latestOnOrBefore(opts.to)),markDate=engine.dates[ix];
- const open=[...positions.values()].map(t=>{let mark=null,time=null;const c=engine.history.stocks?.[t.key]?.closes?.[ix];if(valid(c)&&markDate>=day(t.entry)&&engine.coverage[markDate]?.stocks==="ok"){mark=c;time=stamp(markDate)}if(t.mark?.time<=end&&t.mark.time>=t.entry&&(!time||t.mark.time>time)){mark=t.mark.price;time=t.mark.time}const net=valid(mark)?t.qty*(mark-t.price)-t.entryFee:null;return {...t,status:t.exit?"Exit pending":"Open",reason:t.exit?.reason||"",exitTime:null,exitPrice:null,markPrice:mark,markTime:time,net,ret:finite(net)?net/(t.qty*t.price+t.entryFee)*100:null}});
+ const open=[...positions.values()].map(t=>{let mark=null,time=null;const c=engine.history.stocks?.[t.key]?.closes?.[ix];if(valid(c)&&markDate>=day(t.entry)&&engine.coverage[markDate]?.stocks==="ok"){mark=c;time=stamp(markDate)}if(t.mark?.time<=end&&t.mark.time>=t.entry&&(!time||t.mark.time>time)){mark=t.mark.price;time=t.mark.time}if(t.actionBoundary){mark=null;time=null}const net=valid(mark)?t.qty*(mark-t.price)-t.entryFee:null;return {...t,status:t.actionBoundary?"Corporate action review":t.exit?"Exit pending":"Open",reason:t.actionBoundary?"Valuation withheld pending quantity reconciliation":t.exit?.reason||"",exitTime:null,exitPrice:null,markPrice:mark,markTime:time,net,ret:finite(net)?net/(t.qty*t.price+t.entryFee)*100:null}});
  const equity=open.every(t=>valid(t.markPrice))?cash+open.reduce((s,t)=>s+t.qty*t.markPrice,0):null,realized=trades.reduce((s,t)=>s+t.net,0);
  return {frame,capital:cash0,equity,ret:finite(equity)?(equity/cash0-1)*100:null,cash,fees,signals,skipped,noFill,closed:trades.length,win:trades.length?100*trades.filter(t=>t.net>0).length/trades.length:null,realized,trades,open,monthly:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month))};
 }
