@@ -29,7 +29,7 @@ function stageHistory(status={}){
  for(const e of [...Object.values(status.slots||{}),status.last].filter(Boolean))for(const [stage,outcome] of Object.entries(e.stages||{}))consider(stage,{outcome,at:e.generated_at,slot:e.slot,mode:e.mode,run_id:e.run_id,event:e.event});
  return Object.entries(STAGES).map(([key,label])=>({key,label,...result[key]}));
 }
-function summarize({snapshot={},prices={},pullback={},analysis={},momentum={},breakout=null,status=null,feed=null,delivery=null,expectedPeriods=null,now=new Date()}={}){
+function summarize({snapshot={},prices={},pullback={},analysis={},momentum={},breakout=null,corporateActions=null,status=null,feed=null,delivery=null,expectedPeriods=null,now=new Date()}={}){
  const s=schedule(now),rows=[],gaps=[],add=(key,name,provider,state,actual,expected,coverage,detail)=>rows.push({key,name,provider,state,actual:actual||null,expected:expected||null,coverage,detail});
  const idx=Array.isArray(snapshot.indices)?snapshot.indices:[],members=new Map();
  for(const i of idx)for(const x of i.stocks||[])if(x.isin)members.set(x.isin,x.symbol);
@@ -37,6 +37,12 @@ function summarize({snapshot={},prices={},pullback={},analysis={},momentum={},br
  const lastBy=field=>[...(prices.dates||[])].reverse().find(d=>prices.coverage?.[d]?.[field]==="ok")||null;
  const stockDay=lastBy("stocks"),indexDay=lastBy("index"),volumeDay=lastBy("volume"),joint=[...(prices.dates||[])].reverse().find(d=>prices.coverage?.[d]?.index==="ok"&&prices.coverage?.[d]?.stocks==="ok")||null;
  const targetDaily=[s.dailyTarget,joint].filter(Boolean).sort().at(-1)||null,expectedAsOf=joint;
+ if(corporateActions){
+   const f=corporateActions.feed||{},events=corporateActions.rows||[],reviews=events.filter(r=>r.status==="Review"),adjusted=events.filter(r=>r.status==="Adjusted");
+   add("corporateActions","Corporate actions","NSE corporate filings / close audit",!f.last_success?"Unavailable":f.state!=="ready"||reviews.length?"Partial":asDay(f.last_success,expectedAsOf)?"Current":"Awaiting",f.last_success,expectedAsOf,adjusted.length+" adjusted · "+reviews.length+" review",f.state?f.state+" · split/bonus price factors only; dividend income excluded":"First official filing refresh pending; raw-price anomalies checked independently");
+   for(const r of reviews)gaps.push({source:"Corporate action review",name:r.symbol,symbol:r.symbol,asOf:r.ex_date,reason:r.reason});
+ }
+
  const constituentsDay=date(latest(idx.map(i=>i.last_verified))),constituentsTarget=targetDaily;
  // A fresh snapshot can still contain individual stale or unavailable lists.
  const staleCsv=idx.filter(i=>i.status==="verified"&&(!asDay(i.last_verified,constituentsTarget))).length;
