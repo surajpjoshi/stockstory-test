@@ -7,7 +7,7 @@ for(let d="2024-01-01";d<="2025-05-12";d=E.shiftDays(d,1)){
 }
 const base=dates.map(d=>{const m=(Number(d.slice(0,4))-2024)*12+Number(d.slice(5,7))-1;return m%2===0?100:110});
 const changes={"2025-04-01":100,"2025-04-02":250,"2025-04-03":110,"2025-04-04":250};
-const cross=dates.map((d,i)=>changes[d]??(d>"2025-04-04"?250:base[i]));
+const cross=dates.map((d,i)=>200+(changes[d]??(d>"2025-04-04"?250:base[i])));
 const allUp=dates.map((d,i)=>100+i);
 const missing=cross.slice();missing[dates.indexOf("2025-04-07")]=null;
 const insufficient=dates.map((d,i)=>d<"2025-01-01"?null:cross[i]);
