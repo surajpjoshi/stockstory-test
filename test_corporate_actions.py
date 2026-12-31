@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from datetime import date
-from corporate_actions import classify,parse_csv,parse_rows,refresh,merge_events
+from corporate_actions import classify,parse_csv,parse_rows,refresh,merge_events,check_nse_url,request_rows,EmptyFilingsError,PAGE
 from momentum_actions import audit_momentum
 from stock_analysis_refresh import repair_daily
 
@@ -25,6 +25,23 @@ class CorporateTests(unittest.TestCase):
         self.assertEqual(h["corporate_actions"]["state"],"partial")
         self.assertEqual(len(h["corporate_actions"]["events"]),1)
         self.assertEqual(h["stocks"]["K"]["closes"],[100,50])
+    def test_canonical_domain(self):
+        self.assertTrue(PAGE.startswith("https://www.nseindia.in/"))
+        for host in ("www.nseindia.in","www.nseindia.com"):
+            check_nse_url("https://"+host+"/api/corporates-corporateActions")
+        for url in ("http://www.nseindia.in/api","https://www.nseindia.in.example.org/api"):
+            with self.assertRaises(ValueError):check_nse_url(url)
+    def test_empty_recent_does_not_prevent_historical_refresh(self):
+        h={"dates":["2026-12-29","2026-12-30"],"stocks":{}}
+        def fetch(a,b):
+            if b.year==2027:raise EmptyFilingsError("No data")
+            return [{"symbol":"TEST","kind":"Bonus","factor":2,"ex_date":a.isoformat(),"purpose":"Bonus 1:1"}]
+        refresh(h,fetch,today=date(2026,12,31))
+        m=h["corporate_actions"]
+        self.assertEqual(m["state"],"partial")
+        self.assertEqual(m["ranges"]["recent"]["state"],"unavailable")
+        self.assertGreater(len(m["events"]),0)
+        self.assertIn("No data",m["errors"][0])
     def test_momentum(self):
         dates=["2026-12-29","2026-12-30"];q={dates[0]:{"K":[100,100,1]},dates[1]:{"K":[50,50,1]}};h={"stocks":{"K":{"symbol":"TEST"}}}
         self.assertEqual(audit_momentum(h,q,dates,{"K"})["K"],[(dates[1],None)])

@@ -32,8 +32,9 @@ def main():
     # refresh owns subsequent scheduled attempts; no extra hourly requests.
     history_path=ROOT/"data/price_history.json"
     bootstrap=json.loads(history_path.read_text(encoding="utf-8"))
-    if not bootstrap.get("corporate_actions",{}).get("last_attempt"):
-        from corporate_actions import refresh
+    from corporate_actions import PAGE,refresh
+    prior=bootstrap.get("corporate_actions",{})
+    if not prior.get("last_attempt") or prior.get("source")!=PAGE:
         from update_constituents import atomic_json
         refresh(bootstrap,today=datetime.now(IST).date());atomic_json(history_path,bootstrap)
     plan=json.loads(subprocess.check_output(["node","stock_analysis_report.js","--plan"],cwd=ROOT))

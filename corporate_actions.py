@@ -12,7 +12,8 @@ from copy import deepcopy
 from pathlib import Path
 from update_constituents import atomic_json,now,ROOT,update_lock
 
-NSE="https://www.nseindia.com"
+NSE="https://www.nseindia.in"
+NSE_HOSTS={"www.nseindia.in","www.nseindia.com"}
 PAGE=NSE+"/companies-listing/corporate-filings-actions"
 ENDPOINT=NSE+"/api/corporates-corporateActions"
 PRICE=ROOT/"data"/"price_history.json"
@@ -76,18 +77,33 @@ def merge_events(old,new):
         k=(e["symbol"],e["ex_date"],e["kind"],e["purpose"].casefold())
         if k not in items or e.get("isin"):items[k]=e
     return sorted(items.values(),key=lambda e:(e["ex_date"],e["symbol"],e["kind"],e["purpose"]))
+class EmptyFilingsError(ValueError):
+    """No recognizable filing evidence for this interval."""
+def check_nse_url(url):
+    parsed=urllib.parse.urlparse(url)
+    if parsed.scheme!="https" or parsed.hostname not in NSE_HOSTS:
+        raise ValueError("Unexpected NSE redirect")
+def source_error(exc):
+    # Only controlled diagnostics; never include response body, cookies or URLs.
+    if isinstance(exc,urllib.error.HTTPError):return "HTTP "+str(exc.code)
+    if type(exc) in (ValueError,EmptyFilingsError):return type(exc).__name__+": "+str(exc)[:160]
+    if isinstance(exc,json.JSONDecodeError):return "Invalid NSE JSON response"
+    return type(exc).__name__
 def request_rows(start,end,opener):
     params=urllib.parse.urlencode({"index":"equities","from_date":start.strftime("%d-%m-%Y"),"to_date":end.strftime("%d-%m-%Y")})
     req=urllib.request.Request(ENDPOINT+"?"+params,headers={"User-Agent":"Mozilla/5.0","Accept":"application/json","Referer":PAGE})
     with opener.open(req,timeout=12) as res:
-        if urllib.parse.urlparse(res.geturl()).hostname!="www.nseindia.com":raise ValueError("Unexpected NSE redirect")
+        check_nse_url(res.geturl())
         payload=res.read(12_000_001)
         if len(payload)>12_000_000:raise ValueError("NSE response too large")
         rows=json.loads(payload)
     # Empty replies cannot distinguish an unannounced/blocked dataset from no actions.
-    if not isinstance(rows,list) or not rows:raise ValueError("No verified corporate-action response")
+    if isinstance(rows,dict) and rows.get("data")==[] and str(rows.get("msg","")).strip().lower()=="no data found":
+        raise EmptyFilingsError("No verified corporate-action response")
+    if not isinstance(rows,list):raise ValueError("Unexpected corporate-action JSON schema")
+    if not rows:raise EmptyFilingsError("No verified corporate-action response")
     events=parse_rows(rows,"NSE corporate filings",start,end)
-    if not events:raise ValueError("No recognizable capital/dividend actions in requested interval")
+    if not events:raise EmptyFilingsError("No recognizable capital/dividend actions in requested interval")
     return events
 def refresh(history,fetcher=None,today=None):
     dates=history.get("dates",[])
@@ -113,25 +129,26 @@ def refresh(history,fetcher=None,today=None):
         if fetcher is None:
             opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             with opener.open(urllib.request.Request(PAGE,headers={"User-Agent":"Mozilla/5.0","Accept":"text/html"}),timeout=12) as res:
-                if urllib.parse.urlparse(res.geturl()).hostname!="www.nseindia.com":raise ValueError("Unexpected NSE redirect")
+                check_nse_url(res.geturl())
                 res.read(1024)
             fetcher=lambda a,b:request_rows(a,b,opener)
         for a,b,k in jobs[:5]:
             try:
                 incoming=fetcher(a,b)
-                if not isinstance(incoming,list) or not incoming:raise ValueError("Empty response not verified")
+                if not isinstance(incoming,list) or not incoming:raise EmptyFilingsError("Empty response not verified")
                 events=merge_events(events,incoming)
                 ranges[k]={"start":str(a),"end":str(b),"state":"ok","checked_at":now()}
                 success+=1
             except Exception as exc:
-                errors.append(type(exc).__name__)
+                errors.append(source_error(exc))
                 # Do not erase a prior successful range when a retry fails.
                 if k not in ranges:ranges[k]={"start":str(a),"end":str(b),"state":"unavailable","checked_at":now()}
-                if k=="recent":break
-    except Exception as exc:errors.append(type(exc).__name__)
+                if k=="recent" and not isinstance(exc,EmptyFilingsError):break
+                if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,429):break
+    except Exception as exc:errors.append(source_error(exc))
     state="ready" if success==len(jobs) else "partial" if events else "unavailable"
     history["corporate_actions"]={"schema":1,"source":PAGE,"state":state,"last_attempt":now(),"last_success":now() if success else old.get("last_success"),"ranges":ranges,"events":events,"errors":errors}
-    print("CORPORATE ACTIONS",state,len(events),"events",success,"ranges fetched",flush=True)
+    print("CORPORATE ACTIONS",state,len(events),"events",success,"ranges fetched","; ".join(errors),flush=True)
     return history
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--csv",type=Path,help="Import official NSE corporate-filings CSV; does not claim full date coverage");a=p.parse_args()
