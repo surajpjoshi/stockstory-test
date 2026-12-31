@@ -10,3 +10,19 @@ console.log("Alert feed tests passed: stable IDs, current-day events, excludes b
 assert.equal(config({}).notification_types.includes("FAILED BREAKOUT"),false);assert.deepStrictEqual(config({notification_types:[]}).notification_types,[]);assert.deepStrictEqual(config({notification_types:["HIGH VOLUME BREAKOUT","HIGH VOLUME BREAKOUT","invalid"]}).notification_types,["HIGH VOLUME BREAKOUT"]);
 assert.equal(feed.config.notification_types.includes("PAPER BUY"),true);
 console.log("Notification profile defaults and type validation passed.");
+
+// Rollover starts the server-side modeled portfolio fresh while retaining
+// previously published December alerts. A January exit of a December
+// historical holding must not send a forward paper-sell.
+const E=require("./stockstory_engine"),e=E.createEngine(snapshot,history),g=e.official.find(x=>x.label==="Nifty 500"),stock=e.members(g)[0];
+const dc="2026-12-31",jn="2027-01-04",tm=(d,h)=>d+"T"+h+":00+05:30";
+const makeSignal=(d,h,setup,price)=>({signal:{time:tm(d,h),type:"BUY SIGNAL",price,rsi:27,previousRSI:24},setups:[{time:setup,rsi:24}],entry:{time:tm(d,h),price},frontier:[]});
+const historical=makeSignal(dc,"14:15",tm(dc,"13:15"),100);
+historical.frontier=[{time:tm(dc,"15:30"),ret:-9,rsi:24,fill:{time:tm(jn,"09:15"),price:90}}];
+const fresh=makeSignal(jn,"12:15",tm(jn,"11:15"),100);
+const pullback={state:"ready",rows:[{key:stock.key,symbol:stock.label,scenario:{candidates:[historical,fresh],mark:{time:tm(jn,"15:30"),price:100},yearEndMark:{time:tm(dc,"15:30"),price:91}}}]};
+const yearFeed=build({...args,pullback,cfg:{strategies:[3]},now:new Date(jn+"T16:50:00+05:30")});
+assert.equal(yearFeed.events.filter(x=>x.kind==="PAPER SELL").length,0);
+assert.equal(yearFeed.events.filter(x=>x.kind==="PAPER BUY").length,1);
+assert.equal(yearFeed.events.find(x=>x.kind==="PAPER BUY").time,tm(jn,"12:15"));
+console.log("Rollover alert profile excludes historical holdings and emits fresh 2027 entries.");
