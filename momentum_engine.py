@@ -50,12 +50,14 @@ def member_groups(snapshot):
     return out
 
 class Market:
-    def __init__(self,cache):
+    def __init__(self,cache,history=None,keys=()):
         self.index={d:v for d,v in cache.get("index",{}).items() if valid(v)}
         self.dates=sorted(self.index)
         self.pos={d:i for i,d in enumerate(self.dates)}
         self.closed=set(cache.get("closed",[]))
         self.quotes=cache.get("quotes",{})
+        from momentum_actions import audit_momentum
+        self.actions=audit_momentum(history,self.quotes,self.dates,set(keys)) if history is not None else {}
         self.months=defaultdict(list)
         for d in self.dates:self.months[d[:7]].append(d)
     def known(self,a,b):
@@ -71,6 +73,15 @@ class Market:
         row=self.quotes.get(d,{}).get(k,[])
         v=row[2] if len(row)>2 else None
         return v if isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and v>=0 else None
+    def action_between(self,k,a,b):
+        return [(day,f) for day,f in self.actions.get(k,[]) if a<day<=b]
+    def adjusted_return(self,k,a,b):
+        start,end=self.price(a,k,1),self.price(b,k,1)
+        if not valid(start) or not valid(end):return None
+        for day,factor in self.action_between(k,a,b):
+            if not valid(factor):return None
+            start/=factor
+        return 100*(end/start-1)
     def signal(self,d,members):
         result={"date":d,"universe_size":len(members),"eligible":0,"coverage":0,"ranks":[],"base":None,"dma":None,"nifty":self.index.get(d),"regime":None,"rank_error":None}
         if d not in self.pos:
@@ -87,15 +98,15 @@ class Market:
         if base not in self.quotes or any(x not in self.quotes for x in turn_days):
             result["rank_error"]="Required stock archive dates unavailable";return result
         for k,meta in members.items():
-            start,end=self.price(base,k,1),self.price(d,k,1)
+            change=self.adjusted_return(k,base,d)
             values=[self.turnover(x,k) for x in turn_days]
-            if start is None or end is None or any(x is None for x in values):continue
+            if change is None or any(x is None for x in values):continue
             result["coverage"]+=1
             average=sum(values)/20
             if average<=LIQUIDITY:continue
-            result["ranks"].append({"key":k,**meta,"return":pct(end,start),"turnover":amt(average)})
+            result["ranks"].append({"key":k,**meta,"return":round(change,6),"turnover":amt(average)})
         # Rank on unrounded precision; tie-break by symbol/ISIN.
-        result["ranks"].sort(key=lambda r:(-self.price(d,r["key"],1)/self.price(base,r["key"],1),r["symbol"],r["key"]))
+        result["ranks"].sort(key=lambda r:(-self.adjusted_return(r["key"],base,d),r["symbol"],r["key"]))
         for n,r in enumerate(result["ranks"],1):r["rank"]=n
         result["eligible"]=len(result["ranks"])
         if not result["coverage"]:result["rank_error"]="No members with both closes and 20 valid turnover values"
@@ -125,7 +136,7 @@ def simulate(market,universe,variant,start,end,signals):
     def mark(d):
         rows=[];total=cash
         for key,h in holds.items():
-            price=market.price(d,key,1)
+            price=None if market.action_between(key,h["entry"],d) else market.price(d,key,1)
             value=amt(price*h["qty"]) if price is not None else None
             total=total+value if total is not None and value is not None else None
             rows.append({**h,"close":price,"value":value,"pnl":amt(value-h["cost"]) if value is not None else None,
@@ -152,6 +163,7 @@ def simulate(market,universe,variant,start,end,signals):
             row.update(regime=("cash" if riskoff else "invest" if variant=="basic" or sig.get("regime")=="invest" else None),
                        nifty=sig.get("nifty"),dma=sig.get("dma"),eligible=sig.get("eligible"),covered=sig.get("coverage"),
                        universe_size=sig.get("universe_size"),rankings=sig.get("ranks",[])[:20])
+        if not error and any(market.action_between(k,h["entry"],first) for k,h in holds.items()):error="Corporate action in an open holding; quantity reconciliation required before rebalance"
         if not error:
             rankmap={r["key"]:r["rank"] for r in sig["ranks"]}
             exits=[k for k in holds if riskoff or rankmap.get(k,BUFFER+1)>BUFFER]
@@ -205,7 +217,7 @@ def simulate(market,universe,variant,start,end,signals):
                    drawdown=month_dd if valid_marks else None,buys=sum(t["action"]=="BUY" for t in month_trades),
                    sells=len(exits),holds=len(retained),holdings=holdrows,trades=month_trades)
         row["return"]=row.pop("return_")
-        if valid_marks!=len(ds):row["warning"]="Some held-stock closing prices unavailable; daily values/drawdown incomplete"
+        if valid_marks!=len(ds):row["warning"]="Some held-stock marks unavailable (missing prices or corporate-action quantity review); daily values/drawdown incomplete"
         out["months"].append(row);prevval=closing
     if last_mark:
         d,value,holdrows=last_mark; benchmark=pct(market.index[d],benchmark_base);r=pct(value,CAPITAL)
@@ -222,8 +234,11 @@ def simulate(market,universe,variant,start,end,signals):
     if missing_marks and not out["warning"]:out["warning"]=f"{missing_marks} daily valuations unavailable; return/drawdown use available marks"
     return out
 
-def build_report(cache,snapshot,paper,generated):
-    m=Market(cache);groups=member_groups(snapshot); latest=m.dates[-1] if m.dates else None
+def build_report(cache,snapshot,paper,generated,history=None):
+    groups=member_groups(snapshot);keys=set().union(*(set(x) for x in groups.values()))
+    for captured in paper.get("members",{}).values():
+        for g in captured.get("groups",{}).values():keys.update(g)
+    m=Market(cache,history,keys); latest=m.dates[-1] if m.dates else None
     paper.setdefault("members",{});paper.setdefault("signals",{})
     if latest and latest>="2026-12-01" and all(groups.values()):
         month=latest[:7]
@@ -255,10 +270,10 @@ def build_report(cache,snapshot,paper,generated):
             sections["paper"].append(simulate(m,u,v,PAPER_START,latest or PAPER_START,live[u]))
     preview={u:m.signal(latest,groups[u]) for u in UNIVERSES} if latest else {}
     for u,s in preview.items():s["ranks"]=s["ranks"][:20]
-    return {"schema":1,"generated_at":generated,"as_of":latest,"first_index":m.dates[0] if m.dates else None,
+    return {"schema":1,"corporate_accuracy":1 if history is not None else 0,"generated_at":generated,"as_of":latest,"first_index":m.dates[0] if m.dates else None,
             "first_stock":min(m.quotes,default=None),"market_sessions":len(m.dates),"stock_sessions":len(m.quotes),
             "capital":CAPITAL,"cost_rate":COST_RATE,"liquidity":LIQUIDITY,"paper_start":PAPER_START,
             "sections":sections,"preview":preview,"limitations":["Historical rankings use current Nifty constituent membership, not point-in-time membership (survivorship bias).",
-            "Prices are raw NSE opens and closes; splits, bonuses and dividends are not adjusted. Returns may be materially distorted.",
+            "Portfolio execution prices remain raw NSE quotes; verified same-ISIN share factors adjust ranking returns. Capital actions affecting an open holding withhold valuation/rebalance pending quantity review; dividends are not included.",
             "Estimated costs are 0.15% on each buy and sell. No modeled slippage, separate tax calculation, dividend or cash interest.",
             "Paper portfolios start separately at ₹10 lakh on the first verified 2027 session; dated membership and signals are frozen. Trades are simulated, never placed."]}
