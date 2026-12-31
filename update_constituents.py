@@ -176,7 +176,7 @@ def render(snapshot):
     for template_name,output_name in (("index.template.html","index.html"),("nse-monitor.template.html","nse-monitor.html")):
         template=ROOT/template_name
         if not template.exists():continue
-        source=template.read_text(encoding="utf-8")
+        source=template.read_text(encoding="utf-8").replace("__CORPORATE_ACTIONS_ENGINE__",(ROOT/"corporate_actions_engine.js").read_text(encoding="utf-8"))
         if template_name=="index.template.html":
             report=ROOT/"data"/"momentum_report.json"
             momentum=report.read_text(encoding="utf-8") if report.exists() else '{"schema":1,"sections":{"backtest":[],"paper":[]},"preview":{},"limitations":[]}'
@@ -196,7 +196,7 @@ def render(snapshot):
                 if not isinstance(receipt,dict) or receipt.get("schema")!=1:receipt=None
             except (OSError,ValueError):receipt=None
             receipt_json=json.dumps(receipt,ensure_ascii=True,separators=(",",":")).replace("<","\\u003c")
-            source=source.replace("__STOCKSTORY_ENGINE__",(ROOT/"stockstory_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"pullback_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"stock_analysis_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"breakout_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"data_health_engine.js").read_text(encoding="utf-8")).replace("__STOCKSTORY_UI__","window.StockStoryHealthReceipt="+receipt_json+";\n"+(ROOT/"stockstory_ui.js").read_text(encoding="utf-8"))
+            source=source.replace("__STOCKSTORY_ENGINE__",(ROOT/"corporate_actions_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"stockstory_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"pullback_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"stock_analysis_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"breakout_engine.js").read_text(encoding="utf-8")+"\n"+(ROOT/"data_health_engine.js").read_text(encoding="utf-8")).replace("__STOCKSTORY_UI__","window.StockStoryHealthReceipt="+receipt_json+";\n"+(ROOT/"stockstory_ui.js").read_text(encoding="utf-8"))
         output=ROOT/output_name
         tmp=output.with_suffix(".html.tmp")
         tmp.write_text(source.replace("__NSE_EMBEDDED_DATA__",data).replace("__NSE_PRICE_DATA__",payload),encoding="utf-8")
