@@ -1,1 +1,1 @@
-{"schema":1,"records":{}}
+{"schema":1,"records":{"telegram:test:52907632390":{"channel":"telegram","status":"reserved","updated":"2026-12-31T10:49:37.644787+05:30","attempts":1},"email:test:52907632390":{"channel":"email","status":"reserved","updated":"2026-12-31T10:49:37.644787+05:30","attempts":1}}}
