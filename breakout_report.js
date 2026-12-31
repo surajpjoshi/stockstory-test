@@ -2,7 +2,7 @@
 const fs=require("fs"),E=require("./stockstory_engine"),B=require("./breakout_engine");
 function read(p,f){try{return JSON.parse(fs.readFileSync(p,"utf8"))}catch(e){if(e.code==="ENOENT")return f;throw e}}
 const engine=E.createEngine(read("data/constituents.json",{}),read("data/price_history.json",{})),config=read("breakout_config.json",{}),plan=B.plan(engine,config);
-if(process.argv.includes("--plan")){process.stdout.write(JSON.stringify({asOf:engine.latest,stocks:plan}));process.exit(0)}
+if(process.argv.includes("--plan")){const i=process.argv.indexOf("--plan"),output=JSON.stringify({asOf:engine.latest,stocks:plan.map(({rankDays,...x})=>x)});fs.writeFileSync(process.argv[i+1]||1,output);process.exit(0)}
 const input=read(process.argv[2],{}),old=read("data/breakout_report.json",{rows:{}}),rows={...old.rows};
 const asOf=input.asOf||new Date().toISOString(),pos=new Map(engine.dates.map((d,i)=>[d,i]));
 // Restore previously published derived history if the private candle cache is lost.

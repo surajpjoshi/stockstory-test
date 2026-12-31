@@ -64,7 +64,11 @@ def missing_ranges(ranges,start,end):
     if cursor<=last:yield str(cursor),str(last)
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--max-requests",type=int,default=240);a=ap.parse_args()
-    plan=json.loads(subprocess.check_output(["node","breakout_report.js","--plan"],cwd=ROOT))
+    # File handoff avoids Node stdout pipe truncation on large historical plans.
+    with tempfile.TemporaryDirectory() as work:
+        plan_file=Path(work)/"plan.json"
+        subprocess.run(["node","breakout_report.js","--plan",str(plan_file)],cwd=ROOT,check=True)
+        plan=json.loads(plan_file.read_text(encoding="utf-8"))
     now=datetime.now(IST);today=now.date();end=date.fromisoformat(plan["asOf"]) if plan["asOf"] else today
     stock_by={x["key"]:x for x in plan["stocks"]};cache=load();rows=cache["rows"];done=cache["chunks"]
     # Reuse full OHLCV already obtained by the existing hourly Stock Analysis.
