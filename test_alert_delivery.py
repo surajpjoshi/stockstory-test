@@ -4,6 +4,30 @@ from datetime import datetime
 from unittest.mock import patch
 import alert_delivery as a
 class AlertTests(unittest.TestCase):
+    def test_frame_and_strategy_scoped_alerts(self):
+        event={"strategy":4,"kind":"BREAKOUT","frame":"hourly"}
+        cfg={"strategies":[4],"notification_types":["BREAKOUT"],"notification_frames":["daily"]}
+        self.assertFalse(a.enabled_event(event,cfg))
+        cfg["notification_frames"]=["hourly"]
+        cfg["strategy_notification_types"]={"4":["HIGH VOLUME BREAKOUT"]}
+        self.assertFalse(a.enabled_event(event,cfg))
+        cfg["strategy_notification_types"]={"4":["BREAKOUT"]}
+        self.assertTrue(a.enabled_event(event,cfg))
+    def test_periodic_mail_dedup(self):
+        old=os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                now=datetime(2027,1,4,17,0,tzinfo=a.IST)
+                a.write(a.FEED,{"schema":1,"session":"2027-01-04","marketAsOf":"2027-01-04","marketReady":True,"config":{"strategies":[4],"telegram":False,"email":True,"periodic_email":True},"events":[]})
+                a.write(Path("data/research_report.json"),{"asOf":"2027-01-04","rows":[{"label":"Previous completed week","from":"2026-12-28","to":"2027-01-03","coverage":"Verified index window; partial signal archive","entries":7,"nifty50":1,"nifty500":2}]})
+                cfg={"telegram":False,"email":True}
+                a.prepare(now,"daily",cfg)
+                self.assertEqual(len(a.read(a.OUTBOX,[])),2)
+                with patch.object(a,"email",return_value="sent"):a.send(now,cfg)
+                a.prepare(now,"daily",cfg)
+                self.assertEqual(len(a.read(a.OUTBOX,[])),0)
+            finally:os.chdir(old)
     def test_reserve_retry_and_eod(self):
         old=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
