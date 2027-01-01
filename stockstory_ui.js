@@ -315,7 +315,7 @@ async function alertLoad(){
   try{const d=await fetch("./data/alert_delivery.json",{cache:"no-store"});if(d.ok)alertDelivery=await d.json()}catch(e){}
   await alertCheckBrowser();
  }catch(e){alertError="Alert feed not available yet. The site must publish a successful update."}
- finally{alertBusy=false;if(activeView==="alerts")alertRender()}
+ finally{alertBusy=false;if(activeView==="alerts")alertRender();else if(activeView==="signals")sigRender()}
 }
 function renderAlerts(){alertRender();if(!alertFeed&&!alertBusy)alertLoad()}
 function alertInit(){
@@ -344,17 +344,17 @@ function alertInit(){
  };
  $("alertTestBrowser").onclick=async()=>{if(!await alertNotify("Stock Story","Test notification — no trading signal.","stockstory-test"))$("alertBrowserNote").textContent="Enable browser notifications and allow permission first."};
  $("alertDownload").onclick=()=>{try{const cfg=alertProfileConfig();const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)+"\n"],{type:"application/json"})),a=node("a");a.href=url;a.download="alert_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);$("alertProfileNote").textContent="Download ready. Commit alert_config.json to GitHub to apply it."}catch(e){$("alertProfileNote").textContent="Invalid profile JSON. Use only existing profile keys."}};
- if(typeof setInterval==="function"){setInterval(()=>{if(activeView==="alerts"||alertPrefs().enabled)alertLoad()},60000);window.addEventListener("focus",()=>{if(activeView==="alerts"||alertPrefs().enabled)alertLoad()})}
+ if(typeof setInterval==="function"){setInterval(()=>{if(activeView==="alerts"||activeView==="signals"||alertPrefs().enabled)alertLoad()},60000);window.addEventListener("focus",()=>{if(activeView==="alerts"||activeView==="signals"||alertPrefs().enabled)alertLoad()})}
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical","history","strategy","portfolio","analysis","alerts","health"].includes(view)?view:"dashboard";
+ activeView=["dashboard","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical","history","strategy","portfolio","analysis","alerts","health"]){
+ for(const v of ["dashboard","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -370,6 +370,7 @@ function render(){
  else if(activeView==="strategy")renderStrategy();
  else if(activeView==="analysis")renderStockAnalysis();
  else if(activeView==="portfolio")renderLab();
+ else if(activeView==="signals")renderSignals();
  else if(activeView==="alerts")renderAlerts();
  else if(activeView==="health")renderHealth();
  else if(activeView==="technical")renderIndicators();
@@ -1123,6 +1124,115 @@ function boExportMonthly(){momentumDownload([["Timeframe","Month","Signals","Buy
 function boExportCollection(){const o=boOptions,config=boReport?.config||{},ranges=[...(config.custom_ranges||[])];if(o.period==="Custom"&&!ranges.some(x=>x.universe===o.universe&&x.from===o.customFrom&&x.to===o.customTo))ranges.push({universe:o.universe,from:o.customFrom,to:o.customTo});const out={watch_symbols:[...new Set([...(config.watch_symbols||[]),...watch.symbols])],custom_ranges:ranges.slice(-12)};const a=node("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));a.download="breakout_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(a.href)}
 function boInit(){boRestore();for(const id of [...boSelects.filter(i=>!["boStatus","boPageSize"].includes(i)),...Object.keys(boNumbers),...boDates])$(id).addEventListener("change",()=>{if(id==="boTo")boFollowLatest=$("boTo").value===boLatestDate();boPage=0;renderBO()});for(const id of ["boStatus","boPageSize","boSearch"])$(id).addEventListener(id==="boSearch"?"input":"change",()=>{boPage=0;renderBOSignals()});$("boPrev").onclick=()=>{boPage--;renderBOSignals()};$("boNext").onclick=()=>{boPage++;renderBOSignals()};$("boLatest").onclick=()=>{boFollowLatest=true;$("boTo").value=boLatestDate();if($("boPeriod").value==="Custom")$("boCustomTo").value=engine.latest;renderBO()};$("boRetry").onclick=()=>boLoad(true);$("boSignalCsv").onclick=boExportSignals;$("boWatchCsv").onclick=boExportWatch;$("boTradeCsv").onclick=boExportTrades;$("boMonthlyCsv").onclick=boExportMonthly;$("boCollection").onclick=boExportCollection}
 
+// Signal Analytics: persistent server-published event archive, read-only browser analysis.
+const SIG=window.StockStorySignals,sigKey="stockstory.signal-analytics.settings.v1",sigPageSize=25;
+const sigSelects=["sigStrategy","sigUniverse","sigType","sigFrame","sigHorizon","sigBenchmark","sigStatus","sigSort"],sigInputs=["sigFrom","sigTo","sigSearch"];
+let sigThresholds={target:10,stop:5},sigPage=0,sigCohort=[],sigJournal=[],sigMonths=[],sigMemo=null,sigInputError="";
+const sigPct=v=>finiteSig(v)?v.toFixed(2)+"%":"—",finiteSig=Number.isFinite;
+function sigSave(){try{localStorage.setItem(sigKey,JSON.stringify({...Object.fromEntries([...sigSelects,...sigInputs].map(id=>[id,$(id).value])),...sigThresholds}))}catch(e){}}
+function sigRestore(){
+ const p=readPrefs(sigKey)||{};for(const id of sigSelects)restoreChoice(id,p[id]);for(const id of sigInputs)readSearch(id,p);
+ for(const [k,id,def,max] of [["target","sigTarget",10,10000],["stop","sigStop",5,99.9]]){const v=p[k];sigThresholds[k]=finiteSig(v)&&v>=.1&&v<=max?v:def;$(id).value=String(sigThresholds[k])}
+}
+function sigApply(){
+ const raw=[$("sigTarget").value,$("sigStop").value],values=raw.map(Number),[target,stop]=values;
+ if(raw.some(v=>!v.trim())||!finiteSig(target)||target<.1||target>10000||!finiteSig(stop)||stop<.1||stop>99.9){sigInputError="Enter target 0.1–10,000% and adverse move 0.1–99.9%. Previous thresholds retained.";sigRender();return}
+ sigInputError="";sigThresholds={target,stop};sigMemo=null;sigPage=0;sigRender();sigSave();
+}
+function sigStatusLabel(s){return ({complete:"Completed",pending:"Pending",unavailable:"Needs review"})[s]||"Unavailable"}
+function sigStatusNode(s){return node("span","health-status health-"+(s==="complete"?"current":s==="pending"?"awaiting":"unavailable"),sigStatusLabel(s))}
+function sigSummaryCells(m){
+ const cells=[node("td","num",m.complete+" / "+m.total),node("td","num "+sign(m.avg),percent(m.avg)),node("td","num",sigPct(m.win)),node("td","num "+sign(m.avgMfe),percent(m.avgMfe)),node("td","num "+sign(m.avgMae),percent(m.avgMae)),node("td","num",sigPct(m.targetFirst)),node("td","num",sigPct(m.stopFirst))];return cells;
+}
+function sigBucket(rows,keyFn){const groups=new Map();for(const r of rows){const k=keyFn(r),a=groups.get(k)||[];a.push(r);groups.set(k,a)}return [...groups].sort((a,b)=>a[0].localeCompare(b[0]))}
+function sigGroups(rows,n){
+ const h=$("sigHorizonRows"),g=$("sigGroupRows"),m=$("sigMonthRows");h.replaceChildren();g.replaceChildren();m.replaceChildren();sigMonths=[];
+ for(const days of SIG.HORIZONS){const x=SIG.summarize(rows,days),tr=node("tr");tr.append(node("td","",days+" sessions"),node("td","num",x.complete+" / "+x.total),node("td","num",x.pending),node("td","num",x.unavailable),node("td","num "+sign(x.avg),percent(x.avg)),node("td","num",sigPct(x.win)),node("td","num",sigPct(x.target)),node("td","num",sigPct(x.stop)));h.append(tr)}
+ const groups=sigBucket(rows,r=>JSON.stringify([r.strategy,r.type,r.event.portfolio||r.event.frame,r.event.universe]));
+ for(const [,list] of groups){const r=list[0],x=SIG.summarize(list,n),tr=node("tr"),a=node("td");a.append(node("strong","",r.strategy),node("span","sig-meta",r.type));tr.append(a,node("td","",(r.event.portfolio||r.event.frame)+" · "+(r.event.portfolio?"recorded portfolio":r.event.universe||"Unknown")),...sigSummaryCells(x));g.append(tr)}
+ if(!groups.length)historyEmpty(g,9,"No recorded entry signals match these filters.");
+ for(const [month,list] of sigBucket(rows,r=>r.date.slice(0,7)).reverse()){const x=SIG.summarize(list,n);sigMonths.push({month,...x});const tr=node("tr");tr.append(node("td","",month),node("td","num",x.total),node("td","num",x.complete),node("td","num",x.pending),node("td","num",x.unavailable),node("td","num "+sign(x.avg),percent(x.avg)),node("td","num",sigPct(x.win)),node("td","num",sigPct(x.target)),node("td","num",sigPct(x.stop)));m.append(tr)}
+ if(!sigMonths.length)historyEmpty(m,9,"Monthly cohorts will appear as entry signals are recorded.");
+}
+function sigJournalRender(){
+ const n=Number($("sigHorizon").value),status=$("sigStatus").value,sort=$("sigSort").value;
+ sigJournal=sigCohort.filter(r=>status==="all"||r.marks[n].status===status).sort((a,b)=>{
+  if(sort==="symbol")return a.event.symbol.localeCompare(b.event.symbol)||b.event.time.localeCompare(a.event.time);
+  if(sort==="high"||sort==="low"){const x=a.marks[n].ret,y=b.marks[n].ret;if(finiteSig(x)!==finiteSig(y))return finiteSig(x)?-1:1;if(finiteSig(x)&&x!==y)return sort==="high"?y-x:x-y}
+  return b.event.time.localeCompare(a.event.time)||a.event.id.localeCompare(b.event.id);
+ });
+ const body=$("sigJournalRows");body.replaceChildren();const lastPage=Math.max(0,Math.ceil(sigJournal.length/sigPageSize)-1);sigPage=Math.min(Math.max(sigPage,0),lastPage);
+ for(const r of sigJournal.slice(sigPage*sigPageSize,(sigPage+1)*sigPageSize)){
+  const e=r.event,x=r.marks[n],tr=node("tr"),label=node("td"),state=node("td"),latest=node("td","num "+sign(r.latest?.ret)),hits=node("td"),context=node("td");
+  label.append(node("strong","",r.type),node("span","sig-meta",pbTime(e.observedAt||e.time)));
+  if(e.portfolio)label.append(node("span","sig-meta",e.portfolio));
+  state.append(sigStatusNode(x.status),node("span","sig-meta",x.date?dateLabel(x.date):x.reason));
+  if(x.date&&x.reason)state.append(node("span","sig-meta",x.reason));
+  latest.append(node("strong","",percent(r.latest?.ret)));
+  if(r.latest)latest.append(node("span","sig-meta",(r.latest.stale?"Last valid · ":"")+r.latest.sessions+"S · "+dateLabel(r.latest.date)));
+  if(x.status==="complete")hits.append(node("span","",x.targetHit?"Target "+dateLabel(x.targetHit):"Target —"),node("span","sig-meta",x.stopHit?"Adverse "+dateLabel(x.stopHit):"Adverse —"),node("span","sig-meta",x.firstHit?"First: "+x.firstHit:"Neither reached"));
+  else hits.append(node("span","muted","—"));
+  const details=[e.ranks?.join(", "),finiteSig(e.volumeRatio)?e.volumeRatio.toFixed(2)+"× volume":"",e.details].filter(Boolean).join(" · ");
+  context.append(node("span","",details||e.universe||"—"),node("span","sig-meta",e.origin==="retained feed"?"Seeded from retained published feed":"Recorded from published feed"));
+  tr.append(momStockCell(e),label,node("td","",e.frame),node("td","num",finiteSig(e.price)?"₹"+money.format(e.price):"—"),...SIG.HORIZONS.map(k=>node("td","num "+sign(r.marks[k].ret),percent(r.marks[k].ret))),state,latest,node("td","num "+sign(x.mfe),percent(x.mfe)),node("td","num "+sign(x.mae),percent(x.mae)),hits,node("td","num "+sign(x.excess),percent(x.excess," pp")),context);body.append(tr);
+ }
+ if(!sigJournal.length)historyEmpty(body,16,"No matching signal outcomes. Pending signals appear when their evaluation dates mature.");
+ $("sigPrev").disabled=sigPage===0;$("sigNext").disabled=sigPage>=lastPage;$("sigPageInfo").textContent=sigJournal.length?(sigPage*sigPageSize+1)+"–"+Math.min(sigJournal.length,(sigPage+1)*sigPageSize)+" of "+sigJournal.length:"0 signals";
+ $("sigJournalNote").textContent=sigJournal.length+" matching journal entries · "+n+"-session outcome shown · all five horizon returns visible.";
+ $("sigExport").disabled=!sigJournal.length;
+}
+function sigRender(){
+ const n=Number($("sigHorizon").value)||5,from=$("sigFrom").value,to=$("sigTo").value,q=$("sigSearch").value.trim().toLowerCase(),benchmark=$("sigBenchmark").value;
+ const invalidDates=(from&&!E.dateOK(from))||(to&&!E.dateOK(to))||(from&&to&&from>to);
+ const archive=alertFeed?.signalAnalytics,usable=archive?.schema===1&&Array.isArray(archive.events),warnings=[sigInputError,alertError].filter(Boolean);
+ let records=[];
+ if(usable)records=archive.events.filter(SIG.eligible);
+ else if(alertFeed){
+  records=SIG.archive({...alertFeed,signalAnalytics:undefined},[],alertFeed.generatedAt,alertFeed.config).events;
+  warnings.push("Persistent archive not published yet. Showing only recent-feed preview; refresh after the next successful publication.");
+ }
+ if(archive&&!usable)warnings.push("The published signal archive is not readable.");
+ if(invalidDates)warnings.push("Choose valid signal dates with From on or before To.");
+ if(alertFeed?.marketAsOf&&engine.latest&&alertFeed.marketAsOf>engine.latest)warnings.push("Signal feed is newer than this page's price snapshot. Refresh the whole page to load the latest published closes.");
+ if(!alertFeed&&!alertError)$("sigSource").textContent="Loading recorded signals…";
+ else if(!alertFeed)$("sigSource").textContent="Signal archive unavailable · NSE price snapshot "+(engine.latest||"unavailable");
+ else{
+  const first=records.at(-1)?.time;
+  $("sigSource").textContent=(usable?"Persistent archive":"Retained feed preview")+" · "+records.length+" entry observation(s) · earliest "+(first?dateLabel(first.slice(0,10)):"—")+" · feed updated "+pbTime(archive?.updatedAt||alertFeed.generatedAt)+" · NSE closes through "+(engine.latest?dateLabel(engine.latest):"—")+".";
+ }
+ $("sigWarning").hidden=!warnings.length;$("sigWarning").textContent=warnings.join("  ");
+ const cohort=invalidDates?[]:records.filter(e=>($("sigStrategy").value==="all"||String(e.strategy)===$("sigStrategy").value)&&($("sigUniverse").value==="all"||(e.universe||"Unknown")===$("sigUniverse").value)&&($("sigType").value==="all"||SIG.type(e)===$("sigType").value)&&($("sigFrame").value==="all"||e.frame===$("sigFrame").value)&&(!from||e.time.slice(0,10)>=from)&&(!to||e.time.slice(0,10)<=to)&&(!q||(e.symbol+" "+e.company).toLowerCase().includes(q)));
+ const cacheKey=JSON.stringify([sigThresholds,benchmark]);
+ // Reuse expensive coverage/return calculations across local filters and sort changes.
+ if(!sigMemo||sigMemo.feed!==alertFeed||sigMemo.key!==cacheKey){sigMemo={feed:alertFeed,key:cacheKey,rows:SIG.evaluate(engine,records,{...sigThresholds,benchmark})}}
+ const included=new Set(cohort.map(e=>e.id));sigCohort=sigMemo.rows.filter(r=>included.has(r.event.id));
+ const x=SIG.summarize(sigCohort,n),sample=x.complete+" completed at "+n+"S";
+ dashCard("sigCount","Recorded observations",String(x.total),"Entry events, not unique stocks");
+ dashCard("sigCompleted","Completed at "+n+"S",String(x.complete),x.pending+" pending · "+x.unavailable+" need review");
+ dashCard("sigAvg","Mean forward return",percent(x.avg),sample,sign(x.avg));
+ dashCard("sigWin","Positive return rate",sigPct(x.win),sample);
+ dashCard("sigTargetRate","Target +"+sigThresholds.target+"% hit",sigPct(x.target),sample+" · close-based");
+ dashCard("sigStopRate","Adverse −"+sigThresholds.stop+"% hit",sigPct(x.stop),sample+" · close-based");
+ dashCard("sigMfe","Mean favorable move",percent(x.avgMfe),sample+" · EOD MFE",sign(x.avgMfe));
+ dashCard("sigMae","Mean adverse move",percent(x.avgMae),sample+" · EOD MAE",sign(x.avgMae));
+ $("sigGroupNote").textContent=n+"-session outcomes · same-stock or overlapping timeframe / portfolio signals are separate observations, not independent trades.";
+ sigGroups(sigCohort,n);sigJournalRender();$("sigMonthlyCsv").disabled=!sigMonths.length;
+}
+function sigExport(){
+ const n=Number($("sigHorizon").value),benchmark=$("sigBenchmark").value;
+ const heads=["Signal ID","Strategy","Signal type","Symbol","Company","Original stock ID","Signal time","First recorded in feed","Origin","Timeframe","Recorded universe","Portfolio","Reference price","Breakout volume ratio","Breakout ranks",...SIG.HORIZONS.flatMap(h=>[h+"S status",h+"S date",h+"S return %",h+"S unavailable reason"]),"Selected horizon","MFE %","MAE %","Target threshold %","Adverse threshold %","Target hit date","Adverse hit date","First close-based hit","Benchmark","Benchmark close return %","Close-to-close excess pp","Latest valid session","Latest valid date","Latest valid move %","Latest stale"];
+ momentumDownload([heads,...sigJournal.map(r=>{const e=r.event,x=r.marks[n];return [e.id,r.strategy,r.type,e.symbol,e.company,e.stockKey,e.time,e.firstSeenAt,e.origin,e.frame,e.universe,e.portfolio,e.price,e.volumeRatio,e.ranks?.join("; "),...SIG.HORIZONS.flatMap(h=>{const m=r.marks[h];return [m.status,m.date,m.ret,m.reason]}),n,x.mfe,x.mae,sigThresholds.target,sigThresholds.stop,x.targetHit,x.stopHit,x.firstHit,benchmark,x.benchmark,x.excess,r.latest?.sessions,r.latest?.date,r.latest?.ret,r.latest?.stale?"yes":"no"]})],"Stock-Story-Signal-Analytics.csv");
+}
+function sigMonthlyExport(){const n=Number($("sigHorizon").value);momentumDownload([["Signal month","Horizon sessions","Target %","Adverse threshold %","Total","Completed","Pending","Needs review","Mean return %","Positive return rate %","Target hit %","Adverse hit %","Mean MFE %","Mean MAE %","Target first %","Adverse first %"],...sigMonths.map(x=>[x.month,n,sigThresholds.target,sigThresholds.stop,x.total,x.complete,x.pending,x.unavailable,x.avg,x.win,x.target,x.stop,x.avgMfe,x.avgMae,x.targetFirst,x.stopFirst])],"Stock-Story-Signal-Monthly.csv")}
+function renderSignals(){sigRender();if(!alertFeed&&!alertBusy)alertLoad()}
+function sigInit(){
+ sigRestore();
+ for(const id of [...sigSelects,...sigInputs])$(id).addEventListener(id==="sigSearch"?"input":"change",()=>{sigPage=0;sigRender();sigSave()});
+ $("sigApply").onclick=sigApply;$("sigResetDates").onclick=()=>{$("sigFrom").value="";$("sigTo").value="";sigPage=0;sigRender();sigSave()};
+ $("sigRefresh").onclick=alertLoad;$("sigExport").onclick=sigExport;$("sigMonthlyCsv").onclick=sigMonthlyExport;
+ $("sigPrev").onclick=()=>{sigPage--;sigJournalRender()};$("sigNext").onclick=()=>{sigPage++;sigJournalRender()};
+}
+
 // Portfolio Lab — independent, read-only comparison of existing simulated strategies.
 const LAB=window.StockStoryPortfolio,labKey="stockstory.portfolio-lab.settings.v1";
 const labSelects=["labMode","labUniverse","labBenchmark","labFrame","labRankPeriod","labDetail","labTradeStatus","labSort"];
@@ -1478,7 +1588,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical","history","strategy","portfolio","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
@@ -1494,7 +1604,7 @@ function init(){
  $("histSession").addEventListener("change",()=>{renderHistoryDay();saveHistoryPrefs()});
  $("histPrevPage").onclick=()=>{historyPage--;renderHistoryTables();saveHistoryPrefs()};$("histNextPage").onclick=()=>{historyPage++;renderHistoryTables();saveHistoryPrefs()};
  $("histCsv").onclick=exportHistory;
- restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();
+ restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();sigInit();
  $("pullbackApply").onclick=applyPullbackSettings;$("pbPortfolioCsv").onclick=exportPBPortfolio;for(const id of ["pullbackExitMode","pullbackTrailActivation","pullbackTrailHourlyExit"])$(id).addEventListener("change",pbSyncControls);$("pbCompareCsv").onclick=exportPBComparison;$("pullbackAnalysisCsv").onclick=exportPullbackAnalysis;$("pullbackFee").addEventListener("change",()=>{const v=Number($("pullbackFee").value);if($("pullbackFee").value.trim()&&Number.isFinite(v)&&v>=0&&v<=10)pbFee=v;else $("pullbackFee").value=String(pbFee);renderPullback()});for(const id of pullbackSelects)$(id).addEventListener("change",renderPullback);$("pullbackSearch").addEventListener("input",renderPullback);
  $("pullbackCsv").onclick=exportPullback;$("pullbackReportCsv").onclick=exportPullbackMonthly;$("pullbackTradesCsv").onclick=exportPullbackTrades;
  for(const id of ["momentumMode","momentumUniverse","momentumVariant","momentumYear"])$(id).addEventListener("change",()=>{momentumPreview=false;renderMomentum()});
