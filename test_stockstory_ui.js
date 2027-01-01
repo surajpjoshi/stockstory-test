@@ -438,5 +438,26 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  ids.alertsTab.click();assert(!ids.alertsPage.hidden);assert(ids.signalsPage.hidden);
  console.log("Signal Analytics UI passed: navigation, feed archive, mature/pending outcomes, all horizons, Chartink, independent persisted filters, thresholds, journal status and CSV.");
 
+ // Market Breadth UI: verified synthetic fixture on the existing Nifty 50 cohort.
+ const mbFixture=JSON.parse(scripts[1]),mbSnapshot=JSON.parse(scripts[0]),mbBaseEngine=E.createEngine(mbSnapshot,mbFixture),mbGroup=mbBaseEngine.benchmark50,mbAssets=mbBaseEngine.members(mbGroup),mbDates=mbFixture.dates;
+ for(let d=mbDates[0];d<=mbDates.at(-1);d=E.shiftDays(d,1))mbFixture.coverage[d]=mbDates.includes(d)?{...mbFixture.coverage[d],index:"ok",stocks:"ok"}:{index:"missing",stocks:"missing"};
+ mbFixture.corporate_actions={schema:1,state:"ready",events:[],ranges:{test:{start:mbDates[0],end:mbDates.at(-1),state:"ok"}}};
+ for(const [i,a] of mbAssets.entries())if(mbFixture.stocks[a.key])mbFixture.stocks[a.key].closes=mbDates.map((_,j)=>100+j*(i%5===0?-.1:.2));
+ mbFixture.indices[mbGroup.key].closes=mbDates.map((_,j)=>1000+j);
+ const mbTestEngine=E.createEngine(mbSnapshot,mbFixture),MB=require("./breadth_engine"),mbExpected=MB.aggregate(mbTestEngine,mbTestEngine.members(mbTestEngine.benchmark50)),mbLast=mbExpected.rows.at(-1);
+ const mbPrefs=new Map([["stockstory.market-breadth.settings.v1",JSON.stringify({mbUniverse:mbGroup.key,mbWindow:"30D"})]]);let mbFetches=0;
+ context.fetch=async path=>{mbFetches++;return {ok:true,json:async()=>sigFeed}};
+ const priorDrawCalls=drawCalls;
+ reopen("#breadth",JSON.stringify(mbFixture),new Map(),mbPrefs);
+ assert(!ids.breadthPage.hidden&&ids.signalsPage.hidden&&ids.analysisFilters.hidden);
+ assert.equal(ids.mbUniverse.value,mbGroup.key);assert.equal(ids.mbWindow.value,"30D");assert.equal(ids.mbAbove200.children[1].textContent,mbLast.maz[2].percent.toFixed(1)+"%");assert(ids.mbRegime.textContent.includes("Bullish"));assert.equal(ids.mbRSIBins.children.length,4);assert.equal(ids.mbHistoryRows.children.length,25);assert(drawCalls>priorDrawCalls);
+ assert.equal(mbFetches,0);ids.mbHistNext.click();assert(ids.mbHistPage.textContent.includes("26–30"));assert(ids.mbRotationRows.children.length>0);
+ change("mbStockFilter","all");change("mbStockSearch","TCS","input");assert(ids.mbStockRows.textContent.includes("TCS"));chartLink(ids.mbStockRows.children[0].children[0].children[0],"TCS");
+ ids.mbStockCSV.click();assert((await downloadBlob.text()).includes("TCS"));ids.mbExport.click();assert((await downloadBlob.text()).includes("Eligible 200 DMA"));ids.mbRotationCSV.click();assert((await downloadBlob.text()).includes("RS change pp"));
+ ids.mbContextLoad.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(mbFetches,1);assert(ids.mbContextNote.textContent.includes("matching events"));assert(ids.mbContextRows.textContent.includes("RSI Hourly Pullback"));ids.mbContextCSV.click();assert((await downloadBlob.text()).includes("Prior session regime"));
+ change("mbThreshold","65");change("mbCoverage","70");change("mbRotationPeriod","3M");change("mbQuadrant","Leading");change("mbSignalHorizon","10");
+ reopen("#breadth",JSON.stringify(mbFixture),new Map(),mbPrefs);assert.equal(ids.mbUniverse.value,mbGroup.key);assert.equal(ids.mbThreshold.value,"65");assert.equal(ids.mbCoverage.value,"70");assert.equal(ids.mbRotationPeriod.value,"3M");assert.equal(ids.mbQuadrant.value,"Leading");assert.equal(ids.mbStockSearch.value,"TCS");assert.equal(ids.mbSignalHorizon.value,"10");
+ ids.dashboardTab.click();assert(!ids.dashboardPage.hidden&&ids.breadthPage.hidden);console.log("Market Breadth UI passed: historical charts, denominators, rotation, RSI, Chartink, lazy signal context, CSV and persisted filters.");
+
 
 })().catch(e=>{console.error(e);process.exitCode=1});
