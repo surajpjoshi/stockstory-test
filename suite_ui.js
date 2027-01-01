@@ -18,7 +18,7 @@ function suiteLoadFeed(){
 function suiteLoadBreakout(){
  if(boReport?.rows){suiteBreakout=boReport;suiteBreakoutState="ready";return}
  if(suiteBreakoutState!=="idle"||typeof fetch!=="function"||location.protocol==="file:")return;
- suiteBreakoutState="loading";fetch("./data/breakout_report.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{if(r.schema!==1||!r.rows)throw Error();suiteBreakout=r;suiteBreakoutState="ready"}).catch(()=>suiteBreakoutState="unavailable").finally(()=>{if(activeView==="screener")scRender(false)});
+ suiteBreakoutState="loading";fetch("./data/breakout_report.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{if(r.schema!==1||!r.rows)throw Error();suiteBreakout=r;suiteBreakoutState="ready"}).catch(()=>suiteBreakoutState="unavailable").finally(()=>{if(activeView==="screener")scRender(false);else if(activeView==="dashboard"&&dashboardData)suiteLiveDashboard(dashboardData.range)});
 }
 function suiteRows(id,items){
  const el=$(id);el.replaceChildren();
@@ -26,16 +26,37 @@ function suiteRows(id,items){
 }
 const suiteRupees=v=>Number.isFinite(v)?"₹"+money.format(v):"—";
 function suiteLiveDashboard(r){
- const feed=alertFeed||suiteFeed,actualDay=feed?.session||engine.latest,events=(feed?.events||[]).filter(e=>String(e.time||"").slice(0,10)===actualDay),entry=events.filter(e=>/^(BUY SIGNAL|HIGH VOLUME BREAKOUT|BREAKOUT|RETESTED|RETEST|MULTI-TIMEFRAME BREAKOUT|MONTHLY RSI CROSS)$/.test(e.kind||""));
- dashCard("dashSetups","Strategy setups",feed&&entry.length?String(entry.length):feed&&feed.marketReady&&Object.values(feed.sources||{}).some(x=>x==="ready")?"0":"—",feed?"Published entries / breakouts · "+actualDay:suiteFeedState==="loading"?"Loading published signals…":"Alert feed unavailable");
- const pb=pullbackReport.rows||[],latest=pullbackReport.monthly_as_of,covered=pb.filter(x=>x.monthlyRSI>70&&x.crossDate),recovery=pb.filter(x=>x.status==="BUY SIGNAL"||x.status==="SETUP");
- const bo=entry.filter(e=>String(e.strategy)==="4"||/breakout/i.test(e.kind||""));
- suiteRows("dashWatchRows",[
- ["Monthly RSI >70 (cross recorded)",latest===engine.latest?String(covered.length):"—","pos"],
- ["Hourly pullback setups / buy signals",latest===engine.latest&&pullbackReport.hourly_as_of?String(recovery.length):"—"],
- ["Breakout / retest alerts",feed?String(bo.length):"—"]
- ]);
- if(entry.length){const a=node("div","field-note");for(const [i,s] of [...new Set(entry.map(e=>e.symbol).filter(Boolean))].slice(0,8).entries()){if(i)a.append(node("span","",", "));a.append(chartinkLabel(s))}$("dashWatchRows").append(a)}
+ const feed=alertFeed||suiteFeed,enabled=alertSelectedTypes(),events=(feed?.events||[]).filter(e=>alertTypeAllowed(e,enabled)).sort((a,b)=>(Date.parse(b.observedAt||b.time)||0)-(Date.parse(a.observedAt||a.time)||0)),signalLabel=e=>alertTypes.find(x=>x[0]===alertEventType(e))?.[1]||alertEventType(e);
+ const signals=$("dashSignalRows");signals.replaceChildren();
+ $("dashSignalNote").textContent=feed?"Latest "+Math.min(5,events.length)+" of "+events.length+" enabled alerts · published "+pbTime(feed.generatedAt)+" · not tied to dashboard date":suiteFeedState==="idle"||suiteFeedState==="loading"?"Waiting for published alerts…":"Published alert feed unavailable";
+ for(const e of events.slice(0,5)){
+  const row=node("div","dash-signal-row"),stock=node("div",""),type=node("div",""),price=node("div",""),date=node("div","dash-signal-date");
+  stock.append(chartinkLabel(e.symbol,"",""+e.symbol),node("span","dash-signal-sub",e.company||""));
+  type.append(node("strong","",signalLabel(e)),node("span","dash-signal-sub",(alertNames[e.strategy]||"Strategy "+e.strategy)+" · "+(e.frame||"—")));
+  price.append(node("strong","",suiteRupees(e.price)));
+  date.append(node("span","",pbTime(e.observedAt||e.time)));
+  if(e.observedAt&&e.time&&e.observedAt!==e.time)date.append(node("span","dash-signal-sub","Candle "+pbTime(e.time)));
+  row.append(stock,type,price,date);signals.append(row);
+ }
+ if(!events.length)signals.append(node("div","empty",feed?enabled.length?"No published alerts match your selected types.":"All alert types are hidden in your preferences.":suiteFeedState==="idle"||suiteFeedState==="loading"?"Waiting for published signal data.":"No alert feed available."));
+ // Only show personal saved stocks. Prioritize verified recent published observations.
+ const saved=engine.members(watch),watchRows=$("dashWatchRows"),report=boReport||suiteBreakout,ep=engine.dates.indexOf(engine.latest);
+ $("dashWatchNote").textContent=saved.length+" saved stocks · latest published data, independent of dashboard period";
+ watchRows.replaceChildren();
+ const prioritized=saved.map(asset=>{
+  const event=events.find(e=>E.nrm(e.symbol)===asset.label);
+  const pb=(pullbackReport.rows||[]).find(x=>x.key===asset.key||E.nrm(x.symbol)===asset.label),pbValid=pullbackReport.monthly_as_of===engine.latest&&pb?.monthlyRSI>70&&pb.crossDate&&pb.hourlyAsOf===pullbackReport.hourly_as_of&&["BUY SIGNAL","SETUP"].includes(pb.status);
+  const daily=report?.rows?.[asset.key],frame=daily?.frames?.daily,pivot=frame?.levels?.[3],close=asset.record?.closes?.[ep],end=engine.latest;
+  const gap=daily?.dailyVerified===end&&frame?.mark?.time?.slice(0,10)===end&&pivot?.confirmed?.slice(0,10)<=end&&E.validPrice(pivot?.price)&&E.validPrice(close)&&!engine.actions.review(asset.key,pivot.time.slice(0,10),end)&&!engine.actions.between(asset.key,pivot.time.slice(0,10),end).length?(pivot.price-close)/pivot.price*100:null;
+  if(pbValid)return {asset,priority:0,label:pb.status==="SETUP"?"Hourly RSI pullback setup":"Hourly RSI buy signal",detail:pbTime(pb.hourlyAsOf)};
+  if(event&&String(event.time||"").slice(0,10)===feed.session)return {asset,priority:1,label:signalLabel(event),detail:pbTime(event.observedAt||event.time)};
+  if(Number.isFinite(gap)&&gap>=0&&gap<=5)return {asset,priority:2,label:"Approaching daily breakout",detail:gap.toFixed(2)+"% below ₹"+money.format(pivot.price)+" · "+end};
+  if(event)return {asset,priority:3,label:"Last alert: "+signalLabel(event),detail:pbTime(event.observedAt||event.time)};
+  return {asset,priority:4,label:"Watching",detail:"No verified priority setup shown"};
+ }).sort((a,b)=>a.priority-b.priority||a.asset.label.localeCompare(b.asset.label));
+ for(const x of prioritized.slice(0,5)){const row=node("div","dash-watch-row"),stock=node("div",""),status=node("div","");stock.append(chartinkLabel(x.asset.label),node("span","dash-signal-sub",x.asset.company||""));status.append(node("strong","",x.label),node("span","dash-signal-sub",x.detail));row.append(stock,status);watchRows.append(row)}
+ if(!saved.length)watchRows.append(node("div","empty","Add stocks to My Stocks to see your personal watchlist here."));
+ else{if(prioritized.length>5)watchRows.append(node("div","section-foot","Showing 5 priority stocks · open My Stocks for all "+saved.length+"."));watchRows.append(node("div","section-foot","Daily breakout proximity and RSI setups are shown only when verified report coverage is available."));}
  const portfolio=(momentumReport.sections?.paper||[]).find(p=>/500/.test(String(p.universe))&&p.variant==="filtered")||(momentumReport.sections?.paper||[]).find(p=>/500/.test(String(p.universe)))||(momentumReport.sections?.paper||[])[0];
  if(portfolio){const model=LAB.momentum(momentumReport,portfolio),pnl=Number.isFinite(model.equity)&&Number.isFinite(model.initial)?model.equity-model.initial:null;$("dashPaperNote").textContent=(model.name||"Monthly momentum")+" · "+(portfolio.summary?.as_of||momentumReport.as_of||"date unavailable")+" · "+model.status;
  suiteRows("dashPaperRows",[["Initial capital",suiteRupees(model.initial)],["Available cash",suiteRupees(model.cash)],["Net P&L",suiteRupees(pnl),sign(pnl)],["Open / review positions",String(model.ledger.filter(t=>t.status!=="Closed").length)],["Maximum drawdown",percent(model.metrics?.drawdown)]])}
@@ -60,8 +81,7 @@ function suiteDashboard(r,universe){
  const colors=["#087c61","#3b82b8","#c28a22","#c65b60","#a1a8b0"],bars=$("dashRotationBars");bars.replaceChildren();
  for(const [i,k] of classes.entries()){const row=node("div","rotation-row"),track=node("div","rotation-track"),fill=node("span","rotation-fill");fill.style.width=(universe.length?100*counts[k]/universe.length:0)+"%";fill.style.background=colors[i];track.append(fill);row.append(node("span","",k),track,node("strong","",counts[k]));bars.append(row)}
  $("dashRotationNote").textContent="Relative return vs Nifty 50 and change in relative return compared with the preceding equivalent window · "+universe.length+" groups; "+counts.Unavailable+" missing.";
- dashCard("dashRotation","Sector rotation",String(counts.Leading)+" leading",counts.Improving+" improving · "+counts.Unavailable+" unavailable");
- suiteLiveDashboard(r);suiteLoadFeed();
+ suiteLiveDashboard(r);suiteLoadFeed();if(watch.symbols.length)suiteLoadBreakout();
 }
 const SC=window.StockStoryScreener,scKey="stockstory.master-screener.v1",scFields=["scUniverse","scGroup","scMatch","scTop","scRS","scSearch","scShow"];
 let scData=null,scPage=0,scVisible=[],scGroupPref="all";

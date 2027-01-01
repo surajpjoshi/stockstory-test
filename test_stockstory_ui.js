@@ -45,7 +45,7 @@ const session=new Map(),store=map=>({getItem:k=>map.get(k)||null,setItem:(k,v)=>
 const context={document,console,Intl,Date,Blob,URL:{createObjectURL:b=>{downloadBlob=b;return "blob:test"},revokeObjectURL(){}},location:{protocol:"file:",hostname:"",pathname:"/Stock-Story-v1.0.html"},localStorage:store(local),sessionStorage:store(session),setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:cb=>cb(),ResizeObserver:class{observe(){}},devicePixelRatio:1,addEventListener(){}};
 context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[6],context);
 assert.equal(ids.dashboardPage.hidden,false);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.technicalPage.hidden,true);
-assert.equal(ids.dashGroupRows.children.length,6);assert(!ids.dashStockCards&&!ids.dashStockLimit&&!ids.dashRS&&!ids.breadthTab);assert(!ids.breadthPage.hidden);assert(html.indexOf('id="dashboardPage"')<html.indexOf('id="breadthPage"')&&html.indexOf('id="breadthPage"')<html.indexOf('id="screenerPage"'));
+assert.equal(ids.dashGroupRows.children.length,6);assert.equal(ids.dashLagRows.children.length,6);assert(ids.dashRegime&&ids.dashParticipation&&ids.dashSignalRows);assert(!ids.dashStrongest&&!ids.dashSetups);assert(!ids.dashStockCards&&!ids.dashStockLimit&&!ids.dashRS&&!ids.breadthTab);assert(!ids.breadthPage.hidden);assert(html.indexOf('id="dashboardPage"')<html.indexOf('id="breadthPage"')&&html.indexOf('id="breadthPage"')<html.indexOf('id="screenerPage"'));
 assert(ids.dashMarketCards);assert(ids.dashRange.textContent.includes("5 trading intervals"));
 const lastWeek=ids.dashEnd.value;
 ids.dashPrev.click();assert.notEqual(ids.dashEnd.value,lastWeek);ids.dashNext.click();assert.equal(ids.dashEnd.value,lastWeek);
@@ -443,7 +443,13 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  reopen("#breadth",JSON.stringify(mbFixture),new Map(),mbPrefs);
  assert(!ids.dashboardPage.hidden&&!ids.breadthPage.hidden&&ids.signalsPage.hidden&&ids.analysisFilters.hidden);
  assert.equal(ids.mbUniverse.value,mbGroup.key);assert.equal(ids.mbWindow.value,"30D");assert.equal(ids.mbAbove200.children[1].textContent,mbLast.maz[2].percent.toFixed(1)+"%");assert(ids.mbRegime.textContent.includes("Bullish"));assert.equal(ids.mbRSIBins.children.length,4);assert.equal(ids.mbHistoryRows.children.length,25);assert(drawCalls>priorDrawCalls);
- assert.equal(mbFetches,0);ids.mbHistNext.click();assert(ids.mbHistPage.textContent.includes("26–30"));assert(ids.mbRotationRows.children.length>0);
+ assert.equal(mbFetches,0);
+ assert.equal(ids.dashRegime.children[1].textContent,"Bullish");assert.equal(ids.dashParticipation.children[1].textContent,mbLast.advance+" ↑ / "+mbLast.decline+" ↓");
+ const detailDate=ids.mbEnd.value;ids.dashPrev.click();const dashDate=ids.dashEnd.value,dashBreadthExpected=mbExpected.rows.find(r=>r.date===dashDate);
+ assert.notEqual(dashDate,detailDate);assert.equal(ids.mbEnd.value,detailDate);assert.equal(ids.dashParticipation.children[1].textContent,dashBreadthExpected.advance+" ↑ / "+dashBreadthExpected.decline+" ↓");
+ ids.mbUseDashboard.click();assert.equal(ids.mbEnd.value,dashDate);ids.mbLatest.click();ids.dashLatest.click();
+ for(const panel of ["mbSettingsPanel","mbIndicatorsPanel","mbTrendsPanel","mbRSIPanel","mbRotationPanel","mbHistoryPanel","mbStockPanel","mbContextPanel"])assert.equal(ids[panel].tagName,"details");
+ ids.mbHistNext.click();assert(ids.mbHistPage.textContent.includes("26–30"));assert(ids.mbRotationRows.children.length>0);
  change("mbStockFilter","all");change("mbStockSearch","TCS","input");assert(ids.mbStockRows.textContent.includes("TCS"));chartLink(ids.mbStockRows.children[0].children[0].children[0],"TCS");
  ids.mbStockCSV.click();assert((await downloadBlob.text()).includes("TCS"));ids.mbExport.click();assert((await downloadBlob.text()).includes("Eligible 200 DMA"));ids.mbRotationCSV.click();assert((await downloadBlob.text()).includes("RS change pp"));
  ids.mbContextLoad.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(mbFetches,1);assert(ids.mbContextNote.textContent.includes("matching events"));assert(ids.mbContextRows.textContent.includes("RSI Hourly Pullback"));ids.mbContextCSV.click();assert((await downloadBlob.text()).includes("Prior session regime"));
@@ -484,5 +490,14 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  assert(ids.dashRotationBars.children.length===5);assert(ids.dashPaperRows.children.length>0);assert(ids.dashDataStatus.textContent.includes("NSE close"));
  ids["dq-Custom"].click();assert(!ids.dashFromField.hidden);change("dashFrom",mbDates.at(-4));assert(ids.dashRange.textContent.includes("3 trading intervals"));
  ids["module-performance"].click();assert(!ids.performancePage.hidden&&!ids.breadthTab&&ids.breadthPage.hidden&&ids.technicalTab.hidden);
+ // Dashboard shows enabled events in descending time order and only saved watchlist stocks.
+ const dashFeed={...sigFeed,events:[...sigFeed.events,sigEvent("mute",sigEnd,{kind:"FAILED BREAKOUT",observedAt:sigEnd+"T16:00:00+05:30"})]};
+ context.fetch=async path=>({ok:true,json:async()=>path.endsWith("alert_feed.json")?dashFeed:{schema:1}});
+ const dashLocal=new Map([["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"}])]]);
+ reopen("#alerts",JSON.stringify(mbFixture),new Map(),dashLocal);await new Promise(resolve=>setImmediate(resolve));ids.dashboardTab.click();
+ assert.equal(ids.dashSignalRows.children.length,2);assert(ids.dashSignalRows.children[0].textContent.includes("RSI pullback buy signal"));assert(!ids.dashSignalRows.textContent.includes("Failed breakout"));chartLink(ids.dashSignalRows.children[0].children[0].children[0],"TCS");
+ assert(ids.dashWatchRows.textContent.includes("TCS"));chartLink(ids.dashWatchRows.children[0].children[0].children[0],"TCS");
+ ids.alertsTab.click();ids.alertTypesNone.click();ids.dashboardTab.click();assert(ids.dashSignalRows.textContent.includes("All alert types are hidden"));
+ console.log("Dashboard redesign: overview historical date, independent breadth settings, expandable reports, laggards, saved-stock watchlist, enabled alert types and Chartink links passed.");
  console.log("Grouped navigation, dashboard daily/custom/rotation, master screener results and persistent filters passed.");
 })().catch(e=>{console.error(e);process.exitCode=1});
