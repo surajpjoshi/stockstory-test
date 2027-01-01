@@ -209,6 +209,7 @@ function createEngine(snapshot,history){
    const ranked=strength(groups,r,"high",groupLimit);
    const b50=groupResult(benchmark50,r),b500=groupResult(benchmark500,r);
    const leaders=ranked.rows.map(g=>{
+     if(stockLimit===0)return {group:g,relative50:b50?g.change-b50.change:null,stocks:[]};
      const stocks=stockRanking(g,r),top=rankRows(stocks.priced,"high",stockLimit).rows;
      const technical=stockIndicators(g,r.end,top);
      return {group:g,relative50:b50?g.change-b50.change:null,stocks:technical.rows,priced:stocks.priced.length,total:stocks.total};
