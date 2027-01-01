@@ -1,6 +1,14 @@
-# Stock Story v3.0
+# Stock Story v3.1
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v3.1 — Step 4: Portfolio Lab & advanced paper-trading analysis
+
+- Open the Portfolio Lab tab. Choose Nifty 200 or Nifty 500, historical backtests or a separate 2027+ paper replay, and Nifty 50 or Nifty 500 benchmark.
+- Compare the published basic and 200 DMA monthly-momentum portfolios, monthly-RSI/hourly-pullback and one selected swing-breakout timeframe. The original monthly-momentum capital is fixed; capital, position slots and estimated per-side costs in the lab apply only to the new independent RSI/breakout replays. Strategy rule settings are inherited from the saved Strategy tab, without overwriting them.
+- Daily NSE mark-to-market equity, drawdown (withheld for incomplete marks), net win rate, profit factor, monthly equity change, realized/unrealized P&L, open holdings and a searchable trade journal are available with CSV exports. Click stock symbols for Chartink. Lab filters and applied settings persist locally.
+- Historical momentum begins in 2025; RSI/breakout history starts in 2026. Forward RSI/breakout replays start from fresh capital in 2027 and are recalculated from available reports; they are not immutable trade ledgers. Breakout candle shards load on demand for the selected timeframe. No missing valuation is forward-filled and blocked/pending source reports are labeled. No actual trades, dividend reinvestment, taxes or separate slippage simulation. 
+- New tests: `node test_portfolio_lab.js` plus the existing UI integration tests. Swing breakout open positions now propagate the corporate-action boundary for valuation withholding.
 
 ## v3.0 — Step 3: Corporate Actions & Data Accuracy
 

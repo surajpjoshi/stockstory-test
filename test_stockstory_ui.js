@@ -393,4 +393,25 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  reopen("#health",scripts[1],new Map(),healthPrefs);await new Promise(resolve=>setImmediate(resolve));assert(ids.healthLatestRun.textContent.includes("PARTIAL"));assert(ids.healthFetchStatus.textContent.includes("embedded at website build time"));scripts[6]=originalUi;
  console.log("Data Health UI passed: navigation, evidence-only fetches, saved status/gap filters, coverage gaps, CSV, notification status, live GitHub status and missing report recovery.");
 
+ // Portfolio Lab: independent filters, fixed published S2 capital and lazy S4 load.
+ const labFixture={...momData,sections:{...momData.sections,backtest:momData.sections.backtest.map(p=>({...p,start:"2025-01-01",end:"2026-12-31",holdings:[momHolding]}))}};
+ scripts[3]=JSON.stringify(labFixture);
+ const labPrefs=new Map(),labFetches=[];
+ context.fetch=async path=>{labFetches.push(path);return {ok:true,json:async()=>path.endsWith("breakout_report.json")?metadata:{schema:1,frame:"daily",rows:{[r.key]:frame}}}};
+ reopen("#portfolio",scripts[1],new Map(),labPrefs);
+ assert(!ids.portfolioPage.hidden&&ids.strategyPage.hidden&&ids.analysisFilters.hidden);
+ assert.equal(ids.labComparisonRows.children.length,4);assert(ids.labComparisonRows.textContent.includes("Monthly Momentum"));
+ assert(ids.labEquity.textContent.includes("10,00,098.50"));assert(ids.labHoldingRows.textContent.includes("TCS"));chartLink(ids.labHoldingRows.children[0].children[0].children[0],"TCS");
+ assert(!labFetches.length,"Portfolio Lab must not load breakout shards until requested");
+ ids.labCapital.value="250000";ids.labSlots.value="3";ids.labFee.value=".25";ids.labApply.click();assert(ids.labComparisonRows.textContent.includes("2,50,000.00"));assert(ids.labEquity.textContent.includes("10,00,098.50"));
+ change("labUniverse","Nifty 200");change("labBenchmark","Nifty 500");change("labTradeStatus","Open");change("labSearch","TCS","input");assert(ids.labTradeRows.textContent.includes("TCS"));
+ ids.labTradesCsv.click();assert((await downloadBlob.text()).includes("TCS"));ids.labExport.click();assert((await downloadBlob.text()).includes("Monthly Momentum"));
+ reopen("#portfolio",scripts[1],new Map(),labPrefs);assert.equal(ids.labCapital.value,"250000");assert.equal(ids.labSlots.value,"3");assert.equal(ids.labFee.value,"0.25");assert.equal(ids.labUniverse.value,"Nifty 200");assert.equal(ids.labBenchmark.value,"Nifty 500");assert.equal(ids.labSearch.value,"TCS");assert.equal(ids.labTradeStatus.value,"Open");
+ change("labUniverse","Nifty 500");change("labDetail","breakout");change("labFrame","daily");ids.labLoad.click();await new Promise(resolve=>setImmediate(resolve));
+ assert(labFetches.includes("./"+shardPath));assert(!labFetches.some(p=>p.includes("hourly-")));assert(ids.labDetailNote.textContent.includes("Swing High Breakout"));
+ change("labMode","forward");assert(ids.labComparisonRows.textContent.includes("Pending"));assert(ids.labEquity.textContent.includes("—"));
+ ids.strategyTab.click();assert(!ids.strategyPage.hidden);assert.equal(ids.boCapital.value,"100000","Lab capital must not overwrite strategy controls");
+ console.log("Portfolio Lab UI passed: navigation, independent capital, fixed momentum report, benchmarks, Chartink links, CSV, saved filters, selected-frame lazy load and separate forward period.");
+
+
 })().catch(e=>{console.error(e);process.exitCode=1});
