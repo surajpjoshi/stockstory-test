@@ -200,7 +200,7 @@ def main():
                 else:r["live_checked"]=now.isoformat()
         save(cache)
     # Prioritize today's real candles for the current leader union.
-    first_jobs=[];daily_jobs=[];history_jobs=[]
+    first_jobs=[];daily_jobs=[];history_jobs=[];live_jobs=[]
     yesterday=today-timedelta(days=1)
     for item in plan["stocks"]:
         k=item["key"];r=rows.setdefault(k,{})
@@ -210,7 +210,7 @@ def main():
             start=years_before(end) if need_history or not old else max(years_before(end),date.fromisoformat(old[-1][0][:10])-timedelta(days=7))
             target=(k,"daily",str(start),str(end))
             (first_jobs if item["current"] else daily_jobs).append(target)
-        if item["current"]:
+        if item["current"] or item.get("retestPending"):
             recent=r.get("hourly",[])
             # If stock analysis fetched current historical observations, use them.
             latest=recent[-1][0][:10] if recent else ""
@@ -219,20 +219,20 @@ def main():
             if (latest<str(end if end<today else yesterday) or oldest>str(recent_start+timedelta(days=7))) and not covered(done.get(k,[]),str(recent_start),str(yesterday)):
                 first_jobs.append((k,"hourly",str(recent_start),str(yesterday)))
             asof=r.get("live_checked","")
-            if now.weekday()<5 and now.hour>=9 and (not asof or asof[:13]!=now.isoformat()[:13]):first_jobs.append((k,"intraday","",""))
+            if now.weekday()<5 and now.hour>=9 and (not asof or asof[:13]!=now.isoformat()[:13]):live_jobs.append((k,"intraday","",""))
         # Historical leaders: only fetch periods beginning before their first
         # observed Top 20 eligibility, then through the current end for exits.
         start=max(date(2025,12,1),date.fromisoformat(item["first"])-timedelta(days=35))
         for left,right in chunks(start,min(end,yesterday)):
             for a,b in missing_ranges(done.get(k,[]),left,right):history_jobs.append((k,"hourly",a,b))
-    # Current leaders first, then historical daily and hourly coverage in batches.
-    run_jobs(first_jobs);run_jobs(daily_jobs)
+    # Live candles for current leaders and pending retests first; the same request cap applies.
+    run_jobs(live_jobs);run_jobs(first_jobs);run_jobs(daily_jobs)
     history_jobs=[(j[0],j[1],a,b) for j in history_jobs for a,b in missing_ranges(done.get(j[0],[]),j[2],j[3])]
     run_jobs(history_jobs)
     pending=sum(not covered(done.get(j[0],[]),j[2],j[3]) for j in history_jobs)
     daily_complete=sum(bool(rows.get(x["key"],{}).get("daily_checked")==str(end)) for x in plan["stocks"])
     current_hourly=sum(bool(rows.get(x["key"],{}).get("hourly")) for x in current)
-    coverage={"planned_daily":len(stock_by),"current_daily":sum(rows.get(x["key"],{}).get("daily_checked")==str(end) for x in current),"daily_checked":daily_complete,"current_hourly":current_hourly,"current_count":len(current),"pending_hourly_ranges":pending,"requests":requests,"errors":len(errors),"nse_ohlcv_candles":nse_count,"nse_ohlcv_requests":nse_attempts,"nse_ohlcv_errors":nse_errors,"nse_current_daily":sum(str(end) in rows.get(k,{}).get("nse_days",[]) and aligned_candle(rows.get(k,{}),k,str(end),history,positions) for k in current_keys)}
+    coverage={"planned_daily":len(stock_by),"current_daily":sum(rows.get(x["key"],{}).get("daily_checked")==str(end) for x in current),"daily_checked":daily_complete,"current_hourly":current_hourly,"current_count":len(current),"pending_retest_stocks":sum(bool(x.get("retestPending")) for x in plan["stocks"]),"pending_retest_outside_top20":sum(bool(x.get("retestPending")) and not x["current"] for x in plan["stocks"]),"pending_hourly_ranges":pending,"requests":requests,"errors":len(errors),"nse_ohlcv_candles":nse_count,"nse_ohlcv_requests":nse_attempts,"nse_ohlcv_errors":nse_errors,"nse_current_daily":sum(str(end) in rows.get(k,{}).get("nse_days",[]) and aligned_candle(rows.get(k,{}),k,str(end),history,positions) for k in current_keys)}
     state="needs_token" if not token else "partial" if errors or nse_errors or pending or daily_complete<len(stock_by) or current_hourly<len(current) else "ready"
     print("BREAKOUT COLLECTION",state,json.dumps(coverage),flush=True)
     # Save only private, normalized candles. Reports contain derived events.

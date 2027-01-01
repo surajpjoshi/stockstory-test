@@ -2,7 +2,17 @@
 const fs=require("fs"),E=require("./stockstory_engine"),B=require("./breakout_engine");
 function read(p,f){try{return JSON.parse(fs.readFileSync(p,"utf8"))}catch(e){if(e.code==="ENOENT")return f;throw e}}
 const engine=E.createEngine(read("data/constituents.json",{}),read("data/price_history.json",{})),config=read("breakout_config.json",{}),plan=B.plan(engine,config);
-if(process.argv.includes("--plan")){const i=process.argv.indexOf("--plan"),output=JSON.stringify({asOf:engine.latest,stocks:plan.map(({rankDays,...x})=>x)});fs.writeFileSync(process.argv[i+1]||1,output);process.exit(0)}
+if(process.argv.includes("--plan")){
+ const i=process.argv.indexOf("--plan"),old=read("data/breakout_report.json",{rows:{}}),alert=read("alert_config.json",{});
+ const group=engine.official.find(g=>g.label===(alert.universe==="Nifty 200"?"Nifty 200":"Nifty 500")),assets=group?engine.members(group):[];
+ function* hourlyFrames(){
+  if(old.format==="sharded"){
+   for(const shard of old.shards||[]){if(shard.frame!=="hourly")continue;if(!/^data\/breakout_shards\/hourly-\d{3}\.json$/.test(shard.path))throw Error("Invalid hourly breakout shard path");const data=read(shard.path,null);if(!data)continue;yield* Object.entries(data.rows||{})}
+  }else for(const [key,r] of Object.entries(old.rows||{}))if(r.frames?.hourly)yield [key,r.frames.hourly];
+ }
+ const pending=(Array.isArray(alert.strategies)&&!alert.strategies.includes(4))?new Set():B.pendingRetestKeys(hourlyFrames(),engine,assets,{width:alert.breakout_pivot,buffer:alert.breakout_buffer,mode:alert.breakout_mode,volume:alert.breakout_min_volume,periods:alert.breakout_periods,frames:alert.breakout_frames});
+ const output=JSON.stringify({asOf:engine.latest,stocks:plan.map(({rankDays,...x})=>({...x,retestPending:pending.has(x.key)}))});fs.writeFileSync(process.argv[i+1]||1,output);process.exit(0)
+}
 const input=read(process.argv[2],{}),old=read("data/breakout_report.json",{rows:{}}),rows={...old.rows};
 const asOf=input.asOf||new Date().toISOString(),pos=new Map(engine.dates.map((d,i)=>[d,i]));
 for(const r of Object.values(rows))r.current=false;
