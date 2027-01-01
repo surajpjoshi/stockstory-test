@@ -45,17 +45,16 @@ const session=new Map(),store=map=>({getItem:k=>map.get(k)||null,setItem:(k,v)=>
 const context={document,console,Intl,Date,Blob,URL:{createObjectURL:b=>{downloadBlob=b;return "blob:test"},revokeObjectURL(){}},location:{protocol:"file:",hostname:"",pathname:"/Stock-Story-v1.0.html"},localStorage:store(local),sessionStorage:store(session),setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:cb=>cb(),ResizeObserver:class{observe(){}},devicePixelRatio:1,addEventListener(){}};
 context.window=context;vm.createContext(context);vm.runInContext(scripts[2],context);vm.runInContext(scripts[6],context);
 assert.equal(ids.dashboardPage.hidden,false);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.technicalPage.hidden,true);
-assert.equal(ids.dashGroupRows.children.length,6);assert.equal(ids.dashStockCards.children.length,5);
+assert.equal(ids.dashGroupRows.children.length,6);assert(!ids.dashStockCards&&!ids.dashStockLimit&&!ids.dashRS&&!ids.breadthTab);assert(!ids.breadthPage.hidden);assert(html.indexOf('id="dashboardPage"')<html.indexOf('id="breadthPage"')&&html.indexOf('id="breadthPage"')<html.indexOf('id="screenerPage"'));
 assert(ids.dashMarketCards);assert(ids.dashRange.textContent.includes("5 trading intervals"));
 const lastWeek=ids.dashEnd.value;
 ids.dashPrev.click();assert.notEqual(ids.dashEnd.value,lastWeek);ids.dashNext.click();assert.equal(ids.dashEnd.value,lastWeek);
-ids.dashRS.value="1";ids.dashRS.fire("change");assert(ids.dashStockCards.textContent.includes("RS 3M vs Nifty 50"));
-ids.dashGroupLimit.value="3";ids.dashGroupLimit.fire("change");assert.equal(ids.dashStockCards.children.length,3);
-const firstCard=ids.dashStockCards.children[0],firstGroup=firstCard.children[0].children[0].children[0].children[0].textContent;
-firstCard.children[0].children[1].children[1].click();assert.equal(ids.technicalPage.hidden,false);assert.equal(ids.dashboardPage.hidden,true);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.performancePeriodFilter.hidden,true);assert(ids.indicatorSubtitle.textContent.includes(firstGroup));
+ids.dashGroupLimit.value="3";ids.dashGroupLimit.fire("change");assert.equal(ids.dashGroupRows.children.length,4);
+const firstGroupLinks=ids.dashGroupRows.children[1].children[1],firstGroup=firstGroupLinks.children[0].textContent;
+firstGroupLinks.children[1].click();assert.equal(ids.technicalPage.hidden,false);assert.equal(ids.dashboardPage.hidden,true);assert.equal(ids.performancePage.hidden,true);assert.equal(ids.performancePeriodFilter.hidden,true);assert(ids.indicatorSubtitle.textContent.includes(firstGroup));
 assert.equal(ids.technicalEnd.value,lastWeek);
 ids.dashboardTab.click();assert.equal(ids.dashboardPage.hidden,false);assert.equal(ids.analysisFilters.hidden,true);
-ids.dashStockCards.children[0].children[0].children[1].children[0].click();assert.equal(ids.performancePage.hidden,false);assert.equal(ids.period.value,"1W");assert(ids.chartTitle.textContent.includes(firstGroup));
+ids.dashGroupRows.children[1].children[1].children[0].click();assert.equal(ids.performancePage.hidden,false);assert.equal(ids.period.value,"1W");assert(ids.chartTitle.textContent.includes(firstGroup));
 ids.category.value="all";ids.category.fire("change");ids.group.value="sectoral-indices/nifty-pharma";ids.group.fire("change");ids.period.value="1M";ids.period.fire("change");
 assert.equal(ids.group.value,"sectoral-indices/nifty-pharma");
 assert.equal(ids.benchmarkSelected.children[1].textContent,"+8.83%");
@@ -165,8 +164,8 @@ function reopen(hash="",pricesSource=scripts[1],legacySession=new Map(),preferen
  fresh.window=fresh;vm.createContext(fresh);vm.runInContext(scripts[2],fresh);vm.runInContext(scripts[6],fresh);return fresh;
 }
 ids.dashboardTab.click();
-change("dashScope","Thematic");change("dashGroupLimit","3");change("dashStockLimit","10");change("dashRS","2");ids.dashPrev.click();
-const dashPrefs=capture(["dashScope","dashGroupLimit","dashStockLimit","dashRS","dashEnd"]);
+change("dashScope","Thematic");change("dashGroupLimit","3");ids.dashPrev.click();
+const dashPrefs=capture(["dashScope","dashGroupLimit","dashEnd"]);
 ids.performanceTab.click();change("category","Sectoral");change("group",group.key);change("period","Custom");change("from","2026-11-27");change("to","2026-12-24");change("stockLimit","20");change("stockMode","high");change("strengthLimit","5");change("strengthMode","low");change("search","BIOCON","input");collapses[0].click();
 const perfPrefs=capture(["category","group","period","from","to","stockLimit","stockMode","strengthLimit","strengthMode","search"]);
 const originalLegend=ids.chartLegend.children[0].children[0];originalLegend.click();
@@ -193,31 +192,24 @@ console.log("Filter persistence passed: Dashboard, Performance, Technical/volume
 const periodStorage=new Map();
 reopen("#dashboard",scripts[1],new Map(),periodStorage);
 assert.equal(ids.dashPeriod.value,"1W");
-change("dashRS","2");change("dashGroupLimit","3");change("dashStockLimit","5");
+change("dashGroupLimit","3");
 for(const period of E.DASHBOARD_PERIODS){
  change("dashPeriod",period);
- const data=engine.dashboardSummary(engine.official.filter(g=>g.category==="Sectoral"),engine.latest,3,5,period);
- const label=period==="1W"?"Weekly":period,top=data.groups[0],card=ids.dashStockCards.children[0];
+ const data=engine.dashboardSummary(engine.official.filter(g=>g.category==="Sectoral"),engine.latest,3,0,period);
+ const label=period==="1W"?"Weekly":period,top=data.groups[0],leader=ids.dashGroupRows.children[1];
  const pct=v=>(v>0?"+":"")+v.toFixed(2)+"%";
  assert.equal(ids.dashNifty50.children[1].textContent,pct(data.benchmark50.change));
  assert.equal(ids.dashNifty500.children[1].textContent,pct(data.benchmark500.change));
- assert(ids.dashLeadersTitle.textContent.includes(label));assert(ids.dashLeadersSub.textContent.includes(label));assert(ids.dashStockSub.textContent.includes(label));assert(ids.dashBreadth.children[2].textContent.includes(label));
+ assert(ids.dashLeadersTitle.textContent.includes(label));assert(ids.dashLeadersSub.textContent.includes(label));assert(ids.dashBreadth.children[2].textContent.includes(label));
  assert(ids.dashRange.textContent.includes((data.range.dates.length-1)+" trading intervals"));
- assert.equal(card.children[0].children[0].children[0].children[0].textContent,top.group.label);
- const table=card.children[1].children[0],header=table.children[0].children[0],first=table.children[1].children[0],nameCell=first.children[0];
- assert.equal(header.children[1].textContent,label+" return");
- assert.equal(header.children[2].textContent,"RS 6M vs Nifty 50");
- assert.equal(first.children[1].textContent,pct(top.stocks[0].change));
- assert.equal(nameCell.children[0].textContent,top.stocks[0].label);
- assert(nameCell.children[0].className.includes("indicator-symbol"));
- assert(nameCell.children[1].className.includes("indicator-company"));
- chartLink(nameCell.children[0],top.stocks[0].label);
- if(top.stocks[0].company)chartLink(nameCell.children[1],top.stocks[0].label);
- card.children[0].children[1].children[0].click();
+ assert.equal(leader.children[1].children[0].textContent,top.group.label);
+ assert.equal(leader.children[3].textContent,pct(top.group.change));
+ assert.equal(top.stocks.length,0);
+ leader.children[1].children[0].click();
  assert.equal(ids.period.value,period);assert.equal(ids.performancePage.hidden,false);assert(ids.chartTitle.textContent.includes(top.group.label));
  assert.equal(ids.rangeNote.textContent,ids.dashRange.textContent,"drill-down endpoints differ");
  ids.dashboardTab.click();
- ids.dashStockCards.children[0].children[0].children[1].children[1].click();
+ ids.dashGroupRows.children[1].children[1].children[1].click();
  assert.equal(ids.technicalEnd.value,data.range.end);assert(ids.indicatorSubtitle.textContent.includes(top.group.label));
  ids.dashboardTab.click();
 }
@@ -227,7 +219,7 @@ ids.dashPrev.click();const previousEnd=ids.dashEnd.value;assert.notEqual(previou
 reopen("#dashboard",scripts[1],new Map(),periodStorage);assert.equal(ids.dashPeriod.value,"1M");assert.equal(ids.dashEnd.value,previousEnd);
 ids.dashNext.click();assert.equal(ids.dashEnd.value,periodEnd);
 change("dashPeriod","YTD");reopen("#dashboard",scripts[1],new Map(),periodStorage);assert.equal(ids.dashPeriod.value,"YTD");
-console.log("Dashboard period UI passed: all six periods, consistent labels/returns, Chartink pairs, matching drill-down dates, persistent period and date navigation.");
+console.log("Dashboard period UI passed: all six periods, consistent labels/returns, leading-group rows, matching drill-down dates, persistent period and date navigation.");
 
 // Strategy UI: synthetic price series only, using real constituent symbols.
 const strategyStorage=new Map([["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:"TCS"},{symbol:"RELIANCE"}])]]);
@@ -362,7 +354,7 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  const prefs=new Map(),fresh=reopen("#strategy",scripts[1],new Map(),prefs);
  change("strategyRule","swing-breakout");await new Promise(resolve=>setImmediate(resolve));
  assert(!ids.breakoutPanel.hidden&&ids.pullbackPanel.hidden&&ids.rsiStrategyPanel.hidden);
- assert(ids.boSignalRows.textContent.includes(r.label));assert(ids.boSignalRows.textContent.includes("3.00×"));assert(ids.boWarning.textContent.includes("PARTIAL"));
+ assert(ids.boSignalRows.textContent.includes(r.label));assert(ids.boSignalRows.textContent.includes("3.00×"));assert(ids.boWatchRows.children[0].children[1].className.includes("stock-name-cell"));assert(ids.boSignalRows.children[0].children[0].className.includes("stock-name-cell"));assert(ids.boWarning.textContent.includes("PARTIAL"));
  assert(ids.boPaperRows.textContent.includes("daily"));
  ids.boSignalCsv.click();assert((await downloadBlob.text()).includes("BO volume"));
  change("boVolume","4");assert(ids.boSignalRows.textContent.includes("No matching"));
@@ -449,7 +441,7 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  context.fetch=async path=>{mbFetches++;return {ok:true,json:async()=>sigFeed}};
  const priorDrawCalls=drawCalls;
  reopen("#breadth",JSON.stringify(mbFixture),new Map(),mbPrefs);
- assert(!ids.breadthPage.hidden&&ids.signalsPage.hidden&&ids.analysisFilters.hidden);
+ assert(!ids.dashboardPage.hidden&&!ids.breadthPage.hidden&&ids.signalsPage.hidden&&ids.analysisFilters.hidden);
  assert.equal(ids.mbUniverse.value,mbGroup.key);assert.equal(ids.mbWindow.value,"30D");assert.equal(ids.mbAbove200.children[1].textContent,mbLast.maz[2].percent.toFixed(1)+"%");assert(ids.mbRegime.textContent.includes("Bullish"));assert.equal(ids.mbRSIBins.children.length,4);assert.equal(ids.mbHistoryRows.children.length,25);assert(drawCalls>priorDrawCalls);
  assert.equal(mbFetches,0);ids.mbHistNext.click();assert(ids.mbHistPage.textContent.includes("26–30"));assert(ids.mbRotationRows.children.length>0);
  change("mbStockFilter","all");change("mbStockSearch","TCS","input");assert(ids.mbStockRows.textContent.includes("TCS"));chartLink(ids.mbStockRows.children[0].children[0].children[0],"TCS");
@@ -457,7 +449,7 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  ids.mbContextLoad.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(mbFetches,1);assert(ids.mbContextNote.textContent.includes("matching events"));assert(ids.mbContextRows.textContent.includes("RSI Hourly Pullback"));ids.mbContextCSV.click();assert((await downloadBlob.text()).includes("Prior session regime"));
  change("mbThreshold","65");change("mbCoverage","70");change("mbRotationPeriod","3M");change("mbQuadrant","Leading");change("mbSignalHorizon","10");
  reopen("#breadth",JSON.stringify(mbFixture),new Map(),mbPrefs);assert.equal(ids.mbUniverse.value,mbGroup.key);assert.equal(ids.mbThreshold.value,"65");assert.equal(ids.mbCoverage.value,"70");assert.equal(ids.mbRotationPeriod.value,"3M");assert.equal(ids.mbQuadrant.value,"Leading");assert.equal(ids.mbStockSearch.value,"TCS");assert.equal(ids.mbSignalHorizon.value,"10");
- ids.dashboardTab.click();assert(!ids.dashboardPage.hidden&&ids.breadthPage.hidden);console.log("Market Breadth UI passed: historical charts, denominators, rotation, RSI, Chartink, lazy signal context, CSV and persisted filters.");
+ ids.dashboardTab.click();assert(!ids.dashboardPage.hidden&&!ids.breadthPage.hidden);console.log("Market Breadth UI passed: historical charts, denominators, rotation, RSI, Chartink, lazy signal context, CSV and persisted filters.");
 
  // Workbench uses a test-only verified window, never overwrites live data.
  const rwGroup=mbTestEngine.benchmark500,rwAssets=mbTestEngine.members(rwGroup),rwAsset=rwAssets.find(a=>mbFixture.stocks[a.key]),rwDay=mbDates.at(-12);
@@ -491,6 +483,6 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  ids["dq-1D"].click();assert.equal(ids.dashPeriod.value,"1D");assert.equal(ids["dq-1D"].attributes["aria-pressed"],"true");
  assert(ids.dashRotationBars.children.length===5);assert(ids.dashPaperRows.children.length>0);assert(ids.dashDataStatus.textContent.includes("NSE close"));
  ids["dq-Custom"].click();assert(!ids.dashFromField.hidden);change("dashFrom",mbDates.at(-4));assert(ids.dashRange.textContent.includes("3 trading intervals"));
- ids["module-performance"].click();assert(!ids.performancePage.hidden&&!ids.breadthTab.hidden&&ids.technicalTab.hidden);
+ ids["module-performance"].click();assert(!ids.performancePage.hidden&&!ids.breadthTab&&ids.breadthPage.hidden&&ids.technicalTab.hidden);
  console.log("Grouped navigation, dashboard daily/custom/rotation, master screener results and persistent filters passed.");
 })().catch(e=>{console.error(e);process.exitCode=1});
