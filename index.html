@@ -48,6 +48,29 @@
 
 .module-nav{display:flex;gap:6px;padding:7px;background:#fff;border:1px solid #dce2e8;border-radius:12px;margin:12px 0 0;overflow-x:auto;scrollbar-width:thin}.module-link{display:flex;flex:1;align-items:center;justify-content:center;gap:7px;padding:12px 9px;white-space:nowrap;color:#475569;text-decoration:none;font-weight:650;font-size:13px;border-radius:8px}.module-link span{font-size:17px;color:#07876a}.module-link.active{background:#e1f2eb;color:#09654f}.suite-nav{margin-top:5px!important}.suite-nav [hidden]{display:none!important}.dash-quick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.dash-quick button{min-width:44px;padding:8px 11px}.dash-quick button[aria-pressed="true"]{background:#087c61;color:white;border-color:#087c61}.dash-insights,.dash-mini-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dash-data-status{font-size:12px;color:#516174;padding:10px 13px;border:1px solid #dce4ea;background:#fff;border-radius:9px;margin-bottom:12px}.rotation-bars{display:grid;gap:10px;margin-bottom:12px}.rotation-row{display:grid;grid-template-columns:110px 1fr 52px;gap:12px;align-items:center;font-size:13px}.rotation-track{height:10px;background:#edf1f4;border-radius:8px;overflow:hidden}.rotation-fill{height:100%;display:block;border-radius:8px}.insight-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #e8edf2;font-size:13px}.insight-row strong{text-align:right}.sc-top{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))!important}.sc-rules{display:grid;gap:0;border-top:1px solid #e5e9ec;margin-top:14px}.sc-rule{display:grid;grid-template-columns:minmax(180px,1fr) 85px 120px 130px;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #e5e9ec}.sc-rule label{display:flex;gap:9px;align-items:center;font-weight:600;font-size:13px}.sc-rule input[type=checkbox]{width:18px;height:18px;accent-color:#087c61;flex:none}.sc-rule input[type=number]{width:100%;min-width:0;padding:6px}.sc-rule .subtle-tag{grid-column:3;justify-self:start}.sc-rule small{font-size:11px;color:#64748b}.sc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.sc-actions strong,.sc-actions>span{margin-right:auto}.sc-table{min-width:1180px}.sc-table td:first-child{min-width:150px;text-align:left}.sc-table td:first-child a{display:block;white-space:normal}.sc-table td:last-child{min-width:230px;white-space:normal;font-size:12px}.sc-table th{text-align:right}.sc-table th:first-child{text-align:left}.sc-unknown{color:#99670b}.sc-match{color:#087c61;font-weight:700}.sc-fail{color:#64748b}.indicator-symbol,.indicator-company{display:block!important}.indicator-company{margin-top:3px;font-weight:400}.dash-stock-table td:first-child{white-space:normal}.module-link:focus-visible,.dash-quick button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
 @media(max-width:700px){.module-link{flex:none;padding:10px;font-size:12px}.dash-insights{grid-template-columns:1fr}.sc-rule{grid-template-columns:minmax(120px,1fr) 71px 80px;gap:7px}.sc-rule small{grid-column:1/-1}.sc-rule .subtle-tag{font-size:10px;max-width:80px;white-space:normal}.rotation-row{grid-template-columns:85px 1fr 40px;gap:8px}.dash-mini-cards{gap:6px}}
+/* Stock identity and wide strategy/alert tables. Keep the table scrollable instead of squeezing stock symbols and candle details. */
+#strategyPage .section,#alertsPage .section,#signalsPage .section{min-width:0}
+#strategyPage .table-wrap,#alertsPage .table-wrap,#signalsPage .table-wrap{max-width:100%;min-width:0;overflow:auto}
+#strategyPage .momentum-tables{grid-template-columns:minmax(0,1fr)}
+.stock-name-head,.stock-name-cell{min-width:185px!important;width:185px;max-width:240px!important;text-align:left!important;white-space:normal!important;vertical-align:middle}
+.stock-name-cell .indicator-symbol{max-width:none;white-space:nowrap;overflow-wrap:normal;word-break:normal;font-weight:750;line-height:1.35}
+.stock-name-cell .indicator-company{max-width:none;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:11px;line-height:1.4;margin-top:4px}
+.breakout-watch-table{min-width:1510px}
+.breakout-watch-table th:first-child,.breakout-watch-table td:first-child:not(.empty){position:static;min-width:52px;width:52px;max-width:52px;text-align:center;white-space:nowrap}
+.breakout-watch-table th:nth-child(2),.breakout-watch-table td:nth-child(2){position:sticky;left:0;z-index:1;background:#fff}
+.breakout-watch-table th:nth-child(2){background:#f5f7fa;z-index:2}
+.breakout-watch-table th:nth-child(n+5):nth-child(-n+8),.breakout-watch-table td:nth-child(n+5):nth-child(-n+8){min-width:190px;width:205px;text-align:left;white-space:normal;overflow-wrap:break-word;line-height:1.45;vertical-align:top}
+.breakout-watch-table td:nth-child(n+5):nth-child(-n+8) .muted{font-size:11px;margin-top:2px}
+.recent-alert-table{min-width:1120px}
+.recent-alert-table th:first-child,.recent-alert-table td:first-child:not(.empty){position:static;min-width:158px;width:158px;max-width:190px;text-align:left;white-space:nowrap}
+.recent-alert-table th:nth-child(2),.recent-alert-table td:nth-child(2){min-width:145px;text-align:left;white-space:normal}
+.recent-alert-table th:nth-child(4),.recent-alert-table td:nth-child(4),.recent-alert-table th:nth-child(5),.recent-alert-table td:nth-child(5){text-align:left}
+.recent-alert-table th:last-child,.recent-alert-table td:last-child:not(.empty){min-width:245px;max-width:450px;text-align:left;white-space:normal;overflow-wrap:break-word;line-height:1.45}
+.dashboard-controls{grid-template-columns:minmax(150px,1fr) minmax(115px,.8fr) minmax(260px,1.5fr) minmax(105px,.75fr)}
+.dash-group-name .dash-group-technical{display:block;font-size:11px;font-weight:500;color:var(--blue);margin-top:4px}
+#breadthPage{margin-top:20px;scroll-margin-top:12px}
+@media(max-width:820px){.dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.stock-name-head,.stock-name-cell{min-width:166px!important;width:166px;max-width:200px!important}.dashboard-controls .dash-field:last-child{grid-column:auto}}
 </style>
 </head>
 <body>
@@ -63,7 +86,6 @@
 </section>
 <nav class="module-nav" aria-label="Main navigation"><a id="module-dashboard" href="#dashboard" class="module-link"><span aria-hidden="true">⌂</span>Dashboard</a><a id="module-performance" href="#performance" class="module-link"><span aria-hidden="true">↗</span>Market &amp; Sectors</a><a id="module-screener" href="#screener" class="module-link"><span aria-hidden="true">≡</span>Master Screener</a><a id="module-strategy" href="#strategy" class="module-link"><span aria-hidden="true">◎</span>Strategies</a><a id="module-portfolio" href="#portfolio" class="module-link"><span aria-hidden="true">▣</span>Paper Trading &amp; Backtesting</a><a id="module-alerts" href="#alerts" class="module-link"><span aria-hidden="true">♧</span>Alerts &amp; Watchlist</a><a id="module-health" href="#health" class="module-link"><span aria-hidden="true">⚙</span>Settings &amp; Data Health</a></nav><nav class="suite-nav" aria-label="Module pages" id="moduleSubnav">
  <a id="dashboardTab" href="#dashboard" class="suite-link active" aria-current="page"><span class="suite-icon">⌂</span> Dashboard</a>
- <a id="breadthTab" href="#breadth" class="suite-link"><span class="suite-icon">∿</span> Market Breadth</a>
  <a id="performanceTab" href="#performance" class="suite-link"><span class="suite-icon">↗</span> Performance</a>
  <a id="screenerTab" href="#screener" class="suite-link">Master Screener</a>
  <a id="technicalTab" href="#technical" class="suite-link"><span class="suite-icon">∿</span> Technical Overview</a>
@@ -80,7 +102,7 @@
 </nav>
 <div id="updateStatus" class="alert info" hidden role="status"><div class="status-row"><div id="updateMessage"></div><button type="button" class="small-btn" id="updateDismiss">Dismiss</button></div><a id="updateLink" hidden target="_blank" rel="noopener"></a><progress id="updateProgress" class="updater-progress" hidden></progress><pre id="updateLog" class="update-log" hidden></pre></div>
 <section id="dashboardPage" aria-labelledby="marketTitle">
- <div class="market-heading"><div><h2 id="marketTitle">Market dashboard</h2><p>Sector and stock leadership · end-of-day NSE prices</p></div><div class="market-period" id="dashRange">—</div></div>
+ <div class="market-heading"><div><h2 id="marketTitle">Market dashboard</h2><p>Sector leadership and market breadth · end-of-day NSE prices</p></div><div class="market-period" id="dashRange">—</div></div>
  <div class="dash-quick" aria-label="Dashboard return period"><button id="dq-1D" type="button" class="small-btn">1D</button><button id="dq-1W" type="button" class="small-btn">1W</button><button id="dq-1M" type="button" class="small-btn">1M</button><button id="dq-3M" type="button" class="small-btn">3M</button><button id="dq-6M" type="button" class="small-btn">6M</button><button id="dq-YTD" type="button" class="small-btn">YTD</button><button id="dq-1Y" type="button" class="small-btn">1Y</button><button id="dq-Custom" type="button" class="small-btn">Custom</button></div>
  <div class="dashboard-controls">
   <div class="dash-field"><label class="field-title" for="dashScope">Index universe</label><select id="dashScope"><option value="Sectoral" selected>Sectoral Indices (34)</option><option value="Thematic">Thematic Indices (51)</option><option value="Broad Market">Broad Market Indices (23)</option><option value="all">All Indices (108)</option><option value="custom">My Sectors</option><option value="watch">My Stocks</option><option value="combined">Official + My Sectors</option></select></div>
@@ -88,20 +110,90 @@
   <div class="dash-field dash-end-field"><label class="field-title" for="dashEnd">Period ending</label><div class="dash-date"><button id="dashPrev" class="nav-btn" aria-label="Previous period" title="Previous period" type="button">‹</button><input type="date" id="dashEnd"><button id="dashNext" class="nav-btn" aria-label="Next period" title="Next period" type="button">›</button><button id="dashLatest" class="small-btn" type="button">Latest</button></div></div>
   <div class="dash-field" id="dashFromField" hidden><label class="field-title" for="dashFrom">Custom start</label><input id="dashFrom" type="date"></div>
   <div class="dash-field"><label class="field-title" for="dashGroupLimit">Leading groups</label><select id="dashGroupLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></div>
-  <div class="dash-field"><label class="field-title" for="dashStockLimit">Stocks per group</label><select id="dashStockLimit"><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></div>
-  <div class="dash-field"><label class="field-title" for="dashRS">Relative strength period</label><select id="dashRS"><option value="0" selected>1 Month</option><option value="1">3 Months</option><option value="2">6 Months</option></select></div>
  </div>
  <div id="dashWarning" class="alert" hidden role="status"></div>
  <div class="market-cards" id="dashMarketCards">
   <article class="market-card" id="dashNifty50"></article><article class="market-card" id="dashNifty500"></article><article class="market-card" id="dashRotation"></article><article class="market-card" id="dashSetups"></article>
  </div>
- <section class="section" aria-labelledby="rotationHeading"><div class="section-heading"><div><h2 id="rotationHeading">Sector rotation</h2><p id="dashRotationNote"></p></div><a class="small-btn" id="dashRotationLink" href="#breadth">Explore rotation ↗</a></div><div id="dashRotationBars" class="rotation-bars"></div><div class="dash-mini-cards"><article class="market-card" id="dashStrongest"></article><article class="market-card" id="dashBreadth"></article></div></section>
+ <section class="section" aria-labelledby="rotationHeading"><div class="section-heading"><div><h2 id="rotationHeading">Sector rotation</h2><p id="dashRotationNote"></p></div><a class="small-btn" id="dashRotationLink" href="#breadth">Market breadth &amp; regime ↓</a></div><div id="dashRotationBars" class="rotation-bars"></div><div class="dash-mini-cards"><article class="market-card" id="dashStrongest"></article><article class="market-card" id="dashBreadth"></article></div></section>
  <div class="dash-insights"><section class="section"><div class="section-heading"><div><h2>High-priority watchlist</h2><p>Latest published strategy observations</p></div><a href="#strategy" class="small-btn">Strategies ↗</a></div><div id="dashWatchRows"></div></section><section class="section"><div class="section-heading"><div><h2>Paper portfolio</h2><p id="dashPaperNote"></p></div><a class="small-btn" href="#portfolio">Portfolio lab ↗</a></div><div id="dashPaperRows"></div></section></div>
  <div class="dash-data-status" id="dashDataStatus" role="status"></div>
  <section class="section dash-leaders" aria-labelledby="dashLeadersTitle"><div class="section-heading"><div><h2 id="dashLeadersTitle">Leading sectors</h2><p id="dashLeadersSub">Ranked by price return over the selected period.</p></div><span class="subtle-tag" id="dashCoverage"></span></div><div id="dashGroupRows" class="dash-group-list"></div></section>
- <div class="market-heading stock-heading"><div><h2>Top stocks in leading groups</h2><p id="dashStockSub">Ranked by the selected-period return, with RS and RSI as of the period-ending close.</p></div></div>
- <div id="dashStockCards" class="dash-stock-cards"></div>
- <p class="section-foot">Weekly returns use five trading-session intervals. Month/year periods use calendar lookbacks to the applicable closing session; YTD starts at the previous year’s last trading close. Historical rankings use current saved constituent lists; stocks may appear in multiple groups. RS = stock return less benchmark return (percentage points). RSI includes the unfinished week/month as of the selected close. — indicates unavailable data.</p>
+ <p class="section-foot">Weekly returns use five trading-session intervals. Month/year periods use calendar lookbacks to the applicable closing session; YTD starts at the previous year’s last trading close. Historical rankings use current saved constituent lists. RS = group return less benchmark return (percentage points). — indicates unavailable data.</p>
+<section id="breadthPage" aria-labelledby="mbTitle">
+ <div class="market-heading"><div><h2 id="mbTitle">Market Breadth &amp; Regime</h2><p>Market participation, trend confirmation, sector rotation and signal context · independent breadth filters</p></div><button id="mbExport" class="button" type="button">↓ Breadth history CSV</button></div>
+ <section class="section">
+  <div class="lab-controls">
+   <div class="dash-field"><label class="field-title" for="mbUniverse">Stock universe</label><select id="mbUniverse"><option value="all">All monitored stocks (unique)</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbBenchmark">Regime benchmark</label><select id="mbBenchmark"><option>Nifty 50</option><option>Nifty 500</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbEnd">As of NSE close</label><div class="dash-date"><input type="date" id="mbEnd"><button id="mbLatest" class="small-btn" type="button">Latest</button></div></div>
+   <div class="dash-field"><label class="field-title" for="mbWindow">Historical breadth window</label><select id="mbWindow"><option value="10D">10 sessions</option><option value="30D">30 sessions</option><option value="3M" selected>3 months</option><option value="6M">6 months</option><option value="1Y">1 year</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbThreshold">Bullish breadth threshold</label><select id="mbThreshold"><option value="55">55% / 45%</option><option value="60" selected>60% / 40%</option><option value="65">65% / 35%</option><option value="70">70% / 30%</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbCoverage">Minimum eligible coverage</label><select id="mbCoverage"><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option><option value="100">100%</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbRotationPeriod">Sector rotation period</label><select id="mbRotationPeriod"><option value="1W">1 week</option><option value="1M" selected>1 month</option><option value="3M">3 months</option><option value="6M">6 months</option><option value="1Y">1 year</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbRotationScope">Rotation universe</label><select id="mbRotationScope"><option value="Sectoral" selected>Sectoral indices</option><option value="Thematic">Thematic indices</option><option value="Broad Market">Broad market indices</option><option value="all">All official indices</option></select></div>
+  </div>
+  <p class="section-foot" id="mbSource" role="status"></p><p id="mbWarning" class="alert" hidden role="status"></p>
+ </section>
+ <div class="market-cards lab-cards mb-cards">
+  <article class="market-card" id="mbRegime"></article><article class="market-card" id="mbBench"></article><article class="market-card" id="mbADRatio"></article><article class="market-card" id="mbADCounts"></article>
+  <article class="market-card" id="mbAbove20"></article><article class="market-card" id="mbAbove50"></article><article class="market-card" id="mbAbove200"></article><article class="market-card" id="mbRSI70"></article>
+ </div>
+ <div class="mb-charts">
+  <section class="section">
+   <div class="section-heading"><div><h2>Moving-average breadth</h2><p>Share of eligible stocks closing above 20, 50 and 200 DMA</p></div></div>
+   <div class="mb-legend"><span><i style="background:#2563eb"></i>20 DMA</span><span><i style="background:#07876a"></i>50 DMA</span><span><i style="background:#bf8130"></i>200 DMA</span></div>
+   <div class="lab-chart"><canvas id="mbMAChart" role="img" aria-label="Historical moving-average breadth percentages; exact values in history table"></canvas></div>
+   <p id="mbMANote" class="section-foot"></p>
+  </section>
+  <section class="section">
+   <div class="section-heading"><div><h2>Advance–decline line</h2><p>Cumulative net advancing stocks in the selected history window</p></div></div>
+   <div class="mb-legend"><span><i style="background:#087c61"></i>Advances minus declines</span></div>
+   <div class="lab-chart"><canvas id="mbADChart" role="img" aria-label="Cumulative advance-decline line; exact values in history table"></canvas></div>
+   <p id="mbADNote" class="section-foot"></p>
+  </section>
+ </div>
+ <section class="section">
+  <div class="section-heading"><div><h2>Daily RSI (14) distribution</h2><p id="mbRSINote"></p></div></div>
+  <div id="mbRSIBins" class="mb-rsi-bins"></div>
+ </section>
+ <section class="section">
+  <div class="section-heading"><div><h2>Sector rotation</h2><p id="mbRotationNote">Relative strength and change in relative strength against the selected official benchmark.</p></div><button id="mbRotationCSV" class="button" type="button">↓ Rotation CSV</button></div>
+  <div class="mb-rotation-layout">
+   <div class="lab-chart mb-rotation-chart"><canvas id="mbRotationChart" role="img" aria-label="Sector rotation quadrants: horizontal relative strength, vertical change in relative strength; exact values in rotation table"></canvas></div>
+   <div class="mb-quadrants" id="mbQuadrants"></div>
+  </div>
+  <div class="mb-table-tools">
+   <div class="dash-field"><label class="field-title" for="mbQuadrant">Rotation quadrant</label><select id="mbQuadrant"><option value="all">All quadrants</option><option>Leading</option><option>Improving</option><option>Weakening</option><option>Lagging</option><option>Unavailable</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbRotationSort">Sort rotation</label><select id="mbRotationSort"><option value="rs">Strongest relative strength</option><option value="delta">Biggest RS improvement</option><option value="return">Highest return</option><option value="name">Index name</option></select></div>
+  </div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Index</th><th>Quadrant</th><th class="num">Current return</th><th class="num">Previous return</th><th class="num">Current RS (pp)</th><th class="num">Previous RS (pp)</th><th class="num">RS change (pp)</th></tr></thead><tbody id="mbRotationRows"></tbody></table></div>
+  <p id="mbRotationHover" class="section-foot" role="status">Hover over a point to identify its index.</p>
+  <p class="section-foot">Rotation uses official index returns (not stock-averaged proxies). Current RS = index return minus benchmark return; RS change = current RS minus previous comparable-period RS.</p>
+ </section>
+ <section class="section">
+  <div class="section-heading"><div><h2>Historical breadth &amp; regime</h2><p id="mbHistoryNote"></p></div></div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table mb-history-table"><thead><tr><th>NSE close</th><th>Regime</th><th class="num">Adv / Dec / Flat</th><th class="num">A/D eligible</th><th class="num">A/D ratio</th><th class="num">A/D line</th><th class="num">Above 20 DMA</th><th class="num">Above 50 DMA</th><th class="num">Above 200 DMA</th><th class="num">RSI ≥70</th><th class="num">Benchmark close</th><th class="num">Benchmark 50 DMA</th><th class="num">Benchmark 200 DMA</th></tr></thead><tbody id="mbHistoryRows"></tbody></table></div>
+  <div class="mb-table-tools"><button id="mbHistPrev" class="small-btn" type="button">‹ Previous</button><span id="mbHistPage" class="section-foot"></span><button id="mbHistNext" class="small-btn" type="button">Next ›</button></div>
+ </section>
+ <section class="section">
+  <div class="section-heading"><div><h2>Stock participation detail</h2><p id="mbStockNote"></p></div><button id="mbStockCSV" class="button" type="button">↓ Stock CSV</button></div>
+  <div class="mb-table-tools">
+   <div class="dash-field"><label class="field-title" for="mbStockFilter">Participation filter</label><select id="mbStockFilter"><option value="all">All stocks</option><option value="advance">Advancing</option><option value="decline">Declining</option><option value="above200">Above 200 DMA</option><option value="below200">At or below 200 DMA</option><option value="rsi70">RSI ≥70</option><option value="rsi30">RSI below 30</option><option value="missing">Incomplete indicators</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbStockSort">Sort stocks</label><select id="mbStockSort"><option value="symbol">Stock symbol</option><option value="high">Top daily gainers</option><option value="low">Top daily losers</option><option value="rsi">Highest RSI</option></select></div>
+   <div class="dash-field"><label class="field-title" for="mbStockSearch">Search stocks</label><input id="mbStockSearch" type="search" placeholder="Symbol or company"></div>
+  </div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th class="stock-name-head">Stock</th><th class="num">Close</th><th class="num">Daily move</th><th>20 DMA</th><th>50 DMA</th><th>200 DMA</th><th class="num">Daily RSI</th></tr></thead><tbody id="mbStockRows"></tbody></table></div>
+  <div class="mb-table-tools"><button id="mbStockPrev" class="small-btn" type="button">‹ Previous</button><span id="mbStockPage" class="section-foot"></span><button id="mbStockNext" class="small-btn" type="button">Next ›</button></div>
+ </section>
+ <section class="section">
+  <div class="section-heading"><div><h2>Signal outcomes by prior market regime</h2><p id="mbContextNote">Recorded entry signals within the selected current stock cohort and history window.</p></div><button id="mbContextLoad" class="button" type="button">↻ Load signal comparison</button></div>
+  <div class="mb-table-tools"><div class="dash-field"><label class="field-title" for="mbSignalHorizon">Post-signal evaluation</label><select id="mbSignalHorizon"><option value="1">1 session</option><option value="5" selected>5 sessions</option><option value="10">10 sessions</option><option value="20">20 sessions</option><option value="60">60 sessions</option></select></div><a href="#signals" class="small-btn">Open Signal Analytics</a><button id="mbContextCSV" class="button" type="button">↓ Signal regime CSV</button></div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Previous-session regime</th><th>Strategy / signal</th><th class="num">Completed / total</th><th class="num">Pending</th><th class="num">Needs review</th><th class="num">Mean return</th><th class="num">Positive return rate</th></tr></thead><tbody id="mbContextRows"></tbody></table></div>
+  <p class="section-foot">The prior session is used even for close-based signals, so the signal-day close is never used to classify its regime. Outcomes maturing after the selected as-of date are pending. This is an observational comparison, not a prediction.</p>
+ </section>
+ <details class="pullback-explanation"><summary>Definitions and data coverage</summary><p>Advance/decline is change versus the previous verified session; unchanged stocks are counted separately. Each 20/50/200 DMA percentage divides above-average stocks by that indicator’s eligible stocks. Equality is not above. Daily RSI uses Wilder’s 14-change method. Missing stock closes, unresolved market-session gaps, incomplete corporate-action filing coverage or unresolved action boundaries restart indicators; verified split/bonus factors maintain continuity. A/D ratio is unavailable for a zero decline denominator; an advance-only session is labelled separately. The A/D line accumulates advances minus declines and starts a new zero-based segment after inadequate coverage.</p><p>Bullish requires the benchmark above its 50 and 200 DMA and the selected stock cohort at or above the bullish threshold for both 50 and 200 DMA. Bearish requires the reverse and breadth at or below the complementary threshold. Otherwise the regime is mixed. If either breadth denominator falls below minimum coverage or benchmark averages are absent, the regime is insufficient data. This is a descriptive rule, not a backtested trading signal. All historical stock breadth and signal-context results use today’s constituent lists, not point-in-time membership. Historical stock universe and composition changes can introduce survivorship bias. Missing data is never a zero return.</p></details>
+</section>
 </section>
 <section id="screenerPage" hidden aria-labelledby="scTitle">
 <div class="market-heading"><div><h2 id="scTitle">Master Screener</h2><p>Combine momentum, RSI, relative strength, volume, breakout and liquidity filters.</p></div><span id="scAsOf" class="market-period"></span></div>
@@ -202,7 +294,7 @@
  <div class="alert strategy-warning" id="strategyWarning" hidden role="status"></div>
  <section class="section" aria-labelledby="strategyRSITitle">
   <div class="section-heading"><div><h2 id="strategyRSITitle">Monthly RSI above 70</h2><p id="strategyCount" aria-live="polite"></p></div><div class="section-tools"><button type="button" id="strategyCsv" class="button">↓ Export CSV</button></div></div>
-  <div class="table-wrap"><table class="dash-stock-table strategy-table"><thead><tr><th>Stock</th><th class="num">Monthly RSI (14)</th><th class="num">Previous session RSI</th><th>Crossed above 70</th><th class="num">RSI at crossover</th><th class="num">Sessions above 70</th><th>Status</th></tr></thead><tbody id="strategyRows"></tbody></table></div>
+  <div class="table-wrap"><table class="dash-stock-table strategy-table"><thead><tr><th class="stock-name-head">Stock</th><th class="num">Monthly RSI (14)</th><th class="num">Previous session RSI</th><th>Crossed above 70</th><th class="num">RSI at crossover</th><th class="num">Sessions above 70</th><th>Status</th></tr></thead><tbody id="strategyRows"></tbody></table></div>
   <p class="section-foot">Strict crossover: previous NSE closing-session Monthly RSI ≤ 70 and current value &gt; 70. Date is the latest verified upward crossing in the current above-70 run. The unfinished monthly candle is recalculated using each day's close, so a signal may reverse before month-end. Missing history or an unresolved gap can make the crossing date unknown; at least 15 valid monthly closes are required. Uses raw, unadjusted NSE prices and currently saved constituent lists.</p>
  </section>
  </div>
@@ -233,15 +325,15 @@
   </section>
   <section class="section">
    <div class="section-heading"><div><h2 id="momentumHoldTitle">Portfolio holdings</h2><p id="momentumHoldSub">Month-end / latest available close valuation</p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Entry date</th><th class="num">Last signal rank</th><th class="num">Quantity</th><th class="num">Entry open (₹)</th><th class="num">Last close (₹)</th><th class="num">Cost (₹)</th><th class="num">Value (₹)</th><th class="num">Unrealized P&amp;L (₹)</th><th class="num">Return</th><th>Status</th></tr></thead><tbody id="momentumHoldRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th>Entry date</th><th class="num">Last signal rank</th><th class="num">Quantity</th><th class="num">Entry open (₹)</th><th class="num">Last close (₹)</th><th class="num">Cost (₹)</th><th class="num">Value (₹)</th><th class="num">Unrealized P&amp;L (₹)</th><th class="num">Return</th><th>Status</th></tr></thead><tbody id="momentumHoldRows"></tbody></table></div>
   </section>
   <section class="section">
    <div class="section-heading"><div><h2>Simulated trade ledger</h2><p id="momentumTradeSub">Next-session opening prices; no real trades.</p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Side</th><th>Date</th><th>Signal date</th><th class="num">Rank</th><th class="num">Quantity</th><th class="num">Open (₹)</th><th class="num">Gross (₹)</th><th class="num">Cost (₹)</th><th class="num">Realized P&amp;L (₹)</th><th>Reason</th></tr></thead><tbody id="momentumTradeRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th>Side</th><th>Date</th><th>Signal date</th><th class="num">Rank</th><th class="num">Quantity</th><th class="num">Open (₹)</th><th class="num">Gross (₹)</th><th class="num">Cost (₹)</th><th class="num">Realized P&amp;L (₹)</th><th>Reason</th></tr></thead><tbody id="momentumTradeRows"></tbody></table></div>
   </section>
   <section class="section">
    <div class="section-heading"><div><h2>6-month momentum ranking</h2><p id="momentumRankSub">Selected month-end signal, Top 20 eligible stocks.</p></div><div class="section-tools"><button id="momentumPreviewBtn" class="small-btn" type="button">Latest provisional ranking</button></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th class="num">Rank</th><th class="num">6M return</th><th class="num">20-session avg. turnover (₹ crore)</th></tr></thead><tbody id="momentumRankRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th class="num">Rank</th><th class="num">6M return</th><th class="num">20-session avg. turnover (₹ crore)</th></tr></thead><tbody id="momentumRankRows"></tbody></table></div>
    <p id="momentumLimitations" class="section-foot"></p>
   </section>
  </div>
@@ -298,7 +390,7 @@
    <div class="section-heading" style="margin-top:16px"><div><h2>Monthly portfolio realized results</h2><p>Closed trades grouped by exit month; not month-end marked equity.</p></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Month</th><th class="num">Signals</th><th class="num">Buys</th><th class="num">Sells</th><th class="num">Skipped</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Costs of closed trades (₹)</th><th class="num">Net realized P&amp;L (₹)</th></tr></thead><tbody id="pbPortfolioMonthRows"></tbody></table></div>
    <div class="section-heading" style="margin-top:16px"><div><h2>Capital-based trade ledger</h2><p>Whole-share quantities; current open marks are not historical month-end marks.</p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Entry (IST)</th><th class="num">Quantity</th><th class="num">Entry price (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Net P&amp;L (₹)</th><th>Exit reason</th><th>Peak close (₹)</th><th>Stop level (₹)</th><th>Trailing status</th><th>Status</th></tr></thead><tbody id="pbPortfolioRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th>Entry (IST)</th><th class="num">Quantity</th><th class="num">Entry price (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Net P&amp;L (₹)</th><th>Exit reason</th><th>Peak close (₹)</th><th>Stop level (₹)</th><th>Trailing status</th><th>Status</th></tr></thead><tbody id="pbPortfolioRows"></tbody></table></div>
   </section>
   <section class="section"><div class="section-heading"><div><h2>Independent signal analysis (one-share model)</h2><p id="pullbackAnalysisSub"></p></div><div class="section-tools"><button id="pullbackAnalysisCsv" class="button" type="button">↓ Analysis CSV</button></div></div>
    <div class="momentum-controls"><div class="dash-field"><label class="field-title" for="pullbackFee">Estimated cost per side (%)</label><input id="pullbackFee" type="number" min="0" max="10" step="0.01" value="0.15"></div></div>
@@ -310,16 +402,16 @@
    <div class="section-heading" style="margin-top:16px"><div><h2>Exit reason analysis</h2><p>Closed trades only · gross returns and P&amp;L</p></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Exit reason</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Avg. return</th><th class="num">Gross P&amp;L (₹)</th><th class="num">Estimated net P&amp;L (₹)</th></tr></thead><tbody id="pbReasonRows"></tbody></table></div>
    <div class="section-heading" style="margin-top:16px"><div><h2>Best and worst closed trades</h2><p>Ranked by return, not share price</p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Result</th><th>Stock</th><th>Entry (IST)</th><th>Exit (IST)</th><th class="num">Return</th><th class="num">P&amp;L (₹)</th><th>Exit reason</th></tr></thead><tbody id="pbTopRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Result</th><th class="stock-name-head">Stock</th><th>Entry (IST)</th><th>Exit (IST)</th><th class="num">Return</th><th class="num">P&amp;L (₹)</th><th>Exit reason</th></tr></thead><tbody id="pbTopRows"></tbody></table></div>
   </section>
   <section class="section"><div class="section-heading"><div><h2>Hourly pullback watchlist</h2><p id="pullbackCount"></p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th class="num">Monthly RSI</th><th>Crossed above 70</th><th class="num">Weekly RSI</th><th class="num">Daily RSI</th><th class="num">Hourly RSI</th><th class="num">Previous hourly RSI</th><th>Latest completed candle (IST)</th><th>Below-30 setup (IST)</th><th>BUY signal (IST)</th><th class="num">Signal close (₹)</th><th>Status</th></tr></thead><tbody id="pullbackRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th class="num">Monthly RSI</th><th>Crossed above 70</th><th class="num">Weekly RSI</th><th class="num">Daily RSI</th><th class="num">Hourly RSI</th><th class="num">Previous hourly RSI</th><th>Latest completed candle (IST)</th><th>Below-30 setup (IST)</th><th>BUY signal (IST)</th><th class="num">Signal close (₹)</th><th>Status</th></tr></thead><tbody id="pullbackRows"></tbody></table></div>
    <p class="section-foot">Monthly, weekly and daily RSI use the latest verified daily closing snapshot. Hourly RSI and paper fills remain unavailable until real completed hourly candles are received. No missing values are estimated.</p>
   </section>
   <section class="section"><div class="section-heading"><div><h2>Monthly independent signal report (one-share model)</h2><p id="pullbackReportSub"></p></div><div class="section-tools"><button id="pullbackReportCsv" class="button" type="button">↓ Monthly CSV</button><button id="pullbackTradesCsv" class="button" type="button">↓ Trades CSV</button></div></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Month</th><th class="num">BUY signals</th><th class="num">Entries</th><th class="num">Exits</th><th class="num">Gross realized P&amp;L (₹ / one share)</th><th class="num">Win rate</th><th class="num">Average closed-trade return</th></tr></thead><tbody id="pullbackMonthlyRows"></tbody></table></div>
    <div class="section-heading" style="margin-top:16px"><div><h2>Independent signal ledger (one-share model)</h2><p>One share per independent signal, no capital allocation or real orders. Return excludes fees.</p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Signal (IST)</th><th>Entry (IST)</th><th class="num">Entry open (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">P&amp;L (₹)</th><th class="num">Return</th><th>Exit reason</th><th>Status</th></tr></thead><tbody id="pullbackTradeRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th>Signal (IST)</th><th>Entry (IST)</th><th class="num">Entry open (₹)</th><th>Exit / mark (IST)</th><th class="num">Exit / mark price (₹)</th><th class="num">P&amp;L (₹)</th><th class="num">Return</th><th>Exit reason</th><th>Status</th></tr></thead><tbody id="pullbackTradeRows"></tbody></table></div>
    <p class="section-foot" id="pullbackNotes"></p>
   </section>
  </div>
@@ -341,12 +433,12 @@
   <div class="market-cards momentum-cards"><div class="market-card" id="boMonitored"></div><div class="market-card" id="boBreakouts"></div><div class="market-card" id="boHighVol"></div><div class="market-card" id="boMulti"></div></div>
   <div class="section" id="boCoverage"><p id="boWarning" class="section-foot"></p><div id="boFreshness" class="market-cards momentum-cards" aria-label="Candle freshness"></div><div class="section-tools"><button type="button" id="boRetry" class="small-btn">Reload report</button><button type="button" id="boCollection" class="small-btn">Download collection settings JSON</button></div><p id="boCoverageNote" class="section-foot"></p></div>
   <section class="section"><div class="section-heading"><div><h2>Top 20 · multi-timeframe breakout watchlist</h2><p id="boWatchSub"></p></div><button id="boWatchCsv" class="button">↓ Watchlist CSV</button></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Rank</th><th>Stock</th><th class="num">Period return</th><th class="num">Latest close</th><th>Hourly</th><th>Daily</th><th>Weekly</th><th>Monthly</th><th class="num">Hourly RSI</th><th class="num">Daily RSI</th><th class="num">Weekly RSI</th><th class="num">Monthly RSI</th></tr></thead><tbody id="boWatchRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table breakout-watch-table"><thead><tr><th>Rank</th><th class="stock-name-head">Stock</th><th class="num">Period return</th><th class="num">Latest close</th><th>Hourly</th><th>Daily</th><th>Weekly</th><th>Monthly</th><th class="num">Hourly RSI</th><th class="num">Daily RSI</th><th class="num">Weekly RSI</th><th class="num">Monthly RSI</th></tr></thead><tbody id="boWatchRows"></tbody></table></div>
    <p class="section-foot">Each timeframe shows the latest qualifying signal date and state, or the most recent confirmed resistance. A prior breakout can be old: see its date. Unavailable or stale candles are not counted as no breakout. Weekly and monthly signals use completed periods only.</p>
   </section>
   <section class="section"><div class="section-heading"><div><h2>Breakout signal history</h2><p id="boSignalSub"></p></div><button id="boSignalCsv" class="button">↓ Signal CSV</button></div>
    <div class="history-controls"><div class="dash-field"><label for="boStatus">Signal status</label><select id="boStatus"><option value="all">All</option><option value="Breakout">Breakout</option><option value="Retested">Retested</option><option value="Failed">Failed</option></select></div><div class="dash-field"><label for="boSearch">Search stock</label><input id="boSearch" type="search" placeholder="Symbol or company"></div><div class="dash-field"><label for="boPageSize">Rows per page</label><select id="boPageSize"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Timeframe</th><th>Top 20 rank / date</th><th>Swing high date</th><th class="num">Swing high</th><th>BO candle (IST)</th><th class="num">BO close</th><th class="num">BO %</th><th class="num">BO volume</th><th class="num">Previous 20 avg</th><th class="num">Volume ×</th><th>Retest date</th><th>Failure date</th><th>Status</th><th class="num">Latest close</th><th class="num">Since BO</th></tr></thead><tbody id="boSignalRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th>Timeframe</th><th>Top 20 rank / date</th><th>Swing high date</th><th class="num">Swing high</th><th>BO candle (IST)</th><th class="num">BO close</th><th class="num">BO %</th><th class="num">BO volume</th><th class="num">Previous 20 avg</th><th class="num">Volume ×</th><th>Retest date</th><th>Failure date</th><th>Status</th><th class="num">Latest close</th><th class="num">Since BO</th></tr></thead><tbody id="boSignalRows"></tbody></table></div>
    <div class="section-tools"><button id="boPrev" class="small-btn">Previous</button><span id="boPageInfo"></span><button id="boNext" class="small-btn">Next</button></div>
   </section>
   <section class="section"><div class="section-heading"><div><h2>Paper trading &amp; historical backtest</h2><p id="boPaperSub"></p></div><button id="boTradeCsv" class="button">↓ Trade ledger CSV</button></div>
@@ -362,7 +454,7 @@
    <div class="section-heading" style="margin-top:16px"><div><h2>Monthly paper-trade report</h2><p>Realized profit and trades by calendar month.</p></div><button id="boMonthlyCsv" class="button">↓ Monthly CSV</button></div>
    <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Timeframe</th><th>Month</th><th class="num">Signals</th><th class="num">Buys</th><th class="num">Sells</th><th class="num">Net realized P&amp;L</th></tr></thead><tbody id="boMonthlyRows"></tbody></table></div>
    <div class="section-heading" style="margin-top:16px"><div><h2>Paper trade ledger</h2><p id="boLedgerSub"></p></div></div>
-   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th>Stock</th><th>Timeframe</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th>Exit / mark</th><th class="num">Exit / mark price</th><th class="num">Net P&amp;L</th><th class="num">Net return</th><th>Reason / status</th></tr></thead><tbody id="boTradeRows"></tbody></table></div>
+   <div class="table-wrap"><table class="dash-stock-table momentum-table"><thead><tr><th class="stock-name-head">Stock</th><th>Timeframe</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th>Exit / mark</th><th class="num">Exit / mark price</th><th class="num">Net P&amp;L</th><th class="num">Net return</th><th>Reason / status</th></tr></thead><tbody id="boTradeRows"></tbody></table></div>
    <p class="section-foot">Independent cash-constrained portfolios, whole shares, vacancy allocation and estimated fees. Entries require historical Top 20 membership on the signal date (previous verified NSE session for hourly); historical ranking uses current index members and available raw NSE closing prices, not today's winners. Custom history ranks from your selected custom start against each signal date up to custom end. Pivots use completed candles; no intrabar stop execution. Gaps, corporate actions, incomplete OHLCV and changing membership can distort results, and fills/profits are not guaranteed. Paper trading only.</p>
   </section>
  </div>
@@ -467,7 +559,7 @@
  </section>
  <section class="section">
   <div class="section-heading"><div><h2>Open positions &amp; exposure</h2><p id="labHoldingsNote"></p></div></div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Stock</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th class="num">Mark</th><th class="num">Market value</th><th class="num">Weight</th><th class="num">Unrealized P&amp;L</th><th>Status</th></tr></thead><tbody id="labHoldingRows"></tbody></table></div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th class="stock-name-head">Stock</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th class="num">Mark</th><th class="num">Market value</th><th class="num">Weight</th><th class="num">Unrealized P&amp;L</th><th>Status</th></tr></thead><tbody id="labHoldingRows"></tbody></table></div>
  </section>
  <section class="section">
   <div class="section-heading"><div><h2>Trade journal</h2><p id="labTradeCount"></p></div><button id="labTradesCsv" class="button" type="button">↓ Trade CSV</button></div>
@@ -477,84 +569,9 @@
    <div class="dash-field"><label class="field-title" for="labSort">Sort by</label><select id="labSort"><option value="recent">Most recent</option><option value="profit">Highest P&amp;L</option><option value="loss">Lowest P&amp;L</option></select></div>
    <div class="dash-field"><label class="field-title" for="labSearch">Search</label><input id="labSearch" type="search" placeholder="Symbol or company"></div>
   </div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Stock</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th>Exit / mark</th><th class="num">Exit / mark price</th><th class="num">P&amp;L</th><th class="num">Net return</th><th class="num">Fees</th><th>Status / reason</th></tr></thead><tbody id="labTradeRows"></tbody></table></div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th class="stock-name-head">Stock</th><th>Entry</th><th class="num">Qty</th><th class="num">Entry price</th><th>Exit / mark</th><th class="num">Exit / mark price</th><th class="num">P&amp;L</th><th class="num">Net return</th><th class="num">Fees</th><th>Status / reason</th></tr></thead><tbody id="labTradeRows"></tbody></table></div>
  </section>
  <details class="pullback-explanation"><summary>How Portfolio Lab works</summary><p>Strategy 2 uses the published ₹10 lakh portfolios, with the original turnover filter and execution rules. The lab does not rescale their trades. The adjustable capital, position count and fees apply only to the independent Strategy 3 and Strategy 4 replays. Their entry and exit rules are inherited from your saved Strategy settings. Strategy 1 is a watchlist, not a portfolio.</p><p>Historical momentum covers 2025–2026; the RSI and breakout replays start in 2026. Forward mode starts with fresh capital and no carried positions in 2027. Forward RSI and breakout simulations are recalculated from available historical candles and are not immutable live ledgers. Current index membership introduces survivorship bias. No actual orders, leverage or guaranteed execution. Market prices are marked using verified daily NSE closes; missing prices and unresolved corporate-action boundaries are not filled. Dividends, taxes and slippage are not separately modeled.</p></details>
-</section>
-
-<section id="breadthPage" hidden aria-labelledby="mbTitle">
- <div class="market-heading"><div><h2 id="mbTitle">Market Breadth &amp; Regime</h2><p>Market participation, trend confirmation, sector rotation and signal context</p></div><button id="mbExport" class="button" type="button">↓ Breadth history CSV</button></div>
- <section class="section">
-  <div class="lab-controls">
-   <div class="dash-field"><label class="field-title" for="mbUniverse">Stock universe</label><select id="mbUniverse"><option value="all">All monitored stocks (unique)</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbBenchmark">Regime benchmark</label><select id="mbBenchmark"><option>Nifty 50</option><option>Nifty 500</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbEnd">As of NSE close</label><div class="dash-date"><input type="date" id="mbEnd"><button id="mbLatest" class="small-btn" type="button">Latest</button></div></div>
-   <div class="dash-field"><label class="field-title" for="mbWindow">Historical breadth window</label><select id="mbWindow"><option value="10D">10 sessions</option><option value="30D">30 sessions</option><option value="3M" selected>3 months</option><option value="6M">6 months</option><option value="1Y">1 year</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbThreshold">Bullish breadth threshold</label><select id="mbThreshold"><option value="55">55% / 45%</option><option value="60" selected>60% / 40%</option><option value="65">65% / 35%</option><option value="70">70% / 30%</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbCoverage">Minimum eligible coverage</label><select id="mbCoverage"><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option><option value="100">100%</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbRotationPeriod">Sector rotation period</label><select id="mbRotationPeriod"><option value="1W">1 week</option><option value="1M" selected>1 month</option><option value="3M">3 months</option><option value="6M">6 months</option><option value="1Y">1 year</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbRotationScope">Rotation universe</label><select id="mbRotationScope"><option value="Sectoral" selected>Sectoral indices</option><option value="Thematic">Thematic indices</option><option value="Broad Market">Broad market indices</option><option value="all">All official indices</option></select></div>
-  </div>
-  <p class="section-foot" id="mbSource" role="status"></p><p id="mbWarning" class="alert" hidden role="status"></p>
- </section>
- <div class="market-cards lab-cards mb-cards">
-  <article class="market-card" id="mbRegime"></article><article class="market-card" id="mbBench"></article><article class="market-card" id="mbADRatio"></article><article class="market-card" id="mbADCounts"></article>
-  <article class="market-card" id="mbAbove20"></article><article class="market-card" id="mbAbove50"></article><article class="market-card" id="mbAbove200"></article><article class="market-card" id="mbRSI70"></article>
- </div>
- <div class="mb-charts">
-  <section class="section">
-   <div class="section-heading"><div><h2>Moving-average breadth</h2><p>Share of eligible stocks closing above 20, 50 and 200 DMA</p></div></div>
-   <div class="mb-legend"><span><i style="background:#2563eb"></i>20 DMA</span><span><i style="background:#07876a"></i>50 DMA</span><span><i style="background:#bf8130"></i>200 DMA</span></div>
-   <div class="lab-chart"><canvas id="mbMAChart" role="img" aria-label="Historical moving-average breadth percentages; exact values in history table"></canvas></div>
-   <p id="mbMANote" class="section-foot"></p>
-  </section>
-  <section class="section">
-   <div class="section-heading"><div><h2>Advance–decline line</h2><p>Cumulative net advancing stocks in the selected history window</p></div></div>
-   <div class="mb-legend"><span><i style="background:#087c61"></i>Advances minus declines</span></div>
-   <div class="lab-chart"><canvas id="mbADChart" role="img" aria-label="Cumulative advance-decline line; exact values in history table"></canvas></div>
-   <p id="mbADNote" class="section-foot"></p>
-  </section>
- </div>
- <section class="section">
-  <div class="section-heading"><div><h2>Daily RSI (14) distribution</h2><p id="mbRSINote"></p></div></div>
-  <div id="mbRSIBins" class="mb-rsi-bins"></div>
- </section>
- <section class="section">
-  <div class="section-heading"><div><h2>Sector rotation</h2><p id="mbRotationNote">Relative strength and change in relative strength against the selected official benchmark.</p></div><button id="mbRotationCSV" class="button" type="button">↓ Rotation CSV</button></div>
-  <div class="mb-rotation-layout">
-   <div class="lab-chart mb-rotation-chart"><canvas id="mbRotationChart" role="img" aria-label="Sector rotation quadrants: horizontal relative strength, vertical change in relative strength; exact values in rotation table"></canvas></div>
-   <div class="mb-quadrants" id="mbQuadrants"></div>
-  </div>
-  <div class="mb-table-tools">
-   <div class="dash-field"><label class="field-title" for="mbQuadrant">Rotation quadrant</label><select id="mbQuadrant"><option value="all">All quadrants</option><option>Leading</option><option>Improving</option><option>Weakening</option><option>Lagging</option><option>Unavailable</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbRotationSort">Sort rotation</label><select id="mbRotationSort"><option value="rs">Strongest relative strength</option><option value="delta">Biggest RS improvement</option><option value="return">Highest return</option><option value="name">Index name</option></select></div>
-  </div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Index</th><th>Quadrant</th><th class="num">Current return</th><th class="num">Previous return</th><th class="num">Current RS (pp)</th><th class="num">Previous RS (pp)</th><th class="num">RS change (pp)</th></tr></thead><tbody id="mbRotationRows"></tbody></table></div>
-  <p id="mbRotationHover" class="section-foot" role="status">Hover over a point to identify its index.</p>
-  <p class="section-foot">Rotation uses official index returns (not stock-averaged proxies). Current RS = index return minus benchmark return; RS change = current RS minus previous comparable-period RS.</p>
- </section>
- <section class="section">
-  <div class="section-heading"><div><h2>Historical breadth &amp; regime</h2><p id="mbHistoryNote"></p></div></div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table mb-history-table"><thead><tr><th>NSE close</th><th>Regime</th><th class="num">Adv / Dec / Flat</th><th class="num">A/D eligible</th><th class="num">A/D ratio</th><th class="num">A/D line</th><th class="num">Above 20 DMA</th><th class="num">Above 50 DMA</th><th class="num">Above 200 DMA</th><th class="num">RSI ≥70</th><th class="num">Benchmark close</th><th class="num">Benchmark 50 DMA</th><th class="num">Benchmark 200 DMA</th></tr></thead><tbody id="mbHistoryRows"></tbody></table></div>
-  <div class="mb-table-tools"><button id="mbHistPrev" class="small-btn" type="button">‹ Previous</button><span id="mbHistPage" class="section-foot"></span><button id="mbHistNext" class="small-btn" type="button">Next ›</button></div>
- </section>
- <section class="section">
-  <div class="section-heading"><div><h2>Stock participation detail</h2><p id="mbStockNote"></p></div><button id="mbStockCSV" class="button" type="button">↓ Stock CSV</button></div>
-  <div class="mb-table-tools">
-   <div class="dash-field"><label class="field-title" for="mbStockFilter">Participation filter</label><select id="mbStockFilter"><option value="all">All stocks</option><option value="advance">Advancing</option><option value="decline">Declining</option><option value="above200">Above 200 DMA</option><option value="below200">At or below 200 DMA</option><option value="rsi70">RSI ≥70</option><option value="rsi30">RSI below 30</option><option value="missing">Incomplete indicators</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbStockSort">Sort stocks</label><select id="mbStockSort"><option value="symbol">Stock symbol</option><option value="high">Top daily gainers</option><option value="low">Top daily losers</option><option value="rsi">Highest RSI</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbStockSearch">Search stocks</label><input id="mbStockSearch" type="search" placeholder="Symbol or company"></div>
-  </div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Stock</th><th class="num">Close</th><th class="num">Daily move</th><th>20 DMA</th><th>50 DMA</th><th>200 DMA</th><th class="num">Daily RSI</th></tr></thead><tbody id="mbStockRows"></tbody></table></div>
-  <div class="mb-table-tools"><button id="mbStockPrev" class="small-btn" type="button">‹ Previous</button><span id="mbStockPage" class="section-foot"></span><button id="mbStockNext" class="small-btn" type="button">Next ›</button></div>
- </section>
- <section class="section">
-  <div class="section-heading"><div><h2>Signal outcomes by prior market regime</h2><p id="mbContextNote">Recorded entry signals within the selected current stock cohort and history window.</p></div><button id="mbContextLoad" class="button" type="button">↻ Load signal comparison</button></div>
-  <div class="mb-table-tools"><div class="dash-field"><label class="field-title" for="mbSignalHorizon">Post-signal evaluation</label><select id="mbSignalHorizon"><option value="1">1 session</option><option value="5" selected>5 sessions</option><option value="10">10 sessions</option><option value="20">20 sessions</option><option value="60">60 sessions</option></select></div><a href="#signals" class="small-btn">Open Signal Analytics</a><button id="mbContextCSV" class="button" type="button">↓ Signal regime CSV</button></div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Previous-session regime</th><th>Strategy / signal</th><th class="num">Completed / total</th><th class="num">Pending</th><th class="num">Needs review</th><th class="num">Mean return</th><th class="num">Positive return rate</th></tr></thead><tbody id="mbContextRows"></tbody></table></div>
-  <p class="section-foot">The prior session is used even for close-based signals, so the signal-day close is never used to classify its regime. Outcomes maturing after the selected as-of date are pending. This is an observational comparison, not a prediction.</p>
- </section>
- <details class="pullback-explanation"><summary>Definitions and data coverage</summary><p>Advance/decline is change versus the previous verified session; unchanged stocks are counted separately. Each 20/50/200 DMA percentage divides above-average stocks by that indicator’s eligible stocks. Equality is not above. Daily RSI uses Wilder’s 14-change method. Missing stock closes, unresolved market-session gaps, incomplete corporate-action filing coverage or unresolved action boundaries restart indicators; verified split/bonus factors maintain continuity. A/D ratio is unavailable for a zero decline denominator; an advance-only session is labelled separately. The A/D line accumulates advances minus declines and starts a new zero-based segment after inadequate coverage.</p><p>Bullish requires the benchmark above its 50 and 200 DMA and the selected stock cohort at or above the bullish threshold for both 50 and 200 DMA. Bearish requires the reverse and breadth at or below the complementary threshold. Otherwise the regime is mixed. If either breadth denominator falls below minimum coverage or benchmark averages are absent, the regime is insufficient data. This is a descriptive rule, not a backtested trading signal. All historical stock breadth and signal-context results use today’s constituent lists, not point-in-time membership. Historical stock universe and composition changes can introduce survivorship bias. Missing data is never a zero return.</p></details>
 </section>
 
 <section id="signalsPage" hidden aria-labelledby="sigTitle">
@@ -596,7 +613,7 @@
  </section>
  <section class="section">
   <div class="section-heading"><div><h2>Signal outcome journal</h2><p id="sigJournalNote">Latest recorded entry signals.</p></div><div class="dash-field"><label class="field-title" for="sigSort">Sort by</label><select id="sigSort"><option value="recent">Newest signal</option><option value="high">Best selected-horizon return</option><option value="low">Worst selected-horizon return</option><option value="symbol">Stock symbol</option></select></div></div>
-  <div class="table-wrap"><table class="dash-stock-table momentum-table sig-journal"><thead><tr><th>Stock</th><th>Signal / time</th><th>Timeframe</th><th class="num">Reference price</th><th class="num">1S</th><th class="num">5S</th><th class="num">10S</th><th class="num">20S</th><th class="num">60S</th><th>Status / evaluation date</th><th class="num">Latest verified move (≤60S)</th><th class="num">MFE</th><th class="num">MAE</th><th>Target / adverse hit</th><th class="num">Excess vs benchmark (pp)</th><th>Signal context</th></tr></thead><tbody id="sigJournalRows"></tbody></table></div>
+  <div class="table-wrap"><table class="dash-stock-table momentum-table sig-journal"><thead><tr><th class="stock-name-head">Stock</th><th>Signal / time</th><th>Timeframe</th><th class="num">Reference price</th><th class="num">1S</th><th class="num">5S</th><th class="num">10S</th><th class="num">20S</th><th class="num">60S</th><th>Status / evaluation date</th><th class="num">Latest verified move (≤60S)</th><th class="num">MFE</th><th class="num">MAE</th><th>Target / adverse hit</th><th class="num">Excess vs benchmark (pp)</th><th>Signal context</th></tr></thead><tbody id="sigJournalRows"></tbody></table></div>
   <div class="lab-actions"><button id="sigPrev" class="small-btn" type="button">‹ Previous</button><span id="sigPageInfo" class="section-foot"></span><button id="sigNext" class="small-btn" type="button">Next ›</button></div>
   <p class="section-foot">S = trading sessions after the signal date. A dash is never a zero return. MFE / MAE are maximum favorable / adverse moves from the signal reference using subsequent daily closes only. The signal day is excluded.</p>
  </section>
@@ -639,7 +656,7 @@
  <div id="alertProfileSummary"></div><p class="section-foot" id="alertServerTypes">Waiting for server alert types…</p><p class="section-foot" id="alertChartProfile">Waiting for Telegram format settings…</p>
  <details id="alertServerDetails"><summary>Edit server alert profile</summary><p class="section-foot">Edit the JSON, download it, then commit it as alert_config.json in the repository. Never enter tokens or passwords here.</p><textarea id="alertProfile" style="width:100%;min-height:220px;font:12px monospace" spellcheck="false" aria-label="Server alert profile JSON"></textarea><div class="history-controls"><button class="button" id="alertDownload" type="button">Download configuration</button><button class="small-btn" id="alertCopyConfig" type="button">Copy configuration</button><a class="small-btn" href="https://github.com/surajpjoshi/stockstory-test/edit/master/alert_config.json" target="_blank" rel="noopener">Edit GitHub configuration ↗</a><a class="small-btn" href="https://github.com/surajpjoshi/stockstory-test/settings/secrets/actions" target="_blank" rel="noopener">Configure GitHub secrets ↗</a></div><p id="alertProfileNote" class="section-foot"></p></details>
  </section>
- <section class="section"><div class="section-heading"><div><h2>Recent strategy alerts</h2><p id="alertAsOf">Awaiting published alert feed</p></div></div><div class="history-controls"><div class="dash-field"><label for="alertStrategy">Strategy</label><select id="alertStrategy"><option value="all">All strategies</option><option value="1">Monthly RSI above 70</option><option value="2">Monthly Momentum</option><option value="3">RSI Hourly Pullback</option><option value="4">Swing High Breakout</option></select></div><div class="dash-field"><label for="alertFrame">Timeframe</label><select id="alertFrame"><option value="all">All timeframes</option><option>hourly</option><option>daily</option><option>weekly</option><option>monthly</option><option>multiple</option></select></div><div class="dash-field"><label for="alertSearch">Stock search</label><input id="alertSearch" type="search" placeholder="Symbol or company"></div></div><fieldset class="alert-type-panel"><legend>Alert types</legend><div class="alert-type-head"><strong>Show on this device</strong><div class="alert-type-actions"><button class="small-btn" id="alertTypesAll" type="button">Select all</button><button class="small-btn" id="alertTypesNone" type="button">Deselect all</button><button class="small-btn" id="alertTypesDefault" type="button">Reset default</button></div></div><div class="alert-type-grid"><label for="alertType0"><input type="checkbox" id="alertType0">Monthly RSI crossover</label><label for="alertType1"><input type="checkbox" id="alertType1">RSI pullback buy signal</label><label for="alertType2"><input type="checkbox" id="alertType2">Paper buy</label><label for="alertType3"><input type="checkbox" id="alertType3">Paper sell / exit</label><label for="alertType4"><input type="checkbox" id="alertType4">Fresh breakout</label><label for="alertType5"><input type="checkbox" id="alertType5">High-volume breakout</label><label for="alertType6"><input type="checkbox" id="alertType6">Breakout retest</label><label for="alertType7"><input type="checkbox" id="alertType7">Multi-timeframe breakout</label><label for="alertType8"><input type="checkbox" id="alertType8">Failed breakout</label></div><div class="alert-type-count" id="alertTypeCount" aria-live="polite"></div><p class="section-foot">Saved for this browser and its pop-up notifications. Failed breakout is off by default. Paper sell alerts are separate, even if the reason is a failed breakout.</p><div class="alert-type-actions" style="margin-top:9px"><button class="small-btn" type="button" id="alertUseServerTypes">Use selection for Telegram &amp; email</button></div></fieldset><p class="warning" id="alertWarning" hidden></p><div class="table-wrap"><table class="dash-stock-table"><thead><tr><th>Time (IST)</th><th>Strategy</th><th>Stock</th><th>Signal</th><th>Timeframe</th><th>Price</th><th>Details</th></tr></thead><tbody id="alertRows"></tbody></table></div><p class="section-foot">Signals and entries/exits are simulated research events, not real orders. Incomplete candle coverage can suppress alerts.</p></section>
+ <section class="section"><div class="section-heading"><div><h2>Recent strategy alerts</h2><p id="alertAsOf">Awaiting published alert feed</p></div></div><div class="history-controls"><div class="dash-field"><label for="alertStrategy">Strategy</label><select id="alertStrategy"><option value="all">All strategies</option><option value="1">Monthly RSI above 70</option><option value="2">Monthly Momentum</option><option value="3">RSI Hourly Pullback</option><option value="4">Swing High Breakout</option></select></div><div class="dash-field"><label for="alertFrame">Timeframe</label><select id="alertFrame"><option value="all">All timeframes</option><option>hourly</option><option>daily</option><option>weekly</option><option>monthly</option><option>multiple</option></select></div><div class="dash-field"><label for="alertSearch">Stock search</label><input id="alertSearch" type="search" placeholder="Symbol or company"></div></div><fieldset class="alert-type-panel"><legend>Alert types</legend><div class="alert-type-head"><strong>Show on this device</strong><div class="alert-type-actions"><button class="small-btn" id="alertTypesAll" type="button">Select all</button><button class="small-btn" id="alertTypesNone" type="button">Deselect all</button><button class="small-btn" id="alertTypesDefault" type="button">Reset default</button></div></div><div class="alert-type-grid"><label for="alertType0"><input type="checkbox" id="alertType0">Monthly RSI crossover</label><label for="alertType1"><input type="checkbox" id="alertType1">RSI pullback buy signal</label><label for="alertType2"><input type="checkbox" id="alertType2">Paper buy</label><label for="alertType3"><input type="checkbox" id="alertType3">Paper sell / exit</label><label for="alertType4"><input type="checkbox" id="alertType4">Fresh breakout</label><label for="alertType5"><input type="checkbox" id="alertType5">High-volume breakout</label><label for="alertType6"><input type="checkbox" id="alertType6">Breakout retest</label><label for="alertType7"><input type="checkbox" id="alertType7">Multi-timeframe breakout</label><label for="alertType8"><input type="checkbox" id="alertType8">Failed breakout</label></div><div class="alert-type-count" id="alertTypeCount" aria-live="polite"></div><p class="section-foot">Saved for this browser and its pop-up notifications. Failed breakout is off by default. Paper sell alerts are separate, even if the reason is a failed breakout.</p><div class="alert-type-actions" style="margin-top:9px"><button class="small-btn" type="button" id="alertUseServerTypes">Use selection for Telegram &amp; email</button></div></fieldset><p class="warning" id="alertWarning" hidden></p><div class="table-wrap"><table class="dash-stock-table recent-alert-table"><thead><tr><th>Time (IST)</th><th>Strategy</th><th class="stock-name-head">Stock</th><th>Signal</th><th>Timeframe</th><th>Price</th><th>Details</th></tr></thead><tbody id="alertRows"></tbody></table></div><p class="section-foot">Signals and entries/exits are simulated research events, not real orders. Incomplete candle coverage can suppress alerts.</p></section>
  </section>
 
 <section id="healthPage" hidden aria-labelledby="healthTitle">
@@ -946,6 +963,7 @@ function createEngine(snapshot,history){
    const ranked=strength(groups,r,"high",groupLimit);
    const b50=groupResult(benchmark50,r),b500=groupResult(benchmark500,r);
    const leaders=ranked.rows.map(g=>{
+     if(stockLimit===0)return {group:g,relative50:b50?g.change-b50.change:null,stocks:[]};
      const stocks=stockRanking(g,r),top=rankRows(stocks.priced,"high",stockLimit).rows;
      const technical=stockIndicators(g,r.end,top);
      return {group:g,relative50:b50?g.change-b50.change:null,stocks:technical.rows,priced:stocks.priced.length,total:stocks.total};
@@ -2380,7 +2398,7 @@ const colorAt=i=>i<palette.length?palette[i]:"hsl("+Math.round((i*137.507)%360)+
 let stateReady=false,lastSignature="";
 let activeView="dashboard",dashboardData=null,dashBackStack=[];
 // Persist the last-used filters on this browser, not in the NSE snapshots.
-const viewSelects=["category","period","stockLimit","stockMode","strengthLimit","strengthMode","dashScope","dashPeriod","dashGroupLimit","dashStockLimit","dashRS","indicatorSort","indicatorDirection"];
+const viewSelects=["category","period","stockLimit","stockMode","strengthLimit","strengthMode","dashScope","dashPeriod","dashGroupLimit","indicatorSort","indicatorDirection"];
 const viewSearches=["search","indicatorSearch"];
 function readPrefs(key,session=false){try{const p=JSON.parse((session?sessionStorage:localStorage).getItem(key)||"null");return p&&typeof p==="object"&&!Array.isArray(p)?p:null}catch(e){return null}}
 function readView(){return readPrefs(storage.view)||readPrefs(storage.view,true)||{}}
@@ -2693,15 +2711,17 @@ function alertInit(){
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="screener"?"screener":h==="research"?"research":h==="breadth"?"breadth":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="screener"?"screener":h==="research"?"research":h==="breadth"?"dashboard":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"].includes(view)?view:"dashboard";
+ if(view==="breadth")view="dashboard"; // Migrate existing saved views and bookmarks.
+ activeView=["dashboard","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"]){
+ for(const v of ["dashboard","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
+ $("breadthPage").hidden=activeView!=="dashboard";
  suiteSelect(activeView);
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
  $("performancePeriodFilter").hidden=activeView!=="performance";$("performanceStockFilter").hidden=activeView!=="performance";
@@ -2711,9 +2731,8 @@ function setView(view,updateHash=false){
 }
 function render(){
  selected=currentSelection();groupNote();
- if(activeView==="dashboard")renderDashboard();
+ if(activeView==="dashboard"){renderDashboard();if(!mbWindowResult)mbRender();else{mbDrawTrends();mbDrawRotation();mbContextRender()}}
  else if(activeView==="screener")scRender();
- else if(activeView==="breadth")mbRender();
  else if(activeView==="research")rwRender();
  else if(activeView==="history")renderHistory();
  else if(activeView==="strategy")renderStrategy();
@@ -2754,11 +2773,11 @@ function dashboardDateStep(direction){
  $("dashEnd").value=target;renderDashboard();persistView();
 }
 function renderDashboard(){
- const universe=groupsFor($("dashScope").value),groupLimit=Number($("dashGroupLimit").value)||5,stockLimit=Number($("dashStockLimit").value)||5,rsIndex=Number($("dashRS").value)||0,rsLabel=E.INDICATOR_PERIODS[rsIndex];
+ const universe=groupsFor($("dashScope").value),groupLimit=Number($("dashGroupLimit").value)||5;
  const period=$("dashPeriod").value,periodLabel=period==="1W"?"Weekly":period;
- dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,stockLimit,period,$("dashFrom").value);
+ dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,0,period,$("dashFrom").value);
  const {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500}=dashboardData;
- const list=$("dashGroupRows"),stockCards=$("dashStockCards"),error=$("dashWarning");list.replaceChildren();stockCards.replaceChildren();
+ const list=$("dashGroupRows"),error=$("dashWarning");list.replaceChildren();
  $("dashPrev").disabled=!dashboardTarget(-1);$("dashNext").disabled=!dashboardTarget(1);$("dashLatest").disabled=$("dashEnd").value===engine.latest;
  $("dashRange").textContent=r.error?"No valid "+periodLabel+" window":dateLabel(r.base)+" → "+dateLabel(r.end)+" · "+(r.dates.length-1)+" trading intervals";
  const message=r.error||(!universe.length?"No groups available. Add a custom sector or stocks in Data Management.":r.stockGap?"Some stock archives are incomplete. Missing closing prices and technical values are not filled.":"");
@@ -2766,7 +2785,6 @@ function renderDashboard(){
  const name=$("dashScope").options[$("dashScope").selectedIndex]?.text||"Selected universe";
  $("dashLeadersTitle").textContent=($("dashScope").value==="Sectoral"?"Leading sectors":"Leading groups")+" · "+periodLabel;
  $("dashLeadersSub").textContent=name+" · highest "+periodLabel+" return first";
- $("dashStockSub").textContent="Ranked by "+periodLabel+" return, with RS and RSI as of "+(r.error?"the selected closing date":dateLabel(r.end))+".";
  $("dashCoverage").textContent=ranked?ranked.priced.length+" of "+ranked.total+" groups priced":"No valid comparison";
  dashCard("dashNifty50","Nifty 50 · "+periodLabel,percent(b50?.change),"Official index close",sign(b50?.change));
  dashCard("dashNifty500","Nifty 500 · "+periodLabel,percent(b500?.change),"Official index close",sign(b500?.change));
@@ -2775,31 +2793,15 @@ function renderDashboard(){
  const positive=ranked?.priced.filter(g=>g.change>0).length;
  dashCard("dashBreadth","Groups advancing",ranked?positive+" / "+ranked.priced.length:"—",ranked?"Positive "+periodLabel+" returns among priced groups":"No valid comparison");
  suiteDashboard(r,universe);
- if(!leaders.length){list.append(node("div","empty",r.error?r.error:"No priced groups in this universe."));stockCards.append(node("div","empty","No stock leaders to show."));return}
+ if(!leaders.length){list.append(node("div","empty",r.error?r.error:"No priced groups in this universe."));return}
  const hh=node("div","dash-group-row dash-group-head");hh.append(node("div","","#"),node("div","","Group"),node("div","dash-bar-cell","Return"),node("div","dash-num",periodLabel+" %"),node("div","dash-num","vs Nifty 50"));list.append(hh);
  const lo=Math.min(0,...leaders.map(x=>x.group.change)),hi=Math.max(0,...leaders.map(x=>x.group.change)),span=hi-lo||1,zero=100*(0-lo)/span;
  leaders.forEach((entry,i)=>{
    const g=entry.group,groupRow=node("div","dash-group-row"),name=node("div","dash-group-name"),barCell=node("div","dash-bar-cell"),track=node("div","strength-track"),bar=node("span","strength-fill"+(g.change<0?" down":"")),axis=node("span","zero");
    const value=100*(g.change-lo)/span;axis.style.left=zero+"%";bar.style.left=Math.min(zero,value)+"%";bar.style.width=Math.abs(zero-value)+"%";if(g.change===0)bar.style.width="0";
-   track.append(axis,bar);barCell.append(track);name.append(dashButton(g.label,()=>drillGroup(g,"performance",r),"dash-group-link"));
+   track.append(axis,bar);barCell.append(track);name.append(dashButton(g.label,()=>drillGroup(g,"performance",r),"dash-group-link"),dashButton("RS & RSI ↗",()=>drillGroup(g,"technical",r),"dash-group-technical"));
    groupRow.append(node("span","dash-rank",i+1),name,barCell,node("span","dash-num "+sign(g.change),percent(g.change)),node("span","dash-num "+sign(entry.relative50),percent(entry.relative50," pp")));list.append(groupRow);
-   const card=node("section","section dash-stock-card"),head=node("div","section-heading"),titleBox=node("div"),title=node("div","dash-stock-title"),tools=node("div","section-tools");
-   title.append(node("h3","",g.label),node("span","dash-return "+sign(g.change),percent(g.change)));
-   titleBox.append(title,node("p","",entry.stocks.length+" leading stocks · "+entry.priced+"/"+entry.total+" members priced"+(g.kind==="custom"?" · equal-weighted group":"")));
-   tools.append(dashButton("Performance ↗",()=>drillGroup(g,"performance",r)),dashButton("RS & RSI ↗",()=>drillGroup(g,"technical",r)));
-   head.append(titleBox,tools);card.append(head);
-   const wrap=node("div","table-wrap"),table=node("table","dash-stock-table"),thead=node("thead"),tr=node("tr"),tbody=node("tbody");
-   for(const heading of ["Stock",periodLabel+" return","RS "+rsLabel+" vs Nifty 50","RS "+rsLabel+" vs Nifty 500","RS "+rsLabel+" vs group","Daily RSI","Weekly RSI","Monthly RSI"])tr.append(node("th","",heading));
-   thead.append(tr);
-   for(const stock of entry.stocks){
-     const row=node("tr"),label=node("td");label.append(...chartinkStockPair(stock));label.title=stock.company||stock.label;
-     row.append(label,node("td","num "+sign(stock.change),percent(stock.change)));
-     for(const index of [rsIndex,3+rsIndex,6+rsIndex]){const v=stock.relative[index];row.append(node("td","num return-col "+sign(v),percent(v," pp")))}
-     for(const metric of stock.rsi){const td=node("td","num"),v=metric.value;td.append(node("span",Number.isFinite(v)?"rsi-pill "+indicatorClass(v):"rsi-none",Number.isFinite(v)?v.toFixed(2):"—"));td.title=metric.bars+" consecutive closing periods";row.append(td)}
-     tbody.append(row)
-   }
-   if(!entry.stocks.length){const row=node("tr"),td=node("td","empty","No members have both comparison closing prices.");td.colSpan=8;row.append(td);tbody.append(row)}
-   table.append(thead,tbody);wrap.append(table);card.append(wrap);stockCards.append(card);
+
  });
 }
 // Historical Ranking & Leadership — stocks or index groups, independent of the chart.
@@ -2985,7 +2987,7 @@ function renderStrategyTable(){
  if(!rows.length)historyEmpty(body,7,d?.error||(!d?.qualified?"No stocks have a valid Monthly RSI for this closing date.":!above.length?"No stocks have Monthly RSI above 70.":"No stocks match the selected crossover filter or search."));
  const rsiText=x=>Number.isFinite(x)?x.toFixed(2):"—";
  for(const row of rows){
-   const tr=node("tr"),stock=node("td"),status=node("td");
+   const tr=node("tr"),stock=node("td","stock-name-cell"),status=node("td");
    stock.append(...chartinkStockPair(row));
    status.append(node("span","strategy-status"+(!row.crossDate?" unknown":""),row.crossedToday?"New crossover":row.crossDate?"Above 70":"Date unavailable"));
    tr.append(stock,node("td","num pos",rsiText(row.monthlyRSI)),node("td","num",rsiText(row.previousRSI)),node("td","strategy-date",row.crossDate?dateLabel(row.crossDate):"—"),node("td","num",rsiText(row.crossRSI)),node("td","num",row.sessionsAbove??"—"),status);body.append(tr);
@@ -3024,7 +3026,7 @@ const numMoney=v=>Number.isFinite(v)?money.format(v):"—";
 const momStatus=s=>({complete:"Complete",partial:"Partial",blocked:"Blocked",pending:"Pending",unavailable:"Unavailable"}[s]||"Unavailable");
 const momVariant=v=>v==="filtered"?"With 200 DMA":"Basic";
 const momCell=(v,cls="")=>node("td",cls,v??"—");
-function momStockCell(r){const td=node("td");td.append(...chartinkStockPair({label:r.symbol,company:r.company}));return td}
+function momStockCell(r){const td=node("td","stock-name-cell");td.append(...chartinkStockPair({label:r.symbol,company:r.company}));return td}
 function momStatusCell(s){return momCell(momStatus(s),"momentum-status "+(s==="complete"?"good":s==="blocked"||s==="unavailable"?"bad":""))}
 function renderMomentum(){
  updateMomentumYears();updateMomentumMonths();
@@ -3599,7 +3601,7 @@ async function mbLoadContext(){
  if(mbFeedBusy)return;mbFeedBusy=true;mbFeedError="";$("mbContextLoad").disabled=true;mbContextRender();
  try{const res=await fetch("./data/alert_feed.json",{cache:"no-store"});if(!res.ok)throw Error("Unavailable");const feed=await res.json();if(feed.schema!==1||!Array.isArray(feed.events))throw Error("Invalid");mbFeed=feed}
  catch(e){mbFeedError="Signal archive unavailable; try again after successful website publication."}
- finally{mbFeedBusy=false;$("mbContextLoad").disabled=false;if(activeView==="breadth")mbContextRender()}
+ finally{mbFeedBusy=false;$("mbContextLoad").disabled=false;if(activeView==="dashboard")mbContextRender()}
 }
 function mbRender(){
  const universe=$("mbUniverse").value,group=engine.indexMap.get(universe),bench=$("mbBenchmark").value==="Nifty 500"?engine.benchmark500:engine.benchmark50,opts={threshold:Number($("mbThreshold").value),minCoverage:Number($("mbCoverage").value)},w=engine.historyWindow($("mbWindow").value,$("mbEnd").value);
@@ -3647,7 +3649,7 @@ function mbInit(){
  $("mbExport").onclick=mbExportHistory;$("mbRotationCSV").onclick=mbExportRotation;$("mbStockCSV").onclick=mbExportStocks;$("mbContextCSV").onclick=mbExportContext;
  $("mbRotationChart").addEventListener("pointermove",e=>{const rect=$("mbRotationChart").getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;let best=null,d=100;for(const p of mbPlotPoints){const dist=(p.x-x)**2+(p.y-y)**2;if(dist<d){d=dist;best=p.row}}$("mbRotationHover").textContent=best?best.label+" · "+best.quadrant+" · RS "+percent(best.rs," pp")+" · change "+percent(best.delta," pp"):"Hover over a point to identify its index."});
  $("mbRotationChart").addEventListener("pointerleave",()=>{$("mbRotationHover").textContent="Hover over a point to identify its index."});
- window.addEventListener("resize",()=>{if(activeView==="breadth"){mbDrawTrends();mbDrawRotation()}});
+ window.addEventListener("resize",()=>{if(activeView==="dashboard"){mbDrawTrends();mbDrawRotation()}});
 }
 
 // Signal Analytics: persistent server-published event archive, read-only browser analysis.
@@ -4254,7 +4256,7 @@ function rwInit(){
 }
 
 /* Consolidated navigation, dashboard and master screener. */
-const suiteModules={dashboard:["dashboard"],performance:["performance","breadth","history"],screener:["screener","technical","analysis"],strategy:["strategy"],portfolio:["portfolio","research"],alerts:["alerts","signals"],health:["health"]};
+const suiteModules={dashboard:["dashboard"],performance:["performance","history"],screener:["screener","technical","analysis"],strategy:["strategy"],portfolio:["portfolio","research"],alerts:["alerts","signals"],health:["health"]};
 const suitePeriods=["1D","1W","1M","3M","6M","YTD","1Y","Custom"];
 function suiteSelect(view){
  const key=Object.keys(suiteModules).find(k=>suiteModules[k].includes(view))||"dashboard";
@@ -4399,9 +4401,10 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
- window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
- for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
+ for(const v of ["dashboard","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v);if(location.hash==="#breadth")$("breadthPage").scrollIntoView?.({block:"start"})});
+ $("dashRotationLink").onclick=e=>{e.preventDefault();location.hash="#breadth";$("breadthPage").scrollIntoView?.({block:"start"})};
+ for(const id of ["dashScope","dashGroupLimit"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd","dashFrom"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
  $("dashPrev").onclick=()=>dashboardDateStep(-1);$("dashNext").onclick=()=>dashboardDateStep(1);$("dashLatest").onclick=()=>{dashBackStack=[];$("dashEnd").value=engine.latest;renderDashboard();persistView()};
  $("technicalEnd").addEventListener("change",()=>{renderIndicators();persistView()});$("technicalLatest").onclick=()=>{$("technicalEnd").value=engine.latest;renderIndicators();persistView()};
@@ -4431,6 +4434,7 @@ function init(){
  saRestore();for(const id of ["saUniverse","saPeriod"])$(id).addEventListener("change",renderStockAnalysis);$("saStock").addEventListener("change",()=>{saSelectedBy[$("saUniverse").value+"|"+$("saPeriod").value]=$("saStock").value;renderStockAnalysis()});$("saStop").addEventListener("change",()=>{const v=Number($("saStop").value);if(Number.isFinite(v)&&v>=.1&&v<=99)saStop=v;$("saStop").value=String(saStop);renderStockAnalysis()});$("saExport").onclick=exportSA;
  pwaInit();alertInit();stateReady=true;suiteInit();
  setView(viewForHash());
+ if(location.hash==="#breadth")requestAnimationFrame(()=>$("breadthPage").scrollIntoView?.({block:"start"}));
 }
 init();
 })();
