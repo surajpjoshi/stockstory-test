@@ -286,3 +286,115 @@ The refresh uses the existing Upstox token and fetches only the deduplicated uni
 
 ## v2.1 — Google Apps Script scheduler
 Five independently selectable workflow entrypoints share one serialized coordinator to avoid divergent data commits. Normal hourly runs collect candles, derive strategy signals, compute stock analysis and publish; daily runs additionally update NSE archives and momentum portfolios. See [Apps Script setup](apps-script/SETUP.md) and [Code.gs](apps-script/Code.gs). The existing schedule remains active until `APPS_SCRIPT_PRIMARY=true` is configured after verifying the external scheduler. Source freshness and run-stage outcomes are published as `data/update_status.json`. A successful deployment does not imply all market data is fresh; partial status and timestamps explicitly indicate missing data.
+
+## Stock Story v4.0 — Research Workbench (Steps 7–27)
+
+Open **Research Workbench** from the main navigation. Existing tabs, data files,
+production strategy settings, scheduled jobs and all NSE/Upstox/Telegram/email
+credentials remain unchanged. This is research and simulated paper trading, not
+order execution.
+
+### Backtest and validation
+- Recorded signals: all four existing strategies as delivered to the persistent
+  archive; the effective date is the latest IST date of the signal, observation,
+  and first archival appearance. Backtests start at the NEXT verified session's
+  close. This cannot recover historical signals that were never archived.
+- Two independent reconstructed EOD research rules: 20-session closing high
+  with a 50 DMA trend condition, and evolving monthly RSI cross. These are
+  distinct from the original multi-timeframe OHLC strategy and monthly-candle
+  rules; daily closes cannot reconstruct historical hourly signals.
+- Exact original strategy portfolio replays remain in Portfolio Lab. Research
+  Workbench tests a common next-close execution/exit model instead of replacing
+  original replays or production paper records.
+- Adjustable capital, slots, risk budget, notional sector cap, stop, target,
+  trailing stop, activation, maximum holding period, estimated all-in fees and
+  slippage per side. Closing signals trigger execution at the next verified
+  close; not intraday touches. Quantity is integer shares sized at the modeled
+  fill using a prior-equity notional budget. Sector exposure is a deterministic
+  first alphabetical sectoral membership bucket, not economic sector
+  classification. Gaps may exceed stop/risk estimates. Missing individual marks,
+  sessions, filing coverage or capital-action quantity changes freeze affected
+  positions rather than inventing fills. No taxes are guessed; enter an all-in
+  estimated per-side percentage for costs.
+- Uniform side-by-side comparisons: all, bullish, mixed, bearish and unknown
+  prior-session regimes; independent portfolios by strategy. Default regime
+  thresholds 60/40 and coverage 80%. Current membership is used for regime
+  breadth. Optional **observed NSE change history** reconstructs membership
+  backwards from a verified CSV baseline using observed additions/removals,
+  conservatively excluding membership changes until after the observation day.
+  This is not an authoritative effective-date constituent history; unavailable
+  before the retained audit baseline. Current-cohort mode is survivorship-biased.
+- Chronological three-fold rolling parameter comparison: grid stops 3/5/8% and
+  targets 6/10/15%; choose only on the training period (five closed trades,
+  complete marks, no open/review positions). Independent later test portfolio.
+  If no usable training sample, no selected parameters. Optimization is not a
+  recommendation or guarantee; multiple testing and limited data matter.
+- Daily equity line, monthly returns, cash, closed/open trades, risk metrics,
+  net P&L, fees, EOD MFE/MAE, sector exposure and open-position paired Pearson
+  correlations (last 60 sessions, minimum 20). CSV exports. The comparison
+  portfolios are independently funded; only the selected combined simulation
+  shares one cash/position ledger. It is a replay, not a new permanent paper
+  execution service. Prior paper-trade histories remain untouched.
+
+### Research tools
+- Leadership score (100 possible) uses RS vs Nifty 50, 3M top-20 consistency,
+  D/W/M RSI, 20/50/200 DMA trend, relative volume and sector RS. No complete
+  score unless all weights are available. Score weights are descriptive and
+  have not been validated as a predictive model.
+- Closing 20-session high, 252-session closing high, available-history closing
+  high (NOT actual all-time high), 21/34 EMA crossover, Stage 2 proxy, return
+  volatility contraction proxy, confirmed closing-low RSI divergence, closing
+  base breakout, 20-session signed volume change (OBV delta). True OHLC inside
+  bars and intraday highs are not inferred from closing-only data; use available
+  breakout and stock-analysis candle coverage. No volume/delivery assumptions.
+- Relative rotation history for sectors or a chosen stock, with RS and change
+  in RS over selected comparison windows. Not a proprietary normalized RRG.
+- Rule-based stock report, current Chartink link, existing corporate-action
+  audit, optional imported fundamental and announcement rows with dates and
+  source labels. Imports are local, user-supplied, not independently verified.
+  Use the JSON example in the UI; automatic full announcements, fundamental
+  provider and delivery data are not configured. A period date is not a verified
+  publication timestamp and these imports cannot be used as causal backtest
+  features.
+
+### Automation and infrastructure
+- `research_report.js` creates `data/research_report.json` atomically as part
+  of website publication, with daily/WTD/MTD and previous completed week/month
+  summaries, observed entry counts, and next-session 3M leadership watchlist
+  for Nifty 200/500 where verification permits. No new NSE calls. Failed research
+  report generation does not block the existing market data publication; displayed
+  reports show their actual snapshot/generation time.
+- Existing daily email and Telegram chart alerts continue. Optional
+  `periodic_email: true` in the server alert profile adds deduplicated previous
+  calendar-week/month emails at the first subsequent verified EOD update, not
+  at a guaranteed Saturday time. Defaults off to avoid unexpected messages.
+  `notification_frames` and `strategy_notification_types` (object keyed by
+  strategy number, each an allowed type array) further narrow server alerts;
+  the original allowed global types / strategy list still apply, including the
+  existing failed-breakout suppression. Use Alerts profile export/commit.
+- Preferences backup/restore across devices covers named local filters and
+  personal lists; excludes credentials, imported financial data, alert dedup
+  state and paper-trade records. Does not constitute cloud sync. Import is an
+  explicit replacement of included keys, not a merge of personal lists.
+- Existing retry schedules, workflow status, API failure and source freshness
+  monitoring remain in Data Health. Git history provides version rollback for
+  source files/data snapshots; no external backup service or new credentials
+  needed. New research and realtime adapter unit checks gate publication.
+- `realtime_adapter.py` is a tested provider-neutral, price-only candle
+  aggregation contract for a future PRIVATE deployed streaming backend. It
+  accepts aware exchange timestamps and externally verified session/bucket
+  coverage, refuses unfinished buckets and invalidates disconnected or
+  out-of-order buckets. Volume is null unless reconciled by a genuine provider
+  OHLCV source. No Upstox network client or WebSocket credentials are exposed
+  in the static frontend. Before live integration, verify the current Upstox
+  authorized WebSocket protocol and subscription limits, select a private
+  backend, implement reconnect/resubscribe with official completed-candle
+  reconciliation, an exchange calendar/coverage receipt, secure secret storage,
+  and signed/read-only feed publication. No hosting or paid service provisioned.
+
+### Validation
+Run `node test_research.js`, `python -m unittest test_realtime_adapter.py`,
+`python -m unittest discover -p 'test_*.py'`, the standalone JS suites, and
+the generated HTML integration harness `node test_stockstory_ui.js` against
+the development snapshot. The harness' original exact price assertions are
+intentionally tied to its local snapshot and are not run on live market data.

@@ -348,13 +348,13 @@ function alertInit(){
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="breadth"?"breadth":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="research"?"research":h==="breadth"?"breadth":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","breadth","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"].includes(view)?view:"dashboard";
+ activeView=["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","breadth","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"]){
+ for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -367,6 +367,7 @@ function render(){
  selected=currentSelection();groupNote();
  if(activeView==="dashboard")renderDashboard();
  else if(activeView==="breadth")mbRender();
+ else if(activeView==="research")rwRender();
  else if(activeView==="history")renderHistory();
  else if(activeView==="strategy")renderStrategy();
  else if(activeView==="analysis")renderStockAnalysis();
@@ -1728,6 +1729,7 @@ function healthInit(){
  $("healthGapCsv").onclick=()=>{if(healthModel)momentumDownload([["Source","Stock or index","Symbol","As of","Reason"],...healthModel.gaps.map(r=>[r.source,r.name,r.symbol,r.asOf,r.reason])],"Stock-Story-Coverage-Gaps.csv")};
 }
 
+/* __RESEARCH_UI__ */
 function init(){
  healthInit();
  const latest=engine.latest;$("latestDate").textContent="Latest NSE close: "+(latest?dateLabel(latest):"not available");$("updatedAt").textContent="Price snapshot updated: "+(prices.generated_at&&Number.isFinite(Date.parse(prices.generated_at))?ist.format(new Date(prices.generated_at))+" IST":"—");
@@ -1765,7 +1767,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","breadth","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
@@ -1781,7 +1783,7 @@ function init(){
  $("histSession").addEventListener("change",()=>{renderHistoryDay();saveHistoryPrefs()});
  $("histPrevPage").onclick=()=>{historyPage--;renderHistoryTables();saveHistoryPrefs()};$("histNextPage").onclick=()=>{historyPage++;renderHistoryTables();saveHistoryPrefs()};
  $("histCsv").onclick=exportHistory;
- restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();sigInit();mbInit();
+ restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();sigInit();mbInit();rwInit();
  $("pullbackApply").onclick=applyPullbackSettings;$("pbPortfolioCsv").onclick=exportPBPortfolio;for(const id of ["pullbackExitMode","pullbackTrailActivation","pullbackTrailHourlyExit"])$(id).addEventListener("change",pbSyncControls);$("pbCompareCsv").onclick=exportPBComparison;$("pullbackAnalysisCsv").onclick=exportPullbackAnalysis;$("pullbackFee").addEventListener("change",()=>{const v=Number($("pullbackFee").value);if($("pullbackFee").value.trim()&&Number.isFinite(v)&&v>=0&&v<=10)pbFee=v;else $("pullbackFee").value=String(pbFee);renderPullback()});for(const id of pullbackSelects)$(id).addEventListener("change",renderPullback);$("pullbackSearch").addEventListener("input",renderPullback);
  $("pullbackCsv").onclick=exportPullback;$("pullbackReportCsv").onclick=exportPullbackMonthly;$("pullbackTradesCsv").onclick=exportPullbackTrades;
  for(const id of ["momentumMode","momentumUniverse","momentumVariant","momentumYear"])$(id).addEventListener("change",()=>{momentumPreview=false;renderMomentum()});

@@ -459,5 +459,24 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  reopen("#breadth",JSON.stringify(mbFixture),new Map(),mbPrefs);assert.equal(ids.mbUniverse.value,mbGroup.key);assert.equal(ids.mbThreshold.value,"65");assert.equal(ids.mbCoverage.value,"70");assert.equal(ids.mbRotationPeriod.value,"3M");assert.equal(ids.mbQuadrant.value,"Leading");assert.equal(ids.mbStockSearch.value,"TCS");assert.equal(ids.mbSignalHorizon.value,"10");
  ids.dashboardTab.click();assert(!ids.dashboardPage.hidden&&ids.breadthPage.hidden);console.log("Market Breadth UI passed: historical charts, denominators, rotation, RSI, Chartink, lazy signal context, CSV and persisted filters.");
 
+ // Workbench uses a test-only verified window, never overwrites live data.
+ const rwGroup=mbTestEngine.benchmark500,rwAssets=mbTestEngine.members(rwGroup),rwAsset=rwAssets.find(a=>mbFixture.stocks[a.key]),rwDay=mbDates.at(-12);
+ for(const [i,a] of rwAssets.entries())if(mbFixture.stocks[a.key])mbFixture.stocks[a.key].closes=mbDates.map((_,j)=>100+j*(i%5===0?-.1:.2));
+ const rwFeed={schema:1,signalAnalytics:{schema:1,startedAt:rwDay+"T09:00:00+05:30",events:[{id:"research-one",strategy:4,kind:"BREAKOUT",stockKey:rwAsset.key,symbol:rwAsset.label,time:rwDay+"T10:00:00+05:30",price:100,firstSeenAt:rwDay+"T11:00:00+05:30"}]}};
+ context.fetch=async path=>({ok:true,json:async()=>path.includes("research_report")?{schema:1,asOf:mbDates.at(-1),generatedAt:rwDay,rows:[{label:"Daily",from:rwDay,to:rwDay,nifty50:1,nifty500:2,entries:1,coverage:"Test"}]}:rwFeed});
+ const rwPrefs=new Map(),rwContext=reopen("#research",JSON.stringify(mbFixture),new Map(),rwPrefs);
+ assert(!ids.researchPage.hidden&&ids.breadthPage.hidden);change("rwFrom",rwDay);change("rwcapital","200000");change("rwhold","2");ids.rwRun.click();await new Promise(resolve=>setImmediate(resolve));
+ assert(ids.rwStatus.textContent.includes("1 matching signals"),ids.rwStatus.textContent);assert(ids.rwJournalRows.textContent.includes(rwAsset.label));assert(ids.rwCompareRows.children.length>=6);
+ ids.rwTradesCsv.click();assert((await downloadBlob.text()).includes(rwAsset.label));
+ change("rwMode","screen");ids.rwScreenRun.click();assert(ids.rwScreenRows.children.length===20);assert(ids.rwScreenNote.textContent.includes("complete scores"));
+ change("rwSearch",rwAsset.label,"input");assert(ids.rwScreenRows.textContent.includes(rwAsset.label));ids.rwScreenCsv.click();assert((await downloadBlob.text()).includes("Input coverage"));
+ change("rwMode","rotation");ids.rwRotationRun.click();assert(ids.rwRotationRows.children.length>0);
+ change("rwMode","research");ids.rwStockRun.click();assert(ids.rwReportBody.textContent.includes("Analysis date"));
+ ids.rwImportData.value='{"fundamentals":[],"events":[]}';ids.rwDataApply.click();assert(ids.rwDataNote.textContent.includes("Saved"));
+ change("rwMode","reports");ids.rwReportLoad.click();await new Promise(resolve=>setImmediate(resolve));assert(ids.rwPublishedRows.textContent.includes("Daily"));ids.rwBackup.click();const backup=JSON.parse(await downloadBlob.text());assert(backup.preferences["stockstory.research.settings.v1"]);assert(!Object.keys(backup.preferences).some(k=>k.includes("token")));
+ ids.rwBackupInput.value=JSON.stringify(backup);ids.rwBackupPreview.click();assert(!ids.rwBackupApply.disabled);
+ reopen("#research",JSON.stringify(mbFixture),new Map(),rwPrefs);assert.equal(ids.rwMode.value,"reports");assert.equal(ids.rwcapital.value,"200000");assert.equal(ids.rwSearch.value,rwAsset.label);ids.dashboardTab.click();assert(ids.researchPage.hidden&&!ids.dashboardPage.hidden);
+ console.log("Research Workbench UI passed: independent simulation, comparisons, leadership screens, filter persistence, stock report, imports, rotation trail, periodic reports and portable settings.");
+
 
 })().catch(e=>{console.error(e);process.exitCode=1});

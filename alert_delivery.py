@@ -20,7 +20,12 @@ def event_type(event):
 def enabled_event(event,cfg):
     types=cfg.get("notification_types",DEFAULT_ALERT_TYPES)
     if not isinstance(types,list):types=DEFAULT_ALERT_TYPES
-    return event.get("strategy") in cfg.get("strategies",[]) and event_type(event) in types
+    frames=cfg.get("notification_frames")
+    per_strategy=cfg.get("strategy_notification_types",{})
+    specific=per_strategy.get(str(event.get("strategy"))) if isinstance(per_strategy,dict) else None
+    return (event.get("strategy") in cfg.get("strategies",[]) and event_type(event) in types
+            and (not isinstance(frames,list) or event.get("frame") in frames)
+            and (not isinstance(specific,list) or event_type(event) in specific))
 def read(p, default):
     return json.loads(p.read_text()) if p.exists() else default
 def write(p,v):
@@ -65,7 +70,7 @@ def prepare(now,mode,configured):
     # A prior reservation may have been delivered before a runner crashed. Never resend it automatically.
     for v in records.values():
         if v["status"]=="reserved":v["status"]="uncertain"
-    state["records"]=records={k:v for k,v in records.items() if v["updated"]>= (now-timedelta(days=60 if v.get("tracked_event") or k.startswith("telegram:outcome:") else 14)).isoformat()}
+    state["records"]=records={k:v for k,v in records.items() if v["updated"]>= (now-timedelta(days=95 if k.startswith("email:periodic:") else 60 if v.get("tracked_event") or k.startswith("telegram:outcome:") else 14)).isoformat()}
     out=[]
     photo_limit=max(0,min(30,int(cfg.get("telegram_photo_limit",10)))) if cfg.get("telegram_chart_cards",True) else 0
     photos=0
@@ -136,6 +141,21 @@ def prepare(now,mode,configured):
             if len(today)>200:lines.append(f"{len(today)-200} additional events on website.")
             lines += ["",SITE]
             reserve("email","daily:"+now.date().isoformat(),"Stock Story daily summary · "+now.date().isoformat(),"\n\n".join(lines))
+            # Optional period summary, first fresh close after calendar period
+            # completion. Existing daily/Telegram behavior is unchanged.
+            if cfg.get("periodic_email") is True:
+                report=read(Path("data/research_report.json"),{})
+                if report.get("asOf")==now.date().isoformat():
+                    for r in report.get("rows",[]):
+                        if r.get("label") not in ("Previous completed week","Previous completed month"):continue
+                        if not str(r.get("coverage","")).startswith("Verified index window"):continue
+                        period=r["label"]+" "+r["from"]+" to "+r["to"]
+                        def p(v):return f"{v:+.2f}%" if isinstance(v,(int,float)) else "unavailable"
+                        body=(f"Stock Story · {period}\nNifty 50: {p(r.get('nifty50'))}\nNifty 500: {p(r.get('nifty500'))}\n"
+                              f"Recorded entries: {r.get('entries')} · {r.get('coverage')}\n"
+                              "Entry-event count is not paper portfolio P&L. No live orders.\n"+SITE.replace("#alerts","#research"))
+                        reserve("email","periodic:"+r["label"]+":"+r["from"],"Stock Story · "+period,body)
+
     write(OUTBOX,out);write(STATE,state);publish_state(state,configured,cfg,now)
     print("Notification reservations:",len(out))
 def telegram(body):

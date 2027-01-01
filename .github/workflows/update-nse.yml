@@ -184,6 +184,10 @@ jobs:
         id: alert_feed
         continue-on-error: true
         run: node alert_report.js
+      - name: Generate periodic research reports
+        if: steps.alert_feed.outcome == 'success'
+        continue-on-error: true
+        run: node research_report.js
       - name: Reserve new notification deliveries
         id: alert_prepare
         if: steps.alert_feed.outcome == 'success'
@@ -201,13 +205,16 @@ jobs:
       - name: Website Publishing — regenerate pages
         run: python update_constituents.py --render-only
       - name: Validate generated snapshot and HTML
-        run: python validate_snapshot.py
+        run: |
+          python validate_snapshot.py
+          node test_research.js
+          python -m unittest test_realtime_adapter.py
       - name: Commit verified data and webpage
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/constituents.json index.html nse-monitor.html
-          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/breakout_report.json data/update_status.json data/alert_feed.json data/alert_state.json data/alert_delivery.json; do
+          for f in data/price_history.json data/momentum_market.json.gz data/momentum_paper.json data/momentum_report.json data/pullback_report.json data/stock_analysis_report.json data/breakout_report.json data/update_status.json data/alert_feed.json data/alert_state.json data/alert_delivery.json data/research_report.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if [ -d data/breakout_shards ]; then git add -A data/breakout_shards; fi
@@ -265,7 +272,7 @@ jobs:
           cp index.html nse-monitor.html alerts-sw.js alert_config.json manifest.webmanifest site/
           cp -r icons site/
           mkdir -p site/data
-          for f in data/alert_feed.json data/alert_delivery.json; do if [ -f "$f" ]; then cp "$f" site/data/; fi; done
+          for f in data/alert_feed.json data/alert_delivery.json data/research_report.json; do if [ -f "$f" ]; then cp "$f" site/data/; fi; done
           if [ -f data/breakout_report.json ]; then mkdir -p site/data; cp data/breakout_report.json site/data/; fi
           if [ -d data/breakout_shards ]; then mkdir -p site/data; cp -r data/breakout_shards site/data/; fi
           if [ -f data/update_status.json ]; then cp data/update_status.json site/; fi
