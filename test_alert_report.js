@@ -30,3 +30,16 @@ console.log("Rollover alert profile excludes historical holdings and emits fresh
 assert.equal(feed.signalAnalytics.events.length,1);assert.equal(feed.signalAnalytics.events[0].price,100);
 const longLater=build({...args,now:new Date("2027-02-01T16:50:00+05:30"),previous:feed});assert.equal(longLater.events.length,0);assert.equal(longLater.signalAnalytics.events.length,1);
 console.log("Alert feed retention remains seven days; signal archive persists independently.");
+
+// Synthetic event for an actual historically eligible ranked instrument.
+const B=require("./breakout_engine"),boDay=e.dates.at(-2),rtDay=e.latest,rtAt=tm(rtDay,"15:30"),boAt=tm(boDay,"15:30"),eligible=B.leaders(e,e.members(g),"3M",boDay).rows.find(a=>!(e.actions.byKey.get(a.key)||[]).length);
+assert(eligible,"test also requires at least one eligible leader");
+const boEvent={pivot:tm(e.dates.at(-4),"15:30"),level:100,time:boAt,price:102,volume:300,avg:100,lower:[3],entry:0,retest:rtAt,retestBar:{time:rtAt,low:100.3,close:101.25,volume:120,avg:100},fail:null};
+const boFrame={events:[boEvent],variants:{"3|0":[0]},entries:[],mark:{time:rtAt,price:101.25}};
+const retArgs={snapshot,history,breakout:{state:"ready",rows:{[eligible.key]:{symbol:eligible.label,company:eligible.company,frames:{daily:boFrame}}}},cfg:{strategies:[4],breakout_periods:["3M"],breakout_frames:["daily"]},now:new Date(tm(rtDay,"16:50"))};
+let rtFeed=build(retArgs),ret=rtFeed.events.find(x=>x.kind==="RETEST");
+assert(ret&&ret.price===101.25&&ret.retestLow===100.3&&ret.breakoutPrice===102&&ret.retestVolumeRatio===1.2&&ret.details.includes("Confirmed retest"));
+assert.equal(rtFeed.events.filter(x=>x.kind==="RETEST").length,1);assert.equal(ret.id,build(retArgs).events.find(x=>x.kind==="RETEST").id);
+assert(rtFeed.config.notification_types.includes("RETEST")&&!rtFeed.config.notification_types.includes("FAILED BREAKOUT"));
+boEvent.retestBar=null;assert(!build(retArgs).events.some(x=>x.kind==="RETEST"));boEvent.retestBar={time:rtAt,low:100.3,close:99,volume:120,avg:100};assert(!build(retArgs).events.some(x=>x.kind==="RETEST"));
+console.log("Retest alert: original qualification, later candle actual price, deduplication, invalid/legacy evidence suppression, server notification preference.");

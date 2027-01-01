@@ -70,11 +70,12 @@ function derive(bars,from=START,eligible=()=>true){
  };
  function eventId(p,i,w,lower){
    const key=p+"|"+i;if(eventIndex.has(key)){const id=eventIndex.get(key);if(lower&&!events[id].lower.includes(w))events[id].lower.push(w);return id}
-   const b=bars[i],pivot=bars[p],level=pivot.high;let fail=null,retest=null;
-   // Retest is a subsequent wick within 0.5% of the level, with close holding it.
+   const b=bars[i],pivot=bars[p],level=pivot.high;let fail=null,retest=null,retestBar=null,continuous=true;
+   // Retest is a subsequent wick to the level (or up to 0.5% above), with close holding it.
+   // A missing candle or corporate-action segment invalidates the retest path, not the legacy exit logic.
    // Failure is the first subsequent completed close below the unbuffered level.
-   for(let j=i+1;j<bars.length;j++){const q=bars[j];if(q.close<level){fail=[q.time,...(next[j]||[null,null])];break}if(!retest&&q.low<=level*1.005&&q.close>=level)retest=q.time}
-   const idx=events.length;events.push({pivot:pivot.time,level,time:b.time,price:b.close,volume:b.volume,avg:avg[i],lower:lower?[w]:[],entry:entryId(i),retest,fail});eventIndex.set(key,idx);return idx;
+   for(let j=i+1;j<bars.length;j++){const q=bars[j];continuous=continuous&&q.cont&&q.segment===b.segment;if(q.close<level){fail=[q.time,...(next[j]||[null,null])];break}if(!retest&&continuous&&q.low<=level*1.005&&q.close>=level){retest=q.time;retestBar={time:q.time,low:q.low,close:q.close,volume:q.volume,avg:avg[j]}}}
+   const idx=events.length;events.push({pivot:pivot.time,level,time:b.time,price:b.close,volume:b.volume,avg:avg[i],lower:lower?[w]:[],entry:entryId(i),retest,retestBar,fail});eventIndex.set(key,idx);return idx;
  }
  for(const w of WIDTHS){
    let pivot=-1,prior=-1,confirmed=null,seg=null,fired=new Set();
@@ -124,6 +125,27 @@ function plan(engine,config={}){
  }
  return [...list.values()].map(a=>({...a,rankDays:[...a.rankDays].sort()})).sort((a,b)=>Number(b.current)-Number(a.current)||b.last.localeCompare(a.last)||a.key.localeCompare(b.key));
 }
+// Use the original breakout-date eligibility, not the latest Top 20 membership.
+ // This picks unresolved hourly setups from the previous verified, continuous
+ // segment. A new intraday candle is then fetched even after rank rotation.
+ function pendingRetestKeys(frames,engine,assets,opts={}){
+  if(Array.isArray(opts.frames)&&!opts.frames.includes("hourly"))return new Set();
+  const allowed=new Set(assets.map(a=>a.key)),width=opts.width??3,buffer=opts.buffer??0,volume=opts.volume??0,mode=opts.mode||"lower";
+  const rankers=(opts.periods||PERIODS).map(period=>ranker(engine,assets,period));
+  const result=new Set();
+  for(const [key,f] of frames){
+   if(!allowed.has(key)||!f?.mark||!f.ranges?.length)continue;
+   const lastRange=f.ranges.at(-1);
+   for(const idx of f.variants?.[variant(width,buffer)]||[]){
+    const e=f.events?.[idx];if(!e||e.retest||e.fail||e.time<lastRange[0]||e.time>lastRange[1]||day(e.time)<START||mode==="lower"&&!e.lower?.includes(width))continue;
+    const ratio=finite(e.volume)&&valid(e.avg)?e.volume/e.avg:null;
+    if(volume>0&&(!finite(ratio)||ratio<volume))continue;
+    if(engine.actions?.between(key,day(e.pivot),engine.latest||day(e.time)).length)continue;
+    if(rankers.some(rank=>rank(e.time,"hourly")?.has(key))){result.add(key);break}
+   }
+  }
+  return result;
+ }
 function signalRows(report,engine,assets,opts){
  const rank=ranker(engine,assets,opts.period,opts.customFrom,opts.customTo),allowed=new Set(assets.map(a=>a.key)),frames=opts.frame==="all"?FRAMES:[opts.frame],rows=[];
  for(const [key,record] of Object.entries(report.rows||{})){if(!allowed.has(key))continue;
@@ -136,7 +158,7 @@ function signalRows(report,engine,assets,opts){
        const until=all.find(a=>a.ex_date>signalDay&&a.ex_date<=opts.to)?.ex_date||null,before=t=>!until||day(t)<until;
        const rawFill=f.entries[e.entry],fill=rawFill?{...rawFill,open:rawFill.open&&before(rawFill.open[0])?rawFill.open:null,frontier:(rawFill.frontier||[]).filter(x=>before(x[0])).map(x=>[x[0],x[1],x[2]&&before(x[2])?x[2]:null,x[2]&&before(x[2])?x[3]:null])}:null;
        const fail=e.fail&&before(e.fail[0])?[e.fail[0],e.fail[1]&&before(e.fail[1])?e.fail[1]:null,e.fail[1]&&before(e.fail[1])?e.fail[2]:null]:null;
-       rows.push({...e,key,symbol:record.symbol,company:record.company,frame,ratio,rank:r.rank,change:r.change,rankDate:r.rankDate,fill,mark:f.mark&&before(f.mark.time)?f.mark:null,fail,retest:e.retest&&before(e.retest)?e.retest:null,actionBoundary:until});
+       rows.push({...e,key,symbol:record.symbol,company:record.company,frame,ratio,rank:r.rank,change:r.change,rankDate:r.rankDate,fill,mark:f.mark&&before(f.mark.time)?f.mark:null,fail,retest:e.retest&&before(e.retest)?e.retest:null,retestBar:e.retestBar&&e.retestBar.time===e.retest&&before(e.retest)?e.retestBar:null,actionBoundary:until});
      }
    }
  }
@@ -162,5 +184,5 @@ function simulate(rows,engine,opts,frame){
  const equity=open.every(t=>valid(t.markPrice))?cash+open.reduce((s,t)=>s+t.qty*t.markPrice,0):null,realized=trades.reduce((s,t)=>s+t.net,0);
  return {frame,capital:cash0,equity,ret:finite(equity)?(equity/cash0-1)*100:null,cash,fees,signals,skipped,noFill,closed:trades.length,win:trades.length?100*trades.filter(t=>t.net>0).length/trades.length:null,realized,trades,open,monthly:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month))};
 }
-return {FRAMES,PERIODS,WIDTHS,BUFFERS,START,variant,dailyBars,hourlyBars,aggregate,expectedPeriodDate,derive,leaders,ranker,plan,signalRows,visibleState,simulate};
+return {FRAMES,PERIODS,WIDTHS,BUFFERS,START,variant,dailyBars,hourlyBars,aggregate,expectedPeriodDate,derive,leaders,ranker,plan,pendingRetestKeys,signalRows,visibleState,simulate};
 });

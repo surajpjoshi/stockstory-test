@@ -43,3 +43,20 @@ assert.equal(B.expectedPeriodDate("monthly",de,"2026-12-31T17:00:00+05:30"),null
 // Verified end of December is recognized; Thursday does not close the week.
 dec.push("2026-12-31");de.latest=dec.at(-1);dc[de.latest]={index:"ok",stocks:"ok"};assert.equal(B.expectedPeriodDate("monthly",de,"2026-12-31T20:00:00+05:30"),"2026-12-31");assert.equal(B.expectedPeriodDate("weekly",de,"2026-12-31T20:00:00+05:30"),null);
 console.log("Missing month-end archive remains unconfirmed until the final NSE session is verified.");
+
+// The retest uses the actual subsequent completed candle and cannot jump a gap.
+assert.deepEqual(e.retestBar,{time:stamp(29),low:109.9,close:113,volume:100,avg:110});
+const broken=bars.slice(0,30).map((b,i)=>i===29?{...b,cont:false,segment:2}:b);
+const brokenEvent=B.derive(broken).events.find(x=>x.pivot===stamp(25)&&x.time===stamp(28));
+assert(brokenEvent);assert.equal(brokenEvent.retest,null);assert.equal(brokenEvent.retestBar,null);
+const failedFirst=B.derive([...bars.slice(0,29),bar(29,112,109,108),bar(30,114,113,109.9)]).events.find(x=>x.pivot===stamp(25)&&x.time===stamp(28));
+assert(failedFirst.fail);assert.equal(failedFirst.retest,null);
+const pending=B.derive(bars.slice(0,29)),pendingOptions={width:1,buffer:0,mode:"lower",periods:["3M"]};
+assert(B.pendingRetestKeys([["A",pending]],fake,assets,pendingOptions).has("A"));
+assert(!B.pendingRetestKeys([["A",f]],fake,assets,pendingOptions).has("A"));
+assert(!B.pendingRetestKeys([["A",B.derive(broken)]],fake,assets,pendingOptions).has("A"));
+assert(!B.pendingRetestKeys([["A",pending]],fake,assets,{...pendingOptions,frames:["daily"]}).has("A"));
+console.log("Retest evidence: first completed retest, actual OHLC/volume, failed/gap suppression and monitoring by original rank.");
+const driftAssets=[{...assets[0],record:{...assets[0].record,closes:assets[0].record.closes.map((v,i)=>i===dates.length-1?90:v)}}];
+assert.equal(B.leaders(fake,driftAssets,"3M",dates.at(-1)).rows.length,0);
+assert(B.pendingRetestKeys([["A",pending]],fake,driftAssets,pendingOptions).has("A"));

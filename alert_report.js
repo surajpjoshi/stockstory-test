@@ -71,7 +71,11 @@ function build({snapshot,history,momentum,pullback,breakout,previous,cfg,now}){
     const detail="Swing high ₹"+money(e.level)+" · breakout candle volume "+money(e.ratio)+"× prior 20";
     emit(4,"BREAKOUT",e,e.time,frame,e.price,detail,"",extra);
     if(day(e.time)===today&&Date.parse(e.time)<=+now){if(!allBySymbol.has(e.key))allBySymbol.set(e.key,new Map());allBySymbol.get(e.key).set(frame,e)}
-    if(e.retest)emit(4,"RETEST",e,e.retest,frame,null,detail,e.time,{...extra});
+    if(e.retest&&e.retestBar?.time===e.retest&&Number.isFinite(e.retestBar.close)&&Number.isFinite(e.retestBar.low)&&e.retestBar.close>=e.level&&e.retestBar.low<=e.level*1.005&&Date.parse(e.retest)>Date.parse(e.time)){
+     const b=e.retestBar,retRatio=Number.isFinite(b.volume)&&Number.isFinite(b.avg)&&b.avg>0?b.volume/b.avg:null,fmt=t=>t.slice(0,10)+" "+t.slice(11,16)+" IST";
+     const retDetail="Confirmed retest of ₹"+money(e.level)+" · breakout "+fmt(e.time)+" @ ₹"+money(e.price)+" · retest "+fmt(b.time)+" low ₹"+money(b.low)+", close ₹"+money(b.close)+" · breakout volume "+money(e.ratio)+"× prior 20 · retest volume "+money(retRatio)+"× prior 20";
+     emit(4,"RETEST",e,e.retest,frame,b.close,retDetail,e.time,{...extra,breakoutTime:e.time,breakoutPrice:e.price,retestLow:b.low,retestClose:b.close,retestVolumeRatio:retRatio});
+    }
     if(e.fail?.[0])emit(4,"FAILED BREAKOUT",e,e.fail[0],frame,null,detail,e.time,{...extra});
    }
    if(period===c.breakout_paper_period)for(const frame of c.breakout_frames){
