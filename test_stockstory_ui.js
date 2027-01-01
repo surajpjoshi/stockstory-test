@@ -413,5 +413,30 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  ids.strategyTab.click();assert(!ids.strategyPage.hidden);assert.equal(ids.boCapital.value,"100000","Lab capital must not overwrite strategy controls");
  console.log("Portfolio Lab UI passed: navigation, independent capital, fixed momentum report, benchmarks, Chartink links, CSV, saved filters, selected-frame lazy load and separate forward period.");
 
+ // Signal Analytics: real UI wiring with isolated verified-price fixtures.
+ const sigFixture=JSON.parse(scripts[1]),sigEnd=sigFixture.dates.at(-1),sigStart=sigFixture.dates.at(-6),sigStock=engine.members(engine.benchmark500).find(a=>a.label==="TCS");
+ assert(sigStock&&sigStart);
+ sigFixture.stocks[sigStock.key].closes=sigFixture.dates.map((_,i)=>i<sigFixture.dates.length-6?100:[100,110,94,102,104,106][i-(sigFixture.dates.length-6)]);
+ // Test-only fixture establishes official filing coverage and verified stock closes.
+ sigFixture.corporate_actions={schema:1,state:"ready",events:[],ranges:{test:{start:sigStart,end:sigEnd,state:"ok"}}};
+ for(const d of sigFixture.dates.slice(-6)){sigFixture.coverage[d].index="ok";sigFixture.coverage[d].stocks="ok"}
+ for(let d=sigStart;d<=sigEnd;d=E.shiftDays(d,1))if(!sigFixture.dates.includes(d))sigFixture.coverage[d]={index:"missing",stocks:"missing"};
+ const sigEvent=(id,d,extra={})=>({id,strategy:4,kind:"BREAKOUT",stockKey:sigStock.key,symbol:"TCS",company:"Tata Consultancy Services",time:d+"T15:30:00+05:30",frame:"daily",price:100,...extra});
+ const sigFeed={schema:1,session:sigEnd,generatedAt:sigEnd+"T20:00:00+05:30",marketAsOf:sigEnd,events:[sigEvent("s1",sigStart),sigEvent("s2",sigEnd,{strategy:3,kind:"BUY SIGNAL",frame:"hourly"})],config:{universe:"Nifty 500"},sources:{}};
+ sigFeed.signalAnalytics=require("./signal_analytics").archive(sigFeed,[],sigFeed.generatedAt,sigFeed.config);
+ const sigPrefs=new Map();context.fetch=async path=>({ok:true,json:async()=>path.endsWith("alert_feed.json")?sigFeed:{schema:1}});
+ reopen("#signals",JSON.stringify(sigFixture),new Map(),sigPrefs);await new Promise(resolve=>setImmediate(resolve));
+ assert(!ids.signalsPage.hidden&&ids.portfolioPage.hidden&&ids.analysisFilters.hidden);assert(ids.sigSource.textContent.includes("Persistent archive"));
+ assert.equal(ids.sigCount.children[1].textContent,"2");assert.equal(ids.sigCompleted.children[1].textContent,"1");assert(ids.sigCompleted.textContent.includes("1 pending"));assert.equal(ids.sigAvg.children[1].textContent,"+6.00%");assert.equal(ids.sigWin.children[1].textContent,"100.00%");
+ assert.equal(ids.sigHorizonRows.children.length,5);assert.equal(ids.sigJournalRows.children.length,2);chartLink(ids.sigJournalRows.children[0].children[0].children[0],"TCS");
+ change("sigStatus","pending");assert.equal(ids.sigJournalRows.children.length,1);assert.equal(ids.sigCount.children[1].textContent,"2");
+ change("sigStatus","all");change("sigStrategy","4");assert.equal(ids.sigCount.children[1].textContent,"1");change("sigHorizon","5");
+ ids.sigTarget.value="8";ids.sigStop.value="4";ids.sigApply.click();assert(ids.sigTargetRate.textContent.includes("+8%"));assert(ids.sigStopRate.textContent.includes("−4%"));
+ ids.sigExport.click();const sCsv=await downloadBlob.text();assert(sCsv.includes("60S return %")&&sCsv.includes("TCS")&&sCsv.includes("Selected horizon"));
+ ids.sigMonthlyCsv.click();assert((await downloadBlob.text()).includes("Mean MFE %"));
+ reopen("#signals",JSON.stringify(sigFixture),new Map(),sigPrefs);await new Promise(resolve=>setImmediate(resolve));assert.equal(ids.sigStrategy.value,"4");assert.equal(ids.sigTarget.value,"8");assert.equal(ids.sigStop.value,"4");assert.equal(ids.sigHorizon.value,"5");
+ ids.alertsTab.click();assert(!ids.alertsPage.hidden);assert(ids.signalsPage.hidden);
+ console.log("Signal Analytics UI passed: navigation, feed archive, mature/pending outcomes, all horizons, Chartink, independent persisted filters, thresholds, journal status and CSV.");
+
 
 })().catch(e=>{console.error(e);process.exitCode=1});
