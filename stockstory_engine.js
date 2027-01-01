@@ -203,8 +203,8 @@ function createEngine(snapshot,history){
 
  // Dashboard groups, benchmarks and their stock leaders all use the same
  // period endpoints. Technical indicators use the resolved end session.
- function dashboardSummary(groups,anchor=latest,groupLimit=5,stockLimit=5,period="1W"){
-   const r=DASHBOARD_PERIODS.includes(period)?range(period,anchor):{error:"Invalid dashboard period."};
+ function dashboardSummary(groups,anchor=latest,groupLimit=5,stockLimit=5,period="1W",customFrom=""){
+   const r=period==="Custom"?range(period,null,customFrom,anchor):[...DASHBOARD_PERIODS,"1D"].includes(period)?range(period,anchor):{error:"Invalid dashboard period."};
    if(r.error)return {range:r,groups:[],ranked:null,benchmark50:null,benchmark500:null};
    const ranked=strength(groups,r,"high",groupLimit);
    const b50=groupResult(benchmark50,r),b500=groupResult(benchmark500,r);
@@ -220,7 +220,7 @@ function createEngine(snapshot,history){
  // nominal period (YTD uses calendar-year boundaries), capped at latest data.
  // The UI separately remembers exact dates visited with Previous.
  function dashboardAdjacent(period,anchor,direction){
-   if(!DASHBOARD_PERIODS.includes(period)||!dateOK(anchor)||!latest||anchor<earliest||anchor>latest)return null;
+   if(![...DASHBOARD_PERIODS,"1D"].includes(period)||!dateOK(anchor)||!latest||anchor<earliest||anchor>latest)return null;
    const end=latestOnOrBefore(anchor);if(!end)return null;
    let target;
    if(direction<0){
@@ -228,7 +228,7 @@ function createEngine(snapshot,history){
      target=current.base;
    }else{
      if(end>=latest)return null;
-     if(period==="1W")target=dates[Math.min(dates.length-1,datePos.get(end)+5)];
+     if(period==="1W"||period==="1D")target=dates[Math.min(dates.length-1,datePos.get(end)+(period==="1D"?1:5))];
      else if(period==="YTD")target=String(Number(end.slice(0,4))+1)+"-12-31";
      else target=shiftMonths(end,{"1M":1,"3M":3,"6M":6,"1Y":12}[period]);
      target=latestOnOrBefore(target>latest?latest:target);

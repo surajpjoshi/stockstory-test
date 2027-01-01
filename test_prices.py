@@ -31,6 +31,19 @@ class PriceTests(unittest.TestCase):
         buf="Index Name,Index Date,Closing Index Value\n"+"".join(f"Index {i},28-12-2026,{100+i}\n" for i in range(12))
         self.assertEqual(len(parse_index_report(buf.encode(),date(2026,12,28),names)),12)
         with self.assertRaises(ValueError):parse_index_report(buf.encode(),date(2026,12,29),names)
+    def test_actual_turnover_sparse_merge(self):
+        from update_prices import turnover_value
+        self.assertEqual(turnover_value("12345678.34"),12345678.34)
+        self.assertIsNone(turnover_value("bad"))
+        def result(day,value):
+            return {"date":day,"index":"ok","stocks":"ok","indices":{"i":100},"securities":{"ISIN":{"symbol":"SYM","isin":"ISIN","series":"EQ","company":"Test","close":100,"turnover":value}},"error":""}
+        h=merge(blank_history(),[result("2026-12-28",300000000)])
+        h=merge(h,[result("2026-12-24",100000000)])
+        self.assertEqual(h["turnover_dates"],["2026-12-24","2026-12-28"])
+        self.assertEqual(h["turnovers"]["ISIN"],[100000000,300000000])
+        h=merge(h,[result("2026-12-28",None)])
+        self.assertEqual(h["turnovers"]["ISIN"],[100000000,300000000])
+        self.assertNotIn("turnover",h["stocks"]["ISIN"])
     def test_volume_values_and_sparse_merge(self):
         for v,w in [("0",0),(0,0),("123.000",123),("1,000",1000),("",None),("-1",None),("1.25",None),("nan",None)]:
             self.assertEqual(volume_value(v),w)
