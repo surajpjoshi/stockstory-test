@@ -26,3 +26,7 @@ assert.equal(yearFeed.events.filter(x=>x.kind==="PAPER SELL").length,0);
 assert.equal(yearFeed.events.filter(x=>x.kind==="PAPER BUY").length,1);
 assert.equal(yearFeed.events.find(x=>x.kind==="PAPER BUY").time,tm(jn,"12:15"));
 console.log("Rollover alert profile excludes historical holdings and emits fresh 2027 entries.");
+
+assert.equal(feed.signalAnalytics.events.length,1);assert.equal(feed.signalAnalytics.events[0].price,100);
+const longLater=build({...args,now:new Date("2027-02-01T16:50:00+05:30"),previous:feed});assert.equal(longLater.events.length,0);assert.equal(longLater.signalAnalytics.events.length,1);
+console.log("Alert feed retention remains seven days; signal archive persists independently.");

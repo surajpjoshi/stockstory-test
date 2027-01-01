@@ -1,6 +1,6 @@
 /* Public, read-only event feed. Uses the same strategy engines as Stock Story. */
 "use strict";
-const fs=require("fs"),crypto=require("crypto"),E=require("./stockstory_engine"),P=require("./pullback_engine"),B=require("./breakout_engine");
+const fs=require("fs"),crypto=require("crypto"),E=require("./stockstory_engine"),P=require("./pullback_engine"),B=require("./breakout_engine"),SA=require("./signal_analytics");
 const read=(path,def=null)=>fs.existsSync(path)?JSON.parse(fs.readFileSync(path,"utf8")):def;
 const day=t=>String(t||"").slice(0,10),stamp=d=>d+"T15:30:00+05:30",ist=d=>new Date(+d+19800000).toISOString().slice(0,10);
 const number=(x,d,min,max)=>typeof x==="number"&&Number.isFinite(x)&&x>=min&&x<=max?x:d;
@@ -91,7 +91,7 @@ function build({snapshot,history,momentum,pullback,breakout,previous,cfg,now}){
  });
  const retained=(previous?.events||[]).filter(e=>day(e.time)>=cutoff&&day(e.time)<today);
  const marketReady=engine.latest===today&&engine.coverage[today]?.stocks==="ok"&&engine.coverage[today]?.index==="ok";
- return {schema:1,generatedAt:now.toISOString(),session:today,marketAsOf:engine.latest,marketReady,config:c,sources:source,events:[...events.values(),...retained].sort((a,b)=>(b.observedAt||b.time).localeCompare(a.observedAt||a.time))};
+ return {schema:1,generatedAt:now.toISOString(),session:today,marketAsOf:engine.latest,marketReady,config:c,sources:source,events:[...events.values(),...retained].sort((a,b)=>(b.observedAt||b.time).localeCompare(a.observedAt||a.time)),signalAnalytics:SA.archive(previous,[...events.values()],now.toISOString(),c)};
 }
 function main(){const cfg=read("alert_config.json",{}),c=config(cfg);let breakout=null;try{if(c.strategies.includes(4))breakout=loadBreakout(c)}catch(e){console.warn("Breakout alert data unavailable",e.name)}const feed=build({snapshot:read("data/constituents.json"),history:read("data/price_history.json"),momentum:read("data/momentum_report.json"),pullback:read("data/pullback_report.json"),breakout,previous:read("data/alert_feed.json"),cfg,now:new Date()});fs.writeFileSync("data/alert_feed.json.tmp",JSON.stringify(feed));fs.renameSync("data/alert_feed.json.tmp","data/alert_feed.json");console.log("Alert feed:",feed.session,feed.events.length,"events",JSON.stringify(feed.sources));}
 if(require.main===module)main();module.exports={build,config,loadBreakout};

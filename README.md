@@ -1,6 +1,16 @@
-# Stock Story v3.1
+# Stock Story v3.2
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v3.2 — Step 5: Signal Performance Analytics
+
+Open **Signal Analytics** (#signals). This is an event-study dashboard, not a new trading strategy or a portfolio return. The existing alert-report job now preserves an append-only `signalAnalytics` object in the public `data/alert_feed.json` alongside its unchanged seven-day notification list. The record key is the existing stable alert ID: the first published signal price/context wins, repeat refreshes do not duplicate it, and the prior available feed seeds the archive on rollout. Earlier expired signals are not reconstructed. It is not a delivery receipt; muted entry alerts may be included. No new API token or scheduler is required.
+
+Included: monthly RSI watchlist crosses; forward Monthly Momentum paper buys (separate universe/variant); RSI Hourly Pullback BUY SIGNAL; swing breakouts (regular/high volume) and multi-timeframe confirmations. Retests, failed breakouts, exits, and duplicate RSI/breakout paper buys are excluded. Multi-timeframe/portfolio events may overlap, so event counts are not independent trades. The archive retains the originally recorded universe, breakout rank/volume, reference price and first-known feed timestamp.
+
+Evaluate 1, 5, 10, 20 and 60 **subsequent trading sessions**, excluding the signal day, from the original signal reference price to the official NSE daily close. MFE/MAE and configurable favorable/adverse thresholds (default +10%/−5%) are based only on verified daily closes, starting from zero, not intraday extrema or executable fills. Target and adverse hit rates can overlap; first-hit statistics determine which is observed first at a close. Official share factors are applied only where verified; incomplete filing coverage, missing session/stock marks and unresolved corporate action gaps invalidate affected horizons. A pending observation is not a losing trade and does not enter any completed-outcome denominator. Benchmark excess uses stock signal-day close versus horizon close and the corresponding official Nifty 50/500 closes, not an intraday reference baseline. No fees, dividends or actual orders are included.
+
+Filters: strategy, recorded universe, kind, timeframe, signal date range, symbol/company, horizon, benchmark, thresholds, journal status and sorting. Saved locally, independent of the Strategy/Portfolio Lab settings. Compare horizon performance, strategy/timeframe breakdown and monthly signal cohorts; examine the paginated journal (all five horizon returns, selected status and MFE/MAE, latest verified move up to 60 sessions, Chartink links, target/adverse dates and excess). CSV exports include the filtered journal and monthly cohort summaries. The existing data refresh and publication workflow updates the archive and closes automatically, without any change to NSE/Upstox schedules, notification settings or real trading.
 
 ## v3.1 — Step 4: Portfolio Lab & advanced paper-trading analysis
 
