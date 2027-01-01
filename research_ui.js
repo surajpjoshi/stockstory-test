@@ -42,7 +42,7 @@ async function rwEvents(ctx){
   const res=await fetch("./data/alert_feed.json",{cache:"no-store"});if(!res.ok)throw Error("Published signal archive unavailable.");
   const f=await res.json();if(f.signalAnalytics?.schema!==1||!Array.isArray(f.signalAnalytics.events))throw Error("Persistent recorded-signal archive unavailable.");
   const events=RW.recorded(f.signalAnalytics.events,ctx.assets);
-  return {events:strat==="all"?events:events.filter(e=>String(e.strategy)===strat),coverage:"Recorded archive since "+(f.signalAnalytics.startedAt||"unknown")+". Archive is not a reconstruction of older signals."};
+  return {events:strat==="all"?events:events.filter(e=>String(e.strategy)===strat),coverage:"Recorded archive since "+(f.signalAnalytics.startedAt?ist.format(new Date(f.signalAnalytics.startedAt))+" IST":"unknown")+". "+events.length+" archived eligible events in this universe (including those known after the selected date). Archive is not a reconstruction of older signals."};
  }
  const threshold=Number($("rwMonthly").value);if(!Number.isFinite(threshold)||threshold<1||threshold>99)throw Error("RSI threshold must be between 1 and 99.");
  if(!rwCache.research.has(threshold))rwCache.research.set(threshold,RW.researchSignals(ctx,threshold));
@@ -145,7 +145,7 @@ function rwBackupValidate(s){
 }
 async function rwReportLoad(){
  $("rwPublishedNote").textContent="Loading published reports…";try{const res=await fetch("./data/research_report.json",{cache:"no-store"});if(!res.ok)throw Error("Report unavailable until next successful publish.");const f=await res.json();if(f.schema!==1||!Array.isArray(f.rows))throw Error("Invalid report");rwPublished=f.rows;
- $("rwPublishedNote").textContent="Generated "+f.generatedAt+" · market snapshot "+f.asOf+" · recorded archive since "+(f.archiveSince||"unavailable")+". Entry events are not independent trades.";
+ $("rwPublishedNote").textContent="Generated "+(f.generatedAt?ist.format(new Date(f.generatedAt))+" IST":"unavailable")+" · market snapshot "+f.asOf+" · recorded archive since "+(f.archiveSince?ist.format(new Date(f.archiveSince))+" IST":"unavailable")+". Entry events are not independent trades.";
  rwTable("rwPublishedRows",rwPublished.map(r=>[r.label,r.from+" → "+r.to,percent(r.nifty50),percent(r.nifty500),r.entries??"—",Object.entries(r.counts||{}).map(([k,v])=>"S"+k+": "+v).join(" · ")||"—",r.coverage]),"No report periods.",7);
  rwTable("rwWatchRows",(Array.isArray(f.watchlist)?f.watchlist:[]).map(r=>[r.universe,r.rank,rwStockCell(r),percent(r.return),r.asOf]),"No verified watchlist data.",5);
  }catch(e){rwPublished=[];$("rwPublishedNote").textContent=e.message;rwTable("rwPublishedRows",[],e.message,7);rwTable("rwWatchRows",[],e.message,5)}
