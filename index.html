@@ -324,7 +324,7 @@
   </section>
  </div>
  <div id="breakoutPanel" hidden>
-  <details class="section"><summary><strong>Read Swing High Breakout conditions</strong></summary><p>A swing high is confirmed only when its high exceeds all highs in the selected number of completed candles on both sides. Lower-high mode requires the latest swing high to be below the preceding confirmed swing high. A breakout requires the previous close at or below the buffered level and the completed close above it. One signal per swing high and buffer. Volume is the breakout candle quantity versus the preceding 20 completed candles of the same timeframe; zero disables the volume filter. Retest: a later low touches within 0.5% of the unbuffered level and closes at or above it, before the first failed close below it. Paper entries and exits fill only at verified subsequent candle opens. No orders are placed.</p></details>
+  <details class="section"><summary><strong>Read Swing High Breakout conditions</strong></summary><p>A swing high is confirmed only when its high exceeds all highs in the selected number of completed candles on both sides. Lower-high mode requires the latest swing high to be below the preceding confirmed swing high. A breakout requires the previous close at or below the buffered level and the completed close above it. One signal per swing high and buffer. Volume is the breakout candle quantity versus the preceding 20 completed candles of the same timeframe; zero disables the volume filter. Retest: after a confirmed breakout, a later completed candle touches or undercuts the unbuffered swing high (up to 0.5% above it) and closes at or above it, before the first failed close below it. Missing candles break confirmation. The first verified retest triggers one alert, with breakout and retest candle details. Hourly retests remain monitored after a stock leaves the Top 20, subject to existing request and data coverage. Approaching BO means the observed close is within 5% below the confirmed swing high; it is a watchlist label, not a notification. Paper entries and exits fill only at verified subsequent candle opens. No orders are placed.</p></details>
   <div class="strategy-controls">
    <div class="dash-field"><label for="boUniverse">Stock universe</label><select id="boUniverse"><option value="Nifty 500">Nifty 500</option><option value="Nifty 200">Nifty 200</option><option value="My Stocks">My Stocks</option></select></div>
    <div class="dash-field"><label for="boPeriod">Top 20 gainers · ranking period</label><select id="boPeriod"><option value="3M">3 months</option><option value="6M">6 months</option><option value="YTD">YTD</option><option value="Custom">Custom</option></select></div>
@@ -1553,11 +1553,12 @@ function derive(bars,from=START,eligible=()=>true){
  };
  function eventId(p,i,w,lower){
    const key=p+"|"+i;if(eventIndex.has(key)){const id=eventIndex.get(key);if(lower&&!events[id].lower.includes(w))events[id].lower.push(w);return id}
-   const b=bars[i],pivot=bars[p],level=pivot.high;let fail=null,retest=null;
-   // Retest is a subsequent wick within 0.5% of the level, with close holding it.
+   const b=bars[i],pivot=bars[p],level=pivot.high;let fail=null,retest=null,retestBar=null,continuous=true;
+   // Retest is a subsequent wick to the level (or up to 0.5% above), with close holding it.
+   // A missing candle or corporate-action segment invalidates the retest path, not the legacy exit logic.
    // Failure is the first subsequent completed close below the unbuffered level.
-   for(let j=i+1;j<bars.length;j++){const q=bars[j];if(q.close<level){fail=[q.time,...(next[j]||[null,null])];break}if(!retest&&q.low<=level*1.005&&q.close>=level)retest=q.time}
-   const idx=events.length;events.push({pivot:pivot.time,level,time:b.time,price:b.close,volume:b.volume,avg:avg[i],lower:lower?[w]:[],entry:entryId(i),retest,fail});eventIndex.set(key,idx);return idx;
+   for(let j=i+1;j<bars.length;j++){const q=bars[j];continuous=continuous&&q.cont&&q.segment===b.segment;if(q.close<level){fail=[q.time,...(next[j]||[null,null])];break}if(!retest&&continuous&&q.low<=level*1.005&&q.close>=level){retest=q.time;retestBar={time:q.time,low:q.low,close:q.close,volume:q.volume,avg:avg[j]}}}
+   const idx=events.length;events.push({pivot:pivot.time,level,time:b.time,price:b.close,volume:b.volume,avg:avg[i],lower:lower?[w]:[],entry:entryId(i),retest,retestBar,fail});eventIndex.set(key,idx);return idx;
  }
  for(const w of WIDTHS){
    let pivot=-1,prior=-1,confirmed=null,seg=null,fired=new Set();
@@ -1607,6 +1608,27 @@ function plan(engine,config={}){
  }
  return [...list.values()].map(a=>({...a,rankDays:[...a.rankDays].sort()})).sort((a,b)=>Number(b.current)-Number(a.current)||b.last.localeCompare(a.last)||a.key.localeCompare(b.key));
 }
+// Use the original breakout-date eligibility, not the latest Top 20 membership.
+ // This picks unresolved hourly setups from the previous verified, continuous
+ // segment. A new intraday candle is then fetched even after rank rotation.
+ function pendingRetestKeys(frames,engine,assets,opts={}){
+  if(Array.isArray(opts.frames)&&!opts.frames.includes("hourly"))return new Set();
+  const allowed=new Set(assets.map(a=>a.key)),width=opts.width??3,buffer=opts.buffer??0,volume=opts.volume??0,mode=opts.mode||"lower";
+  const rankers=(opts.periods||PERIODS).map(period=>ranker(engine,assets,period));
+  const result=new Set();
+  for(const [key,f] of frames){
+   if(!allowed.has(key)||!f?.mark||!f.ranges?.length)continue;
+   const lastRange=f.ranges.at(-1);
+   for(const idx of f.variants?.[variant(width,buffer)]||[]){
+    const e=f.events?.[idx];if(!e||e.retest||e.fail||e.time<lastRange[0]||e.time>lastRange[1]||day(e.time)<START||mode==="lower"&&!e.lower?.includes(width))continue;
+    const ratio=finite(e.volume)&&valid(e.avg)?e.volume/e.avg:null;
+    if(volume>0&&(!finite(ratio)||ratio<volume))continue;
+    if(engine.actions?.between(key,day(e.pivot),engine.latest||day(e.time)).length)continue;
+    if(rankers.some(rank=>rank(e.time,"hourly")?.has(key))){result.add(key);break}
+   }
+  }
+  return result;
+ }
 function signalRows(report,engine,assets,opts){
  const rank=ranker(engine,assets,opts.period,opts.customFrom,opts.customTo),allowed=new Set(assets.map(a=>a.key)),frames=opts.frame==="all"?FRAMES:[opts.frame],rows=[];
  for(const [key,record] of Object.entries(report.rows||{})){if(!allowed.has(key))continue;
@@ -1619,7 +1641,7 @@ function signalRows(report,engine,assets,opts){
        const until=all.find(a=>a.ex_date>signalDay&&a.ex_date<=opts.to)?.ex_date||null,before=t=>!until||day(t)<until;
        const rawFill=f.entries[e.entry],fill=rawFill?{...rawFill,open:rawFill.open&&before(rawFill.open[0])?rawFill.open:null,frontier:(rawFill.frontier||[]).filter(x=>before(x[0])).map(x=>[x[0],x[1],x[2]&&before(x[2])?x[2]:null,x[2]&&before(x[2])?x[3]:null])}:null;
        const fail=e.fail&&before(e.fail[0])?[e.fail[0],e.fail[1]&&before(e.fail[1])?e.fail[1]:null,e.fail[1]&&before(e.fail[1])?e.fail[2]:null]:null;
-       rows.push({...e,key,symbol:record.symbol,company:record.company,frame,ratio,rank:r.rank,change:r.change,rankDate:r.rankDate,fill,mark:f.mark&&before(f.mark.time)?f.mark:null,fail,retest:e.retest&&before(e.retest)?e.retest:null,actionBoundary:until});
+       rows.push({...e,key,symbol:record.symbol,company:record.company,frame,ratio,rank:r.rank,change:r.change,rankDate:r.rankDate,fill,mark:f.mark&&before(f.mark.time)?f.mark:null,fail,retest:e.retest&&before(e.retest)?e.retest:null,retestBar:e.retestBar&&e.retestBar.time===e.retest&&before(e.retest)?e.retestBar:null,actionBoundary:until});
      }
    }
  }
@@ -1645,7 +1667,7 @@ function simulate(rows,engine,opts,frame){
  const equity=open.every(t=>valid(t.markPrice))?cash+open.reduce((s,t)=>s+t.qty*t.markPrice,0):null,realized=trades.reduce((s,t)=>s+t.net,0);
  return {frame,capital:cash0,equity,ret:finite(equity)?(equity/cash0-1)*100:null,cash,fees,signals,skipped,noFill,closed:trades.length,win:trades.length?100*trades.filter(t=>t.net>0).length/trades.length:null,realized,trades,open,monthly:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month))};
 }
-return {FRAMES,PERIODS,WIDTHS,BUFFERS,START,variant,dailyBars,hourlyBars,aggregate,expectedPeriodDate,derive,leaders,ranker,plan,signalRows,visibleState,simulate};
+return {FRAMES,PERIODS,WIDTHS,BUFFERS,START,variant,dailyBars,hourlyBars,aggregate,expectedPeriodDate,derive,leaders,ranker,plan,pendingRetestKeys,signalRows,visibleState,simulate};
 });
 
 /* Data health: pure, read-only diagnostics. No provider requests or credentials. */
@@ -2555,7 +2577,7 @@ function renderPerformance(){
 }
 // Dashboard and analysis tabs share the same data engine and existing personal lists.
 const alertKey="stockstory.alerts.v1",alertNames={1:"Monthly RSI",2:"Monthly Momentum",3:"RSI Hourly Pullback",4:"Swing High Breakout"};
-const alertTypes=[["MONTHLY RSI CROSS","Monthly RSI crossover"],["BUY SIGNAL","RSI pullback buy signal"],["PAPER BUY","Paper buy"],["PAPER SELL","Paper sell / exit"],["BREAKOUT","Fresh breakout"],["HIGH VOLUME BREAKOUT","High-volume breakout"],["RETEST","Breakout retest"],["MULTI-TIMEFRAME BREAKOUT","Multi-timeframe breakout"],["FAILED BREAKOUT","Failed breakout"]];
+const alertTypes=[["MONTHLY RSI CROSS","Monthly RSI crossover"],["BUY SIGNAL","RSI pullback buy signal"],["PAPER BUY","Paper buy"],["PAPER SELL","Paper sell / exit"],["BREAKOUT","Fresh breakout"],["HIGH VOLUME BREAKOUT","High-volume breakout"],["RETEST","Confirmed breakout retest"],["MULTI-TIMEFRAME BREAKOUT","Multi-timeframe breakout"],["FAILED BREAKOUT","Failed breakout"]];
 const DEFAULT_ALERT_TYPES=alertTypes.map(x=>x[0]).filter(t=>t!=="FAILED BREAKOUT");
 function alertEventType(e){return e.kind==="BREAKOUT"&&e.highVolume?"HIGH VOLUME BREAKOUT":e.kind}
 function alertValidTypes(value){return Array.isArray(value)?alertTypes.map(x=>x[0]).filter(x=>value.includes(x)):DEFAULT_ALERT_TYPES.slice()}
@@ -3379,9 +3401,9 @@ function boStateCell(f,e,o,frame,record){
  const td=node("td");if(!f?.mark){td.append(node("span","momentum-status bad","No candle data"));return td}
  const expected=boReport?.freshness?.[frame]?.expected,latestView=o.to>=engine.latest,stale=latestView&&expected&&(f.mark.time.slice(0,10)!==expected||frame==="daily"&&record?.dailyVerified!==expected);
  if(stale&&!e){td.append(node("span","momentum-status bad","Awaiting verified candle"),node("div","muted","Data "+boStamp(f.mark.time)));return td}
- if(e){const state=BO.visibleState(e,o.to);td.append(node("div","momentum-status "+(state==="Failed"?"bad":"good"),state),node("div","muted",boStamp(e.time)),node("div","muted",Number.isFinite(e.ratio)?e.ratio.toFixed(2)+"× volume":"Volume —"))}
- else {const level=f.levels?.[o.width];td.append(node("div","",level&&level.confirmed?.slice(0,10)<=o.to&&(o.mode!=="lower"||level.lower)?"Watch ₹"+numMoney(level.price):"No matching BO"),node("div","muted","Data "+boStamp(f.mark.time)))}
- if(e)td.append(node("div","muted","Data "+boStamp(f.mark.time)));
+ if(e){const state=BO.visibleState(e,o.to);td.append(node("div","momentum-status "+(state==="Failed"?"bad":"good"),state),node("div","muted",boStamp(e.time)),...(state==="Retested"?[node("div","muted","Retest "+boStamp(e.retest)+(Number.isFinite(e.retestBar?.close)?" · ₹"+numMoney(e.retestBar.close):""))]:[]),node("div","muted",Number.isFinite(e.ratio)?e.ratio.toFixed(2)+"× volume":"Volume —"))}
+ else {const level=f.levels?.[o.width],available=level&&level.confirmed?.slice(0,10)<=o.to&&(o.mode!=="lower"||level.lower),gap=available&&f.mark.time.slice(0,10)<=o.to&&Number.isFinite(f.mark.price)&&level.price>0?(level.price-f.mark.price)/level.price*100:null,near=Number.isFinite(gap)&&gap>=0&&gap<=5;td.append(node("div",near?"momentum-status good":"",available?(near?"Approaching BO · "+gap.toFixed(2)+"% below":"Watch")+" ₹"+numMoney(level.price):"No matching BO"),node("div","muted","Data "+boStamp(f.mark.time)))}
+ if(e){const level=f.levels?.[o.width],gap=level&&level.time!==e.pivot&&level.confirmed?.slice(0,10)<=o.to&&(o.mode!=="lower"||level.lower)&&f.mark.time.slice(0,10)<=o.to&&level.price>0?(level.price-f.mark.price)/level.price*100:null;if(Number.isFinite(gap)&&gap>=0&&gap<=5)td.append(node("div","momentum-status good","Approaching new BO · "+gap.toFixed(2)+"% below ₹"+numMoney(level.price)));td.append(node("div","muted","Data "+boStamp(f.mark.time)))}
  if(stale)td.append(node("span","momentum-status bad","Stale · awaiting "+dateLabel(expected)));
  return td;
 }
@@ -3410,7 +3432,7 @@ function renderBO(){
    const detail=frame==="nse"?(verified?"Index and stock closes verified":"NSE data incomplete"):!expected?"Awaiting freshness report":count+" / "+boWatch.length+" selected stocks current"+(count===boWatch.length?"":" · pending candles");
    card.append(node("div","market-card-label",label),node("div","market-card-value "+(frame==="nse"?verified?"pos":"neg":expected&&count===boWatch.length?"pos":"neg"),expected?(frame==="hourly"?boStamp(expected):dateLabel(expected)):"—"),node("div","market-card-detail",detail));freshness.append(card);
  }
- $("boWarning").textContent=boLoading?"Loading verified breakout report…":boError||ranking.error||(!validDates?"Invalid dates.":("Source: "+(report.source||"OHLCV not connected")+" · "+(report.generatedAt?boStamp(report.generatedAt):"Awaiting first update")+" · "+(report.state||"unavailable").toUpperCase()+". Historical collection: "+(c.daily_checked??0)+"/"+(c.planned_daily??0)+" daily histories; "+(c.pending_hourly_ranges??"—")+" hourly ranges pending. Results are provisional until complete. Raw-price events spanning corporate actions are suppressed; open shares require reconciliation."));
+ $("boWarning").textContent=boLoading?"Loading verified breakout report…":boError||ranking.error||(!validDates?"Invalid dates.":("Source: "+(report.source||"OHLCV not connected")+" · "+(report.generatedAt?boStamp(report.generatedAt):"Awaiting first update")+" · "+(report.state||"unavailable").toUpperCase()+". Historical collection: "+(c.daily_checked??0)+"/"+(c.planned_daily??0)+" daily histories; "+(c.pending_hourly_ranges??"—")+" hourly ranges pending. "+(c.pending_retest_outside_top20??0)+" additional former leaders monitored for hourly retests. Results are provisional until complete. Raw-price events spanning corporate actions are suppressed; open shares require reconciliation."));
  $("boCoverageNote").textContent="Current ranking uses "+(ranking.range?dateLabel(ranking.range.base)+" → "+dateLabel(ranking.range.end):"available endpoints")+". "+(boWatch.length-covered)+" selected stock(s) lack daily OHLCV; "+(boWatch.length-hrs)+" lack hourly data. Custom periods and My Stocks are calculated locally; only historical eligibility under server-configured selections is collected and published. To enable missing symbols or a new custom window, download collection settings and replace breakout_config.json in the repository, then run the Swing Breakout Update. The browser cannot transmit saved My Stocks to the private collector automatically.";
  $("boWatchSub").textContent=boWatch.length+" gainers · "+(ranking.priced??0)+"/"+assets.length+" priced · latest qualifying signal through "+dateLabel(o.to);
  const body=$("boWatchRows");body.replaceChildren();
