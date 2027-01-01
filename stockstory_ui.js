@@ -348,13 +348,13 @@ function alertInit(){
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="breadth"?"breadth":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"].includes(view)?view:"dashboard";
+ activeView=["dashboard","breadth","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"]){
+ for(const v of ["dashboard","breadth","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -366,6 +366,7 @@ function setView(view,updateHash=false){
 function render(){
  selected=currentSelection();groupNote();
  if(activeView==="dashboard")renderDashboard();
+ else if(activeView==="breadth")mbRender();
  else if(activeView==="history")renderHistory();
  else if(activeView==="strategy")renderStrategy();
  else if(activeView==="analysis")renderStockAnalysis();
@@ -1124,6 +1125,182 @@ function boExportMonthly(){momentumDownload([["Timeframe","Month","Signals","Buy
 function boExportCollection(){const o=boOptions,config=boReport?.config||{},ranges=[...(config.custom_ranges||[])];if(o.period==="Custom"&&!ranges.some(x=>x.universe===o.universe&&x.from===o.customFrom&&x.to===o.customTo))ranges.push({universe:o.universe,from:o.customFrom,to:o.customTo});const out={watch_symbols:[...new Set([...(config.watch_symbols||[]),...watch.symbols])],custom_ranges:ranges.slice(-12)};const a=node("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));a.download="breakout_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(a.href)}
 function boInit(){boRestore();for(const id of [...boSelects.filter(i=>!["boStatus","boPageSize"].includes(i)),...Object.keys(boNumbers),...boDates])$(id).addEventListener("change",()=>{if(id==="boTo")boFollowLatest=$("boTo").value===boLatestDate();boPage=0;renderBO()});for(const id of ["boStatus","boPageSize","boSearch"])$(id).addEventListener(id==="boSearch"?"input":"change",()=>{boPage=0;renderBOSignals()});$("boPrev").onclick=()=>{boPage--;renderBOSignals()};$("boNext").onclick=()=>{boPage++;renderBOSignals()};$("boLatest").onclick=()=>{boFollowLatest=true;$("boTo").value=boLatestDate();if($("boPeriod").value==="Custom")$("boCustomTo").value=engine.latest;renderBO()};$("boRetry").onclick=()=>boLoad(true);$("boSignalCsv").onclick=boExportSignals;$("boWatchCsv").onclick=boExportWatch;$("boTradeCsv").onclick=boExportTrades;$("boMonthlyCsv").onclick=boExportMonthly;$("boCollection").onclick=boExportCollection}
 
+// Market Breadth & Regime: independent saved controls and verified EOD research.
+const MB=window.StockStoryBreadth,mbKey="stockstory.market-breadth.settings.v1",mbPageSize=25,mbColors=["#2563eb","#07876a","#bf8130"],mbRegimeColors={Leading:"#087c61",Improving:"#2563eb",Weakening:"#bf8130",Lagging:"#b93842"};
+const mbSelects=["mbUniverse","mbBenchmark","mbWindow","mbThreshold","mbCoverage","mbRotationPeriod","mbRotationScope","mbQuadrant","mbRotationSort","mbStockFilter","mbStockSort","mbSignalHorizon"];
+let mbPlan=null,mbCache=null,mbBenchmarkCache=new Map(),mbCurrent=null,mbHistory=[],mbStocks=[],mbVisibleStocks=[],mbRotation=null,mbVisibleRotation=[],mbJoined=[],mbCohort=[],mbWindowResult=null,mbHistPage=0,mbStockPage=0,mbPlotPoints=[],mbFeed=null,mbFeedBusy=false,mbFeedError="",mbContext=[];
+const mbRate=v=>Number.isFinite(v)?v.toFixed(1)+"%":"—",mbCount=n=>Number.isFinite(n)?n.toLocaleString("en-IN"):"—";
+const mbRatio=r=>!r?.adEligible?"—":r.decline===0?(r.advance>0?"No declines":"—"):r.adRatio.toFixed(2)+"×";
+const mbRegimeClass=r=>r?.kind==="bullish"?"pos":r?.kind==="bearish"?"neg":r?.kind==="mixed"?"mb-regime-mixed":"neutral";
+function mbSave(){try{localStorage.setItem(mbKey,JSON.stringify({...Object.fromEntries(mbSelects.map(id=>[id,$(id).value])),mbEnd:$("mbEnd").value,latestSeen:engine.latest,mbStockSearch:$("mbStockSearch").value}))}catch(e){}}
+function mbRestore(){
+ const select=$("mbUniverse"),p=readPrefs(mbKey)||{};
+ for(const g of engine.official.filter(g=>g.category==="Broad Market").sort((a,b)=>a.label.localeCompare(b.label))){const opt=node("option","",g.label);opt.value=g.key;select.append(opt)}
+ select.value=engine.benchmark500?.key||"all";
+ for(const id of mbSelects)restoreChoice(id,p[id]);readSearch("mbStockSearch",p);
+ $("mbEnd").min=engine.earliest||"";$("mbEnd").max=engine.latest||"";
+ $("mbEnd").value=engine.latest||"";restoreDate("mbEnd",p.mbEnd,p.latestSeen,true);
+}
+function mbPageButtons(prefix,count,page){
+ const max=Math.max(0,Math.ceil(count/mbPageSize)-1);page=Math.min(Math.max(0,page),max);
+ $(prefix+"Prev").disabled=page===0;$(prefix+"Next").disabled=page>=max;
+ $(prefix+"Page").textContent=count?(page*mbPageSize+1)+"–"+Math.min(count,(page+1)*mbPageSize)+" of "+count:"0 rows";return page;
+}
+function mbRegimeNode(r){return node("span","mb-regime mb-regime-"+(r?.kind||"unavailable"),r?.name||"Insufficient data")}
+function mbAboveCell(m){const td=node("td","num",mbRate(m?.percent));td.append(node("span","mb-sub",m?m.above+"/"+m.eligible+" eligible · "+mbRate(m.coverage):"—"));return td}
+function mbCardValues(r,n,minCoverage){
+ if(!r){for(const [id,name] of [["mbRegime","Market regime"],["mbBench","Benchmark trend"],["mbADRatio","Advance / decline ratio"],["mbADCounts","Advances / declines / flat"],["mbAbove20","Above 20 DMA"],["mbAbove50","Above 50 DMA"],["mbAbove200","Above 200 DMA"],["mbRSI70","Daily RSI ≥70"]])dashCard(id,name,"—","No verified selected session");return}
+ const b=r.benchmark,reg=r.regime;
+ dashCard("mbRegime","Market regime",reg.name,reg.note,mbRegimeClass(reg));
+ const trend=b?.above?.[1]!==null&&b?.above?.[2]!==null&&Number.isFinite(b?.ma?.[1])&&Number.isFinite(b?.ma?.[2])?(b.close>b.ma[1]&&b.close>b.ma[2]?"Above both":b.close<b.ma[1]&&b.close<b.ma[2]?"Below both":"Mixed / equal"):"Insufficient history";
+ dashCard("mbBench",$("mbBenchmark").value+" trend",trend,Number.isFinite(b?.close)?"Close "+money.format(b.close)+" · 50 DMA "+(Number.isFinite(b.ma[1])?money.format(b.ma[1]):"—")+" · 200 DMA "+(Number.isFinite(b.ma[2])?money.format(b.ma[2]):"—"):"No verified benchmark close",trend==="Above both"?"pos":trend==="Below both"?"neg":"neutral");
+ dashCard("mbADRatio","Advance / decline ratio",mbRatio(r),r.adEligible+"/"+n+" eligible · "+mbRate(r.adCoverage)+" coverage"+(r.adEligible&&r.adCoverage<minCoverage?" · low coverage":""),r.adRatio>1?"pos":r.adRatio<1&&r.adRatio!==null?"neg":"neutral");
+ dashCard("mbADCounts","Advances / declines / flat",r.adEligible?r.advance+" / "+r.decline+" / "+r.flat:"—",r.adEligible?"Net "+(r.net>0?"+":"")+r.net+" · "+(n-r.adEligible)+" not comparable":"No consecutive verified prices",sign(r.net));
+ MB.PERIODS.forEach((p,i)=>{const m=r.maz[i];dashCard("mbAbove"+p,"Above "+p+" DMA",mbRate(m.percent),m.above+" / "+m.eligible+" eligible · "+mbRate(m.coverage)+" of cohort"+(m.eligible&&m.coverage<minCoverage?" · low coverage":""),m.percent>=Number($("mbThreshold").value)?"pos":m.percent<=100-Number($("mbThreshold").value)&&m.percent!==null?"neg":"neutral")});
+ dashCard("mbRSI70","Daily RSI ≥70",mbRate(r.rsiEligible?r.rsi[3]/r.rsiEligible*100:null),r.rsi[3]+" / "+r.rsiEligible+" eligible · "+mbRate(r.rsiCoverage)+" of cohort");
+}
+function mbRSIRender(r){
+ const body=$("mbRSIBins");body.replaceChildren();$("mbRSINote").textContent=r?r.rsiEligible+" of "+r.total+" stocks with 14 consecutive verified daily RSI changes; "+(r.total-r.rsiEligible)+" unavailable.":"No verified RSI sample.";
+ for(const [i,label] of MB.RSI_BINS.entries()){const count=r?.rsi[i]||0,v=r?.rsiEligible?count/r.rsiEligible*100:null,row=node("div","mb-rsi-row"),track=node("div","mb-rsi-track"),bar=node("div","mb-rsi-bar");bar.style.background=["#b93842","#d9a241","#72a9d5","#07876a"][i];bar.style.width=(v||0)+"%";track.append(bar);row.append(node("span","",label),track,node("span","mb-rsi-value",count+" · "+mbRate(v)));body.append(row)}
+}
+function mbHistoryRender(){
+ const body=$("mbHistoryRows");body.replaceChildren();const list=[...mbHistory].reverse();mbHistPage=mbPageButtons("mbHist",list.length,mbHistPage);
+ for(const r of list.slice(mbHistPage*mbPageSize,(mbHistPage+1)*mbPageSize)){
+  const tr=node("tr"),reg=node("td");reg.append(mbRegimeNode(r.regime));const b=r.benchmark;
+  tr.append(node("td","",dateLabel(r.date)),reg,node("td","num",r.adEligible?r.advance+" / "+r.decline+" / "+r.flat:"—"),node("td","num",r.adEligible+" / "+r.total),node("td","num",mbRatio(r)),node("td","num",mbCount(r.adLine)),...r.maz.map(mbAboveCell),node("td","num",r.rsiEligible?r.rsi[3]+"/"+r.rsiEligible+" · "+mbRate(r.rsi[3]/r.rsiEligible*100):"—"),node("td","num",Number.isFinite(b?.close)?money.format(b.close):"—"),...([1,2].map(i=>node("td","num",Number.isFinite(b?.ma?.[i])?money.format(b.ma[i]):"—"))));body.append(tr);
+ }
+ if(!list.length)historyEmpty(body,13,"No historical session within the selected window.");
+ const cnt=Object.fromEntries(["bullish","bearish","mixed","unavailable"].map(k=>[k,list.filter(r=>r.regime.kind===k).length]));
+ $("mbHistoryNote").textContent=(mbWindowResult?.start?dateLabel(mbWindowResult.start)+" → "+dateLabel(mbWindowResult.end)+" · ":"")+list.length+" market sessions · "+cnt.bullish+" bullish · "+cnt.bearish+" bearish · "+cnt.mixed+" mixed · "+cnt.unavailable+" insufficient data.";
+ $("mbExport").disabled=!list.length;
+}
+function mbStockRender(){
+ const filter=$("mbStockFilter").value,q=$("mbStockSearch").value.trim().toLowerCase(),sort=$("mbStockSort").value;
+ const match=r=>filter==="advance"?r.change>0:filter==="decline"?r.change<0:filter==="above200"?r.above[2]===true:filter==="below200"?r.above[2]===false:filter==="rsi70"?r.rsi!==null&&r.rsi>=70:filter==="rsi30"?r.rsi!==null&&r.rsi<30:filter==="missing"?r.change===null||r.rsi===null||r.above.some(v=>v===null):true;
+ mbVisibleStocks=mbStocks.filter(r=>match(r)&&(!q||(r.symbol+" "+r.company).toLowerCase().includes(q))).sort((a,b)=>{
+  if(sort==="symbol")return a.symbol.localeCompare(b.symbol);const k=sort==="rsi"?"rsi":"change",x=a[k],y=b[k];return Number.isFinite(x)!==Number.isFinite(y)?Number.isFinite(x)?-1:1:Number.isFinite(x)&&x!==y?sort==="low"?x-y:y-x:a.symbol.localeCompare(b.symbol);
+ });
+ const body=$("mbStockRows");body.replaceChildren();mbStockPage=mbPageButtons("mbStock",mbVisibleStocks.length,mbStockPage);
+ for(const r of mbVisibleStocks.slice(mbStockPage*mbPageSize,(mbStockPage+1)*mbPageSize)){const tr=node("tr");tr.append(momStockCell(r),node("td","num",Number.isFinite(r.close)?"₹"+money.format(r.close):"—"),node("td","num "+sign(r.change),percent(r.change)),...r.above.map(v=>node("td",v===true?"pos":v===false?"neutral":"muted",v===true?"Above":v===false?"At / below":"—")),node("td","num",Number.isFinite(r.rsi)?r.rsi.toFixed(2):"—"));body.append(tr)}
+ if(!mbVisibleStocks.length)historyEmpty(body,7,"No stocks match the selected filters.");
+ $("mbStockNote").textContent=mbVisibleStocks.length+" of "+mbStocks.length+" current cohort members · values as of "+(mbCurrent?dateLabel(mbCurrent.date):"—")+". Missing indicators remain blank.";
+ $("mbStockCSV").disabled=!mbVisibleStocks.length;
+}
+function mbRotationRender(){
+ const rows=mbRotation?.rows||[],filter=$("mbQuadrant").value,sort=$("mbRotationSort").value;
+ mbVisibleRotation=rows.filter(r=>filter==="all"||r.quadrant===filter).sort((a,b)=>{
+  if(sort==="name")return a.label.localeCompare(b.label);const k=sort==="return"?"change":sort==="delta"?"delta":"rs",x=a[k],y=b[k];return Number.isFinite(x)!==Number.isFinite(y)?Number.isFinite(x)?-1:1:Number.isFinite(x)&&x!==y?y-x:a.label.localeCompare(b.label)
+ });
+ const body=$("mbRotationRows");body.replaceChildren();
+ for(const r of mbVisibleRotation){const tr=node("tr"),g=engine.indexMap.get(r.key),label=node("td");label.append(g&&!mbRotation.current.error?dashButton(r.label,()=>drillGroup(g,"performance",mbRotation.current),"lab-select"):node("span","",r.label));tr.append(label,node("td","mb-regime mb-quadrant-"+r.quadrant.toLowerCase(),r.quadrant),node("td","num "+sign(r.change),percent(r.change)),node("td","num "+sign(r.previous),percent(r.previous)),node("td","num "+sign(r.rs),percent(r.rs," pp")),node("td","num "+sign(r.priorRS),percent(r.priorRS," pp")),node("td","num "+sign(r.delta),percent(r.delta," pp")));body.append(tr)}
+ if(!mbVisibleRotation.length)historyEmpty(body,7,"No official indices match this rotation filter.");
+ const q=$("mbQuadrants");q.replaceChildren();for(const phase of ["Leading","Improving","Weakening","Lagging"]){const el=node("div","mb-quadrant-card");el.append(node("span","mb-quadrant-"+phase.toLowerCase(),phase),node("strong","",rows.filter(r=>r.quadrant===phase).length));q.append(el)}
+ const w=mbRotation?.current,p=mbRotation?.prior,range=r=>r&&!r.error?dateLabel(r.base)+" → "+dateLabel(r.end):"Unavailable";
+ $("mbRotationNote").textContent="Current "+range(w)+" · previous "+range(p)+" · vs "+$("mbBenchmark").value+" · "+rows.filter(r=>r.quadrant==="Unavailable").length+" missing quadrant(s) · "+mbVisibleRotation.length+" displayed.";
+ $("mbRotationCSV").disabled=!mbVisibleRotation.length;mbDrawRotation();
+}
+function mbCanvas(id){
+ const canvas=$(id),rect=canvas.getBoundingClientRect(),w=Math.max(260,rect.width||500),h=Math.max(180,rect.height||260),dpr=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext("2d");if(!ctx)return null;
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.font="11px system-ui, sans-serif";ctx.fillStyle="#607084";return {canvas,ctx,w,h};
+}
+function mbLineChart(id,rows,series,{min,max,suffix="",thresholds=[]}={}){
+ const box=mbCanvas(id);if(!box)return;const {ctx,w,h}=box,left=48,right=15,top=14,bottom=30,pw=w-left-right,ph=h-top-bottom,vals=rows.flatMap(r=>series.map(s=>s.value(r))).filter(Number.isFinite);
+ if(!vals.length){ctx.textAlign="center";ctx.fillText("Insufficient verified coverage for this chart.",w/2,h/2);return}
+ if(min===undefined){min=Math.min(0,...vals);max=Math.max(0,...vals);if(min===max){min--;max++}else{const pad=Math.max(1,(max-min)*.08);min-=pad;max+=pad}}
+ const x=i=>left+(rows.length===1?pw/2:i/(rows.length-1)*pw),y=v=>top+(max-v)/(max-min)*ph;
+ ctx.textAlign="right";ctx.strokeStyle="#e2e8ef";ctx.lineWidth=1;for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,yy=y(v);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillText(v.toFixed(0)+suffix,left-5,yy+4)}
+ for(const t of thresholds){if(t<=min||t>=max)continue;ctx.setLineDash([4,4]);ctx.strokeStyle="#a5afba";ctx.beginPath();ctx.moveTo(left,y(t));ctx.lineTo(w-right,y(t));ctx.stroke();ctx.setLineDash([])}
+ ctx.textAlign="center";const ticks=Math.min(rows.length,w<480?3:5);for(let i=0;i<ticks;i++){const j=ticks===1?0:Math.round(i*(rows.length-1)/(ticks-1));ctx.fillText(dateLabel(rows[j].date),Math.max(left,Math.min(w-30,x(j))),h-8)}
+ for(const s of series){
+  ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=2;ctx.beginPath();let prior=false,lastSegment=null;
+  for(const [i,r] of rows.entries()){const v=s.value(r),segment=s.segment?.(r);if(!Number.isFinite(v)){prior=false;lastSegment=null;continue}if(prior&&(!s.segment||lastSegment===segment))ctx.lineTo(x(i),y(v));else ctx.moveTo(x(i),y(v));prior=true;lastSegment=segment}ctx.stroke();
+  for(const [i,r] of rows.entries()){const v=s.value(r);if(!Number.isFinite(v))continue;const p=rows[i-1],q=rows[i+1];if((!p||!Number.isFinite(s.value(p)))&&(!q||!Number.isFinite(s.value(q)))){ctx.beginPath();ctx.arc(x(i),y(v),2.5,0,Math.PI*2);ctx.fill()}}
+ }
+}
+function mbDrawTrends(){
+ const minCoverage=Number($("mbCoverage").value),threshold=Number($("mbThreshold").value);
+ mbLineChart("mbMAChart",mbHistory,MB.PERIODS.map((p,i)=>({color:mbColors[i],value:r=>Number.isFinite(r.maz[i].coverage)&&r.maz[i].coverage>=minCoverage?r.maz[i].percent:null})),{min:0,max:100,suffix:"%",thresholds:[100-threshold,threshold]});
+ mbLineChart("mbADChart",mbHistory,[{color:"#087c61",value:r=>r.adLine,segment:r=>r.adSegment}]);
+ $("mbMANote").textContent="Dashed guides: "+(100-threshold)+"% / "+threshold+"%. Lines break wherever eligible coverage is below "+minCoverage+"%; observed denominators remain visible in the table.";
+ const segments=new Set(mbHistory.map(r=>r.adSegment).filter(s=>s!==null));
+ $("mbADNote").textContent="Coverage ≥"+minCoverage+"% · "+segments.size+" valid segment(s). Each segment starts from zero then adds that session's net advances; missing/low-coverage sessions break the line.";
+}
+function mbDrawRotation(){
+ const box=mbCanvas("mbRotationChart");if(!box)return;const {ctx,w,h}=box,rows=mbVisibleRotation.filter(r=>Number.isFinite(r.rs)&&Number.isFinite(r.delta)),left=48,right=16,top=20,bottom=30,pw=w-left-right,ph=h-top-bottom;mbPlotPoints=[];
+ if(!rows.length){ctx.textAlign="center";ctx.fillText("No complete comparable-period relative strength.",w/2,h/2);return}
+ const xl=Math.max(1,...rows.map(r=>Math.abs(r.rs)))*1.08,yl=Math.max(1,...rows.map(r=>Math.abs(r.delta)))*1.08,x=v=>left+(v/xl+1)*pw/2,y=v=>top+(1-v/yl)*ph/2,x0=x(0),y0=y(0);
+ ctx.fillStyle="#eaf6ef";ctx.fillRect(x0,top,w-right-x0,y0-top);ctx.fillStyle="#eaf1ff";ctx.fillRect(left,top,x0-left,y0-top);ctx.fillStyle="#fff5e6";ctx.fillRect(x0,y0,w-right-x0,h-bottom-y0);ctx.fillStyle="#fbeeee";ctx.fillRect(left,y0,x0-left,h-bottom-y0);
+ ctx.strokeStyle="#9da9b5";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,y0);ctx.lineTo(w-right,y0);ctx.moveTo(x0,top);ctx.lineTo(x0,h-bottom);ctx.stroke();
+ ctx.fillStyle="#607084";ctx.textAlign="center";ctx.fillText("Relative strength (pp) →",w/2,h-5);ctx.textAlign="left";ctx.fillText("RS change (pp)",left,12);
+ ctx.textAlign="right";ctx.fillText(yl.toFixed(1),left-4,top+8);ctx.fillText((-yl).toFixed(1),left-4,h-bottom);ctx.textAlign="center";ctx.fillText((-xl).toFixed(1),left,h-bottom+13);ctx.fillText(xl.toFixed(1),w-right,h-bottom+13);
+ for(const r of rows){const xx=x(r.rs),yy=y(r.delta);ctx.beginPath();ctx.arc(xx,yy,4,0,Math.PI*2);ctx.fillStyle=mbRegimeColors[r.quadrant]||"#607084";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.stroke();mbPlotPoints.push({x:xx,y:yy,row:r})}
+}
+function mbContextRender(){
+ const body=$("mbContextRows");body.replaceChildren();mbContext=[];
+ if(!mbFeed||!mbWindowResult||mbWindowResult.error){historyEmpty(body,7,mbFeedBusy?"Loading published signal archive…":mbFeedError||"Select Load signal comparison to retrieve actual published entry signals.");$("mbContextNote").textContent=mbFeedError||"Recorded signals in the selected cohort; uses the previous session's descriptive regime.";$("mbContextCSV").disabled=true;return}
+ const archive=mbFeed.signalAnalytics,archived=archive?.schema===1&&Array.isArray(archive.events),events=archived?archive.events:SIG.archive({...mbFeed,signalAnalytics:undefined},[],mbFeed.generatedAt,mbFeed.config).events,n=Number($("mbSignalHorizon").value);
+ mbContext=MB.signalContext(engine,events,mbCohort,mbJoined,mbWindowResult.end,mbWindowResult.start,n,$("mbBenchmark").value);
+ for(const x of mbContext){const tr=node("tr"),label=node("td");label.append(node("strong","",x.strategy),node("span","mb-sub",x.type));tr.append(node("td","",x.regime),label,node("td","num",x.complete+" / "+x.total),node("td","num",x.pending),node("td","num",x.unavailable),node("td","num "+sign(x.avg),percent(x.avg)),node("td","num",mbRate(x.win)));body.append(tr)}
+ if(!mbContext.length)historyEmpty(body,7,"No recorded entry signals match this cohort and date window.");
+ $("mbContextNote").textContent=(archived?"Persistent signal archive":"Recent-feed preview")+" · "+mbContext.reduce((n,x)=>n+x.total,0)+" matching events · "+n+"-session horizon · outcomes observed only through "+dateLabel(mbWindowResult.end)+" · overlapping events are not independent trades."+ (mbFeedError?" "+mbFeedError:"");
+ $("mbContextCSV").disabled=!mbContext.length;
+}
+async function mbLoadContext(){
+ if(mbFeedBusy)return;mbFeedBusy=true;mbFeedError="";$("mbContextLoad").disabled=true;mbContextRender();
+ try{const res=await fetch("./data/alert_feed.json",{cache:"no-store"});if(!res.ok)throw Error("Unavailable");const feed=await res.json();if(feed.schema!==1||!Array.isArray(feed.events))throw Error("Invalid");mbFeed=feed}
+ catch(e){mbFeedError="Signal archive unavailable; try again after successful website publication."}
+ finally{mbFeedBusy=false;$("mbContextLoad").disabled=false;if(activeView==="breadth")mbContextRender()}
+}
+function mbRender(){
+ const universe=$("mbUniverse").value,group=engine.indexMap.get(universe),bench=$("mbBenchmark").value==="Nifty 500"?engine.benchmark500:engine.benchmark50,opts={threshold:Number($("mbThreshold").value),minCoverage:Number($("mbCoverage").value)},w=engine.historyWindow($("mbWindow").value,$("mbEnd").value);
+ mbWindowResult=w;const messages=[];mbHistPage=0;mbStockPage=0;
+ if(w.error){mbCurrent=null;mbHistory=[];mbStocks=[];mbCohort=[];mbJoined=[];mbRotation=null;messages.push(w.error)}
+ else{
+  $("mbEnd").value=w.end;
+  if(!mbPlan)mbPlan=MB.sessionPlan(engine);
+  const cacheKey=universe+"|"+w.end;
+  if(!mbCache||mbCache.key!==cacheKey){
+   const assets=group?engine.members(group):universe==="all"?engine.uniqueMembers(engine.official):[];
+   mbCache={key:cacheKey,assets,agg:MB.aggregate(engine,assets,mbPlan,w.end)};
+  }
+  mbCohort=mbCache.assets;
+  const bk=bench?.key||"none";if(!mbBenchmarkCache.has(bk))mbBenchmarkCache.set(bk,MB.benchmarkTrack(engine,bench,mbPlan));
+  mbJoined=MB.join(mbCache.agg,mbBenchmarkCache.get(bk),opts);mbCurrent=mbJoined.find(r=>r.date===w.end)||null;mbStocks=mbCache.agg.detail;
+  const windowDates=new Set(w.dates);mbHistory=MB.adLine(mbJoined.filter(r=>windowDates.has(r.date)),opts.minCoverage);
+  const scope=$("mbRotationScope").value,groups=engine.official.filter(g=>(scope==="all"||g.category===scope)&&g.key!==bench?.key);
+  mbRotation=MB.rotation(engine,groups,bench,$("mbRotationPeriod").value,w.end);
+  if(w.short)messages.push("The requested history window extends before the available NSE archive.");
+  if(!mbCurrent?.corp)messages.push("Verified corporate-action filing coverage is missing on the selected date.");
+  if(mbCurrent?.regime.kind==="unavailable")messages.push("Regime classification is withheld; check 50/200 DMA eligibility, corporate-action continuity and benchmark history.");
+  if(group?.status==="stale"||group?.status==="monthly")messages.push("The selected current membership list is "+group.status+"; historical breadth is not point-in-time.");
+ }
+ $("mbSource").textContent=(group?.label||"All monitored unique stocks")+" · "+mbCohort.length+" current constituents · as of "+(mbCurrent?dateLabel(mbCurrent.date):"—")+" · latest NSE close "+(engine.latest?dateLabel(engine.latest):"—")+". Historical metrics use current membership.";
+ $("mbWarning").hidden=!messages.length;$("mbWarning").textContent=messages.join(" ");
+ mbCardValues(mbCurrent,mbCohort.length,opts.minCoverage);mbRSIRender(mbCurrent);mbHistoryRender();mbStockRender();mbRotationRender();mbDrawTrends();mbContextRender();mbSave();
+}
+function mbExportHistory(){
+ const head=["Universe","Benchmark","Date","Current constituents","Verified action-checked closes","Advances","Declines","Flat","AD eligible","AD coverage %","AD ratio","Net advances","AD line","AD segment",...MB.PERIODS.flatMap(p=>["Above "+p+" DMA","Eligible "+p+" DMA","Above "+p+" DMA %","Coverage "+p+" DMA %"]),"RSI eligible",...MB.RSI_BINS,"Benchmark close","Benchmark 50 DMA","Benchmark 200 DMA","Regime","Bullish threshold %","Min coverage %","Classification note"];
+ momentumDownload([head,...mbHistory.map(r=>[$("mbUniverse").options[$("mbUniverse").selectedIndex]?.text,$("mbBenchmark").value,r.date,r.total,r.priced,r.adEligible?r.advance:null,r.adEligible?r.decline:null,r.adEligible?r.flat:null,r.adEligible,r.adCoverage,r.adRatio,r.net,r.adLine,r.adSegment,...r.maz.flatMap(m=>[m.above,m.eligible,m.percent,m.coverage]),r.rsiEligible,...r.rsi,r.benchmark?.close,r.benchmark?.ma[1],r.benchmark?.ma[2],r.regime.name,$("mbThreshold").value,$("mbCoverage").value,r.regime.note])],"Stock-Story-Market-Breadth.csv");
+}
+function mbExportRotation(){const r=mbRotation;if(!r)return;momentumDownload([["Index","Category","Benchmark","Period","Current start","Current end","Previous start","Previous end","Current return %","Previous return %","Current RS pp","Previous RS pp","RS change pp","Quadrant"],...mbVisibleRotation.map(x=>[x.label,x.category,$("mbBenchmark").value,$("mbRotationPeriod").value,r.current?.base,r.current?.end,r.prior?.base,r.prior?.end,x.change,x.previous,x.rs,x.priorRS,x.delta,x.quadrant])],"Stock-Story-Sector-Rotation.csv")}
+function mbExportStocks(){momentumDownload([["Date","Stock","Company","Stock ID","Close","Daily return %","Above 20 DMA","Above 50 DMA","Above 200 DMA","Daily RSI"],...mbVisibleStocks.map(r=>[mbCurrent?.date,r.symbol,r.company,r.key,r.close,r.change,...r.above.map(v=>v===null?"":v?"Yes":"No"),r.rsi])],"Stock-Story-Breadth-Stocks.csv")}
+function mbExportContext(){momentumDownload([["Current cohort","Benchmark","As of","History start","Horizon","Prior session regime","Strategy","Signal type","Total","Completed","Pending","Needs review","Mean return %","Positive return rate %"],...mbContext.map(x=>[$("mbUniverse").options[$("mbUniverse").selectedIndex]?.text,$("mbBenchmark").value,mbWindowResult?.end,mbWindowResult?.start,$("mbSignalHorizon").value,x.regime,x.strategy,x.type,x.total,x.complete,x.pending,x.unavailable,x.avg,x.win])],"Stock-Story-Signal-Regime.csv")}
+function mbInit(){
+ mbRestore();
+ for(const id of ["mbUniverse","mbBenchmark","mbWindow","mbThreshold","mbCoverage","mbRotationPeriod","mbRotationScope","mbEnd"])$(id).addEventListener("change",mbRender);
+ for(const id of ["mbQuadrant","mbRotationSort"])$(id).addEventListener("change",()=>{mbRotationRender();mbSave()});
+ for(const id of ["mbStockFilter","mbStockSort","mbStockSearch"])$(id).addEventListener(id==="mbStockSearch"?"input":"change",()=>{mbStockPage=0;mbStockRender();mbSave()});
+ $("mbSignalHorizon").addEventListener("change",()=>{mbContextRender();mbSave()});
+ $("mbLatest").onclick=()=>{$("mbEnd").value=engine.latest||"";mbRender()};$("mbContextLoad").onclick=mbLoadContext;
+ $("mbHistPrev").onclick=()=>{mbHistPage--;mbHistoryRender()};$("mbHistNext").onclick=()=>{mbHistPage++;mbHistoryRender()};
+ $("mbStockPrev").onclick=()=>{mbStockPage--;mbStockRender()};$("mbStockNext").onclick=()=>{mbStockPage++;mbStockRender()};
+ $("mbExport").onclick=mbExportHistory;$("mbRotationCSV").onclick=mbExportRotation;$("mbStockCSV").onclick=mbExportStocks;$("mbContextCSV").onclick=mbExportContext;
+ $("mbRotationChart").addEventListener("pointermove",e=>{const rect=$("mbRotationChart").getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;let best=null,d=100;for(const p of mbPlotPoints){const dist=(p.x-x)**2+(p.y-y)**2;if(dist<d){d=dist;best=p.row}}$("mbRotationHover").textContent=best?best.label+" · "+best.quadrant+" · RS "+percent(best.rs," pp")+" · change "+percent(best.delta," pp"):"Hover over a point to identify its index."});
+ $("mbRotationChart").addEventListener("pointerleave",()=>{$("mbRotationHover").textContent="Hover over a point to identify its index."});
+ window.addEventListener("resize",()=>{if(activeView==="breadth"){mbDrawTrends();mbDrawRotation()}});
+}
+
 // Signal Analytics: persistent server-published event archive, read-only browser analysis.
 const SIG=window.StockStorySignals,sigKey="stockstory.signal-analytics.settings.v1",sigPageSize=25;
 const sigSelects=["sigStrategy","sigUniverse","sigType","sigFrame","sigHorizon","sigBenchmark","sigStatus","sigSort"],sigInputs=["sigFrom","sigTo","sigSearch"];
@@ -1588,7 +1765,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","breadth","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
@@ -1604,7 +1781,7 @@ function init(){
  $("histSession").addEventListener("change",()=>{renderHistoryDay();saveHistoryPrefs()});
  $("histPrevPage").onclick=()=>{historyPage--;renderHistoryTables();saveHistoryPrefs()};$("histNextPage").onclick=()=>{historyPage++;renderHistoryTables();saveHistoryPrefs()};
  $("histCsv").onclick=exportHistory;
- restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();sigInit();
+ restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();sigInit();mbInit();
  $("pullbackApply").onclick=applyPullbackSettings;$("pbPortfolioCsv").onclick=exportPBPortfolio;for(const id of ["pullbackExitMode","pullbackTrailActivation","pullbackTrailHourlyExit"])$(id).addEventListener("change",pbSyncControls);$("pbCompareCsv").onclick=exportPBComparison;$("pullbackAnalysisCsv").onclick=exportPullbackAnalysis;$("pullbackFee").addEventListener("change",()=>{const v=Number($("pullbackFee").value);if($("pullbackFee").value.trim()&&Number.isFinite(v)&&v>=0&&v<=10)pbFee=v;else $("pullbackFee").value=String(pbFee);renderPullback()});for(const id of pullbackSelects)$(id).addEventListener("change",renderPullback);$("pullbackSearch").addEventListener("input",renderPullback);
  $("pullbackCsv").onclick=exportPullback;$("pullbackReportCsv").onclick=exportPullbackMonthly;$("pullbackTradesCsv").onclick=exportPullbackTrades;
  for(const id of ["momentumMode","momentumUniverse","momentumVariant","momentumYear"])$(id).addEventListener("change",()=>{momentumPreview=false;renderMomentum()});

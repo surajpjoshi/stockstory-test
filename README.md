@@ -1,6 +1,19 @@
-# Stock Story v3.2
+# Stock Story v3.3
 
 Stock Story is the main analysis dashboard. NSE Index Monitor v2.1 remains the accompanying data and universe management module. Both use the **same** authoritative NSE index constituent and historical price snapshots. The live test project is deployed independently from production.
+
+## v3.3 — Step 6: Market Breadth & Regime
+
+Open **Market Breadth** (#breadth). Select any of the broad-market indices, or all unique monitored stocks, and choose Nifty 50/500 as the regime and rotation benchmark. The date follows the latest verified NSE close unless pinned to a historical session; all filters are saved independently of the other tabs.
+
+- EOD advance/decline/flat counts and A/D ratio use only comparable consecutive stock closes. A zero decline denominator is shown as “No declines” when applicable, not a division by zero. The cumulative A/D line is rebased within the selected window and resets after inadequately covered sessions.
+- Above 20/50/200 simple DMA and Wilder daily RSI(14) distributions use eligible-stock denominators separately, with coverage against the full selected cohort visible throughout. A missing stock/session, missing official action filing coverage, or unresolved capital action breaks the historical indicator sequence. Verified same-ISIN share factors maintain price continuity. No forward filling or inferred adjustment.
+- A descriptive **bullish** regime requires the benchmark strictly above both 50/200 DMA and both stock breadth percentages at or above the configurable bullish threshold (default 60%). **Bearish** uses both benchmark averages strictly below and breadth at or below the complementary 40% threshold. Other valid days are mixed/transitional; if requisite 50/200 DMA coverage is below the configurable 80% minimum or benchmark evidence is absent, classification is withheld. This is not a backtested trading regime filter and does not change any strategy.
+- Historical charts and table show regime, A/D, participation, RSI and benchmark averages; select 10 or 30 sessions, 3/6 months or 1 year. Charts break below the coverage threshold. Search/filter stock detail (with Chartink links) and export breadth history and stock detail to CSV.
+- Sector rotation uses official index closes: current relative strength in percentage points (index return minus selected benchmark return) compared with the preceding equal rolling period. Quadrants: Leading (positive/nonnegative RS and rising/nonnegative change), Improving (negative RS and rising/nonnegative change), Weakening (nonnegative RS and falling), Lagging (negative RS and falling). Missing comparable periods remain unavailable. Filter sectoral/thematic/broad/all, quadrant, sort, hover over a plotted point, drill down to Performance, export CSV.
+- Optional signal-regime study uses the persistent Step 5 archive, signals belonging to the selected **current** cohort and date window; the regime is classified on the preceding verified trading session, before each signal, rather than using its signal-day closing data. Evaluate a 1/5/10/20/60-session horizon, censor observations maturing after the selected historical as-of, keep missing and pending outcomes out of completed denominators, and export the result. The signal archive is loaded only on request.
+
+All historical breadth uses today's known constituent snapshot, not point-in-time membership, which introduces survivorship/composition bias. Price comparisons exclude dividends. There are no extra API requests, new scheduler, changed Telegram/email settings, or real orders. The existing daily publication automatically refreshes the market price and indicator inputs.
 
 ## v3.2 — Step 5: Signal Performance Analytics
 
