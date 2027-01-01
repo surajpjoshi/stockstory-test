@@ -348,13 +348,13 @@ function alertInit(){
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","performance","technical","history","strategy","analysis","alerts","health"].includes(view)?view:"dashboard";
+ activeView=["dashboard","performance","technical","history","strategy","portfolio","analysis","alerts","health"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts","health"]){
+ for(const v of ["dashboard","performance","technical","history","strategy","portfolio","analysis","alerts","health"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
@@ -369,6 +369,7 @@ function render(){
  else if(activeView==="history")renderHistory();
  else if(activeView==="strategy")renderStrategy();
  else if(activeView==="analysis")renderStockAnalysis();
+ else if(activeView==="portfolio")renderLab();
  else if(activeView==="alerts")renderAlerts();
  else if(activeView==="health")renderHealth();
  else if(activeView==="technical")renderIndicators();
@@ -1023,14 +1024,14 @@ function boRead(){
 }
 function boAssets(o){return engine.members(o.universe==="My Stocks"?watch:engine.official.find(g=>g.label===o.universe)||{kind:"official",stocks:[]})}
 function boWantedFrames(){return $("boFrame").value==="all"?BO.FRAMES:[$("boFrame").value]}
-async function boLoad(refresh=false){
- if(boLoading)return;boLoading=true;boError="";$("boWarning").textContent="Loading verified breakout report…";
+async function boLoad(refresh=false,frames=boWantedFrames(),source="strategy"){
+ if(boLoading)return;boLoading=true;boError="";$("boWarning").textContent="Loading verified breakout report…";if(source==="lab"){$("labStatus").textContent="Loading selected breakout timeframe…";$("labLoad").disabled=true;}
  try{
    if(refresh||!boReport||boReport.state==="unavailable"){
      const r=await fetch("./data/breakout_report.json",{cache:"no-cache"});if(!r.ok)throw Error("Report not published");const v=await r.json();if(v.schema!==1||!v.rows)throw Error("Invalid report");boReport=v;boLoadedFrames=new Set(v.format==="sharded"?[]:BO.FRAMES);
    }
-   $("boTo").max=boLatestDate();if(boFollowLatest)$("boTo").value=boLatestDate();
-   if(boReport.format==="sharded")for(const frame of boWantedFrames().filter(f=>!boLoadedFrames.has(f))){
+   if(source==="strategy"){$("boTo").max=boLatestDate();if(boFollowLatest)$("boTo").value=boLatestDate();}
+   if(boReport.format==="sharded")for(const frame of frames.filter(f=>!boLoadedFrames.has(f))){
      const list=(boReport.shards||[]).filter(s=>s.frame===frame);
      for(let i=0;i<list.length;i+=4){await Promise.all(list.slice(i,i+4).map(async shard=>{
        if(!/^data\/breakout_shards\/(hourly|daily|weekly|monthly)-\d{3}\.json$/.test(shard.path))throw Error("Invalid shard path");
@@ -1040,7 +1041,7 @@ async function boLoad(refresh=false){
      boLoadedFrames.add(frame);
    }
  }catch(e){boError="Some breakout report data could not be loaded. Reload the report; missing candles are not treated as no breakout.";if(!boReport)boReport={schema:1,state:"unavailable",rows:{},coverage:{}}}
- finally{boLoading=false;if(activeView==="strategy"&&$("strategyRule").value==="swing-breakout")renderBO()}
+ finally{boLoading=false;if(activeView==="strategy"&&$("strategyRule").value==="swing-breakout")renderBO();else if(activeView==="portfolio")renderLab()}
 }
 function boStamp(t){return t?pbTime(t):"—"}
 function boVolumeLabel(e){if(!Number.isFinite(e.ratio))return "Unavailable";return e.ratio>=3?"Very high":e.ratio>=2?"High":e.ratio>=1.5?"Elevated":e.ratio>=1?"Moderate":"Below average"}
@@ -1121,6 +1122,152 @@ function boExportTrades(){const o=boOptions;momentumDownload([["Stock","Company"
 function boExportMonthly(){momentumDownload([["Timeframe","Month","Signals","Buys","Sells","Realized net P&L"],...boPortfolios.flatMap(p=>p.monthly.map(m=>[p.frame,m.month,m.signals,m.buys,m.sells,m.net]))],"Stock-Story-Breakout-Monthly.csv")}
 function boExportCollection(){const o=boOptions,config=boReport?.config||{},ranges=[...(config.custom_ranges||[])];if(o.period==="Custom"&&!ranges.some(x=>x.universe===o.universe&&x.from===o.customFrom&&x.to===o.customTo))ranges.push({universe:o.universe,from:o.customFrom,to:o.customTo});const out={watch_symbols:[...new Set([...(config.watch_symbols||[]),...watch.symbols])],custom_ranges:ranges.slice(-12)};const a=node("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));a.download="breakout_config.json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(a.href)}
 function boInit(){boRestore();for(const id of [...boSelects.filter(i=>!["boStatus","boPageSize"].includes(i)),...Object.keys(boNumbers),...boDates])$(id).addEventListener("change",()=>{if(id==="boTo")boFollowLatest=$("boTo").value===boLatestDate();boPage=0;renderBO()});for(const id of ["boStatus","boPageSize","boSearch"])$(id).addEventListener(id==="boSearch"?"input":"change",()=>{boPage=0;renderBOSignals()});$("boPrev").onclick=()=>{boPage--;renderBOSignals()};$("boNext").onclick=()=>{boPage++;renderBOSignals()};$("boLatest").onclick=()=>{boFollowLatest=true;$("boTo").value=boLatestDate();if($("boPeriod").value==="Custom")$("boCustomTo").value=engine.latest;renderBO()};$("boRetry").onclick=()=>boLoad(true);$("boSignalCsv").onclick=boExportSignals;$("boWatchCsv").onclick=boExportWatch;$("boTradeCsv").onclick=boExportTrades;$("boMonthlyCsv").onclick=boExportMonthly;$("boCollection").onclick=boExportCollection}
+
+// Portfolio Lab — independent, read-only comparison of existing simulated strategies.
+const LAB=window.StockStoryPortfolio,labKey="stockstory.portfolio-lab.settings.v1";
+const labSelects=["labMode","labUniverse","labBenchmark","labFrame","labRankPeriod","labDetail","labTradeStatus","labSort"];
+let labSettings={capital:100000,slots:5,fee:.15},labModels=[],labCurrent=null,labVisible=[],labMonthPrior="all",labPrefsReady=false,labModelKey="",labComputed=null,labError="";
+const labFrameLabel=f=>f[0].toUpperCase()+f.slice(1);
+const labDate=t=>t?String(t).includes("T")?pbTime(t):dateLabel(t):"—";
+const labStatusLabel=s=>({ready:"Ready",complete:"Complete",partial:"Partial",blocked:"Blocked",pending:"Pending",unavailable:"Unavailable",not_loaded:"Not loaded"}[s]||s||"Unavailable");
+function labStatusCell(s){const td=node("td");td.append(node("span","health-status health-"+(s==="ready"||s==="complete"?"current":s==="partial"?"partial":s==="blocked"||s==="unavailable"?"unavailable":"awaiting"),labStatusLabel(s)));return td}
+function labSave(){
+ if(!labPrefsReady)return;
+ try{localStorage.setItem(labKey,JSON.stringify({...Object.fromEntries(labSelects.map(id=>[id,$(id).value])),labMonth:$("labMonth").value||labMonthPrior,labSearch:$("labSearch").value,...labSettings}))}catch(e){}
+}
+function labRestore(){
+ const p=readPrefs(labKey)||{};
+ for(const id of labSelects)restoreChoice(id,p[id]);readSearch("labSearch",p);labMonthPrior=p.labMonth||"all";
+ for(const [key,id,def,min,max] of [["capital","labCapital",Math.max(1000,Math.min(1e8,pbCapital)),1000,1e8],["slots","labSlots",Math.min(20,pbSlots),1,20],["fee","labFee",pbFee,0,10]]){
+   const v=p[key];labSettings[key]=Number.isFinite(v)&&v>=min&&v<=max&&(key!=="slots"||Number.isInteger(v))?v:def;$(id).value=String(labSettings[key]);
+ }
+ labPrefsReady=true;
+}
+function labApply(){
+ const raw=["labCapital","labSlots","labFee"].map(id=>$(id).value.trim()),[capital,slots,fee]=raw.map(Number);
+ if(raw.some(v=>!v)||!Number.isFinite(capital)||capital<1000||capital>1e8||!Number.isInteger(slots)||slots<1||slots>20||!Number.isFinite(fee)||fee<0||fee>10){$("labStatus").textContent="Enter capital ₹1,000–₹10 crore, 1–20 whole positions and 0–10% estimated cost. Previous applied settings retained.";return}
+ labSettings={capital,slots,fee};labModelKey="";renderLab();labSave();
+}
+function labEmpty(meta,status,note){return {...meta,status,note,ledger:[],curve:[],months:[],metrics:LAB.risk([],[],meta.initial,false)}}
+function labModelsForSelection(){
+ const universe=$("labUniverse").value,forward=$("labMode").value==="forward",frame=$("labFrame").value,rankPeriod=$("labRankPeriod").value,latest=engine.latest;
+ const start=forward?"2027-01-01":"2026-01-01",end=forward?latest:"2026-12-31",through=[latest,end].filter(Boolean).sort()[0],mode=forward?"paper":"backtest",assets=engine.members(engine.official.find(g=>g.label===universe)||{kind:"official",stocks:[]}),keys=new Set(assets.map(a=>a.key));
+ const base={universe,start,end,initial:labSettings.capital,fee:labSettings.fee};
+ const models=["basic","filtered"].map(variant=>{
+   const p=(momentumReport.sections?.[mode]||[]).find(r=>r.universe===universe&&r.variant===variant);
+   return p?LAB.momentum(momentumReport,p):labEmpty({id:"momentum-"+variant,name:"Monthly Momentum · "+(variant==="filtered"?"200 DMA filter":"Basic"),strategy:"S2",universe,start:forward?start:"2025-01-01",end,initial:momentumReport.capital||1000000,settings:"Published portfolio · fixed capital"},"unavailable","Published momentum report unavailable.");
+ });
+ const prs=pullbackReport,pset=pbConfigLabel(),pmeta={...base,id:"pullback",strategy:"S3",name:"RSI Hourly Pullback",settings:pset+" · "+labSettings.slots+" slots · "+labSettings.fee+"% cost/side"};
+ const ph=prs.hourly_as_of?.slice(0,10),pbThrough=ph&&through?[ph,through].sort()[0]:null;
+ if(!through||through<start)models.push(labEmpty(pmeta,"pending","Awaiting the first verified session of the selected period."));
+ else if(!prs.scenario_version||!ph||!Array.isArray(prs.rows))models.push(labEmpty(pmeta,"unavailable","Hourly scenario report not available."));
+ else if(!prs.rows.some(r=>keys.has(r.key)&&r.scenario))models.push(labEmpty(pmeta,"unavailable","No validated scenario rows for this selected universe."));
+ else if(!pbThrough||pbThrough<start)models.push(labEmpty(pmeta,"pending","Hourly history has not reached the selected period."));
+ else{
+   const rows=StockStoryPullback.reportRows(prs.rows.filter(r=>keys.has(r.key)),forward?"forward":"historical",engine);
+   const backfill=prs.backfill_2026,complete=prs.state==="ready"&&(!forward?!!backfill&&!backfill.remaining_chunks:true)&&(!forward&&!["percentage","trailing"].includes(pbConfig.mode)||forward||backfill?.extended_for_percentage_exits)&&pbThrough===through;
+   const note="Hourly report "+(prs.state||"unavailable")+" through "+ph+(backfill&&!forward?" · "+(backfill.remaining_chunks??"unknown")+" historical ranges pending":"")+". Uses selected index membership and saved RSI exit rules. EOD marks can differ from the Strategy tab's latest hourly marks.";
+   try{const p=StockStoryPullback.portfolio(rows,pbConfig,{capital:labSettings.capital,slots:labSettings.slots,fee:labSettings.fee});models.push(p?LAB.replay(p,{...pmeta,asOf:pbThrough,status:complete?"ready":"partial",note},engine,"pullback"):labEmpty(pmeta,"unavailable","The available scenario report cannot evaluate these exit rules."))}
+   catch(e){models.push(labEmpty(pmeta,"unavailable","Replay could not be validated. Review Strategy 3 data coverage."))}
+ }
+ const bmeta={...base,id:"breakout",strategy:"S4",name:"Swing High Breakout · "+labFrameLabel(frame),settings:rankPeriod+" Top 20 · "+$("boWidth").value+"-candle pivot · "+$("boMode").value+" swing mode · "+$("boBuffer").value+"% buffer · "+$("boVolume").value+"× volume threshold · "+$("boStop").value+"% stop · "+$("boTarget").value+"% target · failed BO exit "+$("boFailExit").value+" · "+labSettings.slots+" slots · "+labSettings.fee+"% cost/side"};
+ if(!through||through<start)models.push(labEmpty(bmeta,"pending","Awaiting the first verified session of the selected period."));
+ else if(!boReport||!boLoadedFrames.has(frame)||boLoading)models.push(labEmpty(bmeta,boError?"unavailable":"not_loaded",boError||"Load this timeframe's report to calculate the replay. Only selected timeframe shards are fetched."));
+ else {
+   const rep=boReport,asOf=rep.asOf,frameLast=rep.freshness?.[frame]?.latest?.slice(0,10),bt=[through,asOf,...(["hourly","daily"].includes(frame)?[frameLast]:[])].filter(Boolean).sort()[0];
+   if(!asOf||!bt||bt<start)models.push(labEmpty(bmeta,"pending","The breakout report has not reached this period."));
+   else if(!assets.some(a=>rep.rows?.[a.key]?.frames?.[frame]?.mark))models.push(labEmpty(bmeta,"unavailable","No verified breakout candle history for this universe/timeframe."));
+   else{
+     const o={universe,period:rankPeriod,frame,mode:$("boMode").value,width:Number($("boWidth").value)||3,buffer:Number($("boBuffer").value)||0,volume:Number($("boVolume").value)||0,from:start,to:bt,capital:labSettings.capital,slots:labSettings.slots,fee:labSettings.fee,stop:Number($("boStop").value),target:Number($("boTarget").value),failExit:$("boFailExit").value==="on"};
+     const c=rep.coverage||{},complete=rep.state==="ready"&&bt===through&&(!c.errors)&&c.daily_checked===c.planned_daily&&(frame!=="hourly"||c.pending_hourly_ranges===0);
+     const note="Candle report "+rep.state+" · "+(c.daily_checked??"—")+"/"+(c.planned_daily??"—")+" planned daily histories checked"+(frame==="hourly"?" · "+(c.pending_hourly_ranges??"—")+" hourly ranges pending":"")+". Uses rank at signal, current constituents and saved swing rules; incomplete eligible history may undercount trades.";
+     try{const signals=BO.signalRows(rep,engine,assets,o),p=BO.simulate(signals,engine,o,frame);models.push(LAB.replay(p,{...bmeta,asOf:bt,status:complete?"ready":"partial",note},engine,"breakout"))}
+     catch(e){models.push(labEmpty(bmeta,"unavailable","Breakout replay could not be validated. Review Strategy 4 coverage."))}
+   }
+ }
+ return models;
+}
+function labModelSignature(){return JSON.stringify([$("labMode").value,$("labUniverse").value,$("labFrame").value,$("labRankPeriod").value,labSettings,pbConfig,["boWidth","boBuffer","boMode","boVolume","boStop","boTarget","boFailExit"].map(id=>$(id).value),boReport?.generatedAt,[...boLoadedFrames],boError,boLoading])}
+function labComparison(){
+ const body=$("labComparisonRows");body.replaceChildren();
+ for(const p of labModels){
+   const tr=node("tr"),title=node("td"),button=dashButton(p.name,()=>{$("labDetail").value=p.id;labRenderDetail();labSave()},"lab-select"),b=LAB.benchmark(p,engine,$("labBenchmark").value);
+   title.append(button,node("span","lab-sub",p.settings||p.strategy));
+   if($("labDetail").value===p.id)tr.className="lab-active";
+   const duration=node("td");duration.append(node("div","",p.start+" → "+(p.end&&p.end>=p.start?p.end:"Pending")),node("span","lab-sub","Valued through "+(p.asOf||"—")));
+   const status=labStatusCell(p.status);if(p.note)status.append(node("span","lab-sub",p.note));
+   const available=p.curve.length>0;
+   tr.append(title,duration,status,momCell(rsMoney(p.initial),"num"),momCell(rsMoney(p.equity),"num"),momCell(percent(p.ret),"num "+sign(p.ret)),momCell(percent(b.excess," pp"),"num "+sign(b.excess)),momCell(percent(p.metrics.drawdown),"num neg"),momCell(available?p.metrics.closed:"—","num"),momCell(percent(p.metrics.win),"num"),momCell(available?p.ledger.filter(t=>t.status!=="Closed").length:"—","num"));body.append(tr);
+ }
+ $("labCompareNote").textContent="Monthly Momentum uses its published 2025–2026 backtest or separate frozen 2027+ paper portfolios at ₹10 lakh. Adjustable replay settings apply to RSI Pullback and Swing Breakout only. A blocked, pending or incomplete report is not a zero-return portfolio. Benchmark excess uses each portfolio's own interval; no pooled return or strategy ranking.";
+}
+function labDraw(){
+ const p=labCurrent,canvas=$("labChart");if(!p||!canvas)return;
+ const rect=canvas.getBoundingClientRect(),w=Math.max(280,rect.width||600),h=Math.max(180,rect.height||270),dpr=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext("2d");if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const rows=LAB.benchmark(p,engine,$("labBenchmark").value).rows,valid=rows.flatMap(r=>[r.return,r.benchmarkReturn]).filter(Number.isFinite);
+ ctx.font="12px system-ui, sans-serif";ctx.fillStyle="#607084";
+ if(!valid.length){ctx.textAlign="center";ctx.fillText("No verified equity curve for this portfolio.",w/2,h/2);$("labChartNote").textContent=p.note||"Awaiting verified report data.";return}
+ const lo=Math.min(0,...valid),hi=Math.max(0,...valid),pad=Math.max(1,(hi-lo)*.1),min=lo-pad,max=hi+pad,left=54,right=12,top=14,bottom=29,pw=w-left-right,ph=h-top-bottom;
+ const x=i=>left+(rows.length===1?pw/2:i/(rows.length-1)*pw),y=v=>top+(max-v)/(max-min)*ph;
+ ctx.strokeStyle="#e3e8ee";ctx.lineWidth=1;ctx.textAlign="right";for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,yy=y(v);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillText(v.toFixed(0)+"%",left-5,yy+4)}
+ ctx.textAlign="center";const ticks=Math.min(rows.length,w<500?3:5);for(let i=0;i<ticks;i++){const j=ticks===1?0:Math.round(i*(rows.length-1)/(ticks-1));ctx.fillText(dateLabel(rows[j].date),Math.max(left,Math.min(w-30,x(j))),h-8)}
+ for(const [key,color,dashed] of [["return","#087c61",false],["benchmarkReturn","#66768d",true]]){ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.setLineDash(dashed?[5,4]:[]);ctx.beginPath();let prior=false;for(const [i,r] of rows.entries()){const v=r[key];if(!Number.isFinite(v)){prior=false;continue}if(prior)ctx.lineTo(x(i),y(v));else ctx.moveTo(x(i),y(v));prior=true}ctx.stroke();ctx.setLineDash([])}
+ $("labChartNote").textContent=rows[0].date+" → "+rows.at(-1).date+" · Cumulative return relative to starting capital; missing EOD marks break the line. "+p.metrics.missing+" missing valuation day(s). Benchmarks use official index closes.";
+}
+function labRenderJournal(){
+ const p=labCurrent,month=$("labMonth").value||"all",status=$("labTradeStatus").value,q=$("labSearch").value.trim().toLowerCase(),sort=$("labSort").value,date=t=>String(t.exit||t.entry||"");
+ labVisible=(p?.ledger||[]).filter(t=>(month==="all"||date(t).startsWith(month))&&(status==="all"||t.status===status)&&(!q||[t.symbol,t.company,t.key].some(s=>String(s||"").toLowerCase().includes(q))));
+ labVisible.sort((a,b)=>sort==="recent"?date(b).localeCompare(date(a))||a.symbol.localeCompare(b.symbol):Number.isFinite(a.pnl)&&Number.isFinite(b.pnl)?(sort==="profit"?b.pnl-a.pnl:a.pnl-b.pnl):Number.isFinite(a.pnl)?-1:Number.isFinite(b.pnl)?1:date(b).localeCompare(date(a)));
+ const body=$("labTradeRows");body.replaceChildren();
+ for(const t of labVisible.slice(0,250)){const tr=node("tr");tr.append(momStockCell(t),momCell(labDate(t.entry)),momCell(t.qty,"num"),momCell(numMoney(t.entryPrice),"num"),momCell(labDate(t.exit||t.markDate)),momCell(numMoney(t.exit?t.exitPrice:t.mark),"num"),momCell(rsMoney(t.pnl),"num "+sign(t.pnl)),momCell(percent(t.ret),"num "+sign(t.ret)),momCell(rsMoney(t.fees),"num"),momCell(t.status+(t.reason?" · "+t.reason:"")));body.append(tr)}
+ if(!labVisible.length)historyEmpty(body,10,"No verified positions match these filters.");
+ $("labTradeCount").textContent=labVisible.length+" / "+(p?.ledger.length||0)+" positions · first 250 visible; CSV includes every matching record.";
+ $("labTradesCsv").disabled=!labVisible.length;labMonthPrior=month;labSave();
+}
+function labRenderDetail(){
+ labCurrent=labModels.find(p=>p.id===$("labDetail").value)||labModels[0];const p=labCurrent;if(!p)return;labComparison();const m=p.metrics,b=LAB.benchmark(p,engine,$("labBenchmark").value),holds=p.ledger.filter(t=>t.status!=="Closed"),market=holds.every(t=>Number.isFinite(t.value))?holds.reduce((a,t)=>a+t.value,0):null;
+ $("labDetailNote").textContent=p.name+" · "+p.universe+" · "+labStatusLabel(p.status)+" · "+(p.asOf?"Valued "+p.asOf:"Not yet valued")+" · "+(p.note||p.settings||"");
+ dashCard("labEquity","Portfolio equity",rsMoney(p.equity),"Initial "+rsMoney(p.initial),sign(p.ret));
+ dashCard("labReturn","Net total return",percent(p.ret),$("labBenchmark").value+" "+percent(b.value)+" · excess "+percent(b.excess," pp"),sign(p.ret));
+ dashCard("labCash","Cash",rsMoney(p.cash),"Invested value "+rsMoney(p.curve.length?market:null));
+ dashCard("labRealized","Realized net P&L",rsMoney(p.realized),"All executed costs "+rsMoney(p.fees),sign(p.realized));
+ dashCard("labUnrealized","Unrealized P&L",rsMoney(p.unrealized),holds.length+" open / review positions",sign(p.unrealized));
+ dashCard("labDrawdown","Max EOD drawdown",percent(m.drawdown),m.missing?m.missing+" missing marks · not estimated":m.drawdown===null?"Unverified / incomplete history":"Peak-to-trough on daily equity","neg");
+ dashCard("labProfitFactor","Net profit factor",Number.isFinite(m.profitFactor)?m.profitFactor.toFixed(2):m.noLosses?"No losses":"—","Closed net gains ÷ absolute losses");
+ dashCard("labWin","Net win rate",percent(m.win),m.closed+" closed · "+m.wins+" wins · "+m.losses+" losses");
+ const risks=$("labRiskDetail");risks.replaceChildren();for(const [label,value] of [["Average net P&L / trade",rsMoney(m.avg)],["Average holding days",Number.isFinite(m.avgDays)?m.avgDays.toFixed(1):"—"],["Best closed trade P&L",rsMoney(m.best)],["Worst closed trade P&L",rsMoney(m.worst)],["Capital invested",Number.isFinite(market)&&p.equity>0?percent(market/p.equity*100):"—"],["Skipped / no verified fill",p.skipped===undefined?"—":p.skipped+" / "+p.noFill]]){const cell=node("div");cell.append(node("span","lab-card-caption",label),node("strong","",value));risks.append(cell)}
+ const monthly=$("labMonthlyRows");monthly.replaceChildren();for(const r of p.months){const tr=node("tr"),delta=Number.isFinite(r.opening)&&Number.isFinite(r.closing)?r.closing-r.opening:null;tr.append(momCell(r.month),labStatusCell(r.status),momCell(rsMoney(r.opening),"num"),momCell(rsMoney(r.closing),"num"),momCell(rsMoney(delta),"num "+sign(delta)),momCell(percent(r.ret),"num "+sign(r.ret)),momCell(rsMoney(r.realized),"num "+sign(r.realized)),momCell(rsMoney(r.fees),"num"),momCell(r.buys,"num"),momCell(r.sells,"num"));if(r.note)tr.title=r.note;monthly.append(tr)}
+ if(!p.months.length)historyEmpty(monthly,10,"No verified monthly results yet.");
+ $("labMonthlyCsv").disabled=!p.months.length;
+ const held=$("labHoldingRows");held.replaceChildren();for(const t of holds.sort((a,b)=>(b.value??-1)-(a.value??-1))){const weight=Number.isFinite(t.value)&&p.equity>0?t.value/p.equity*100:null,tr=node("tr");tr.append(momStockCell(t),momCell(labDate(t.entry)),momCell(t.qty,"num"),momCell(numMoney(t.entryPrice),"num"),momCell(numMoney(t.mark),"num"),momCell(rsMoney(t.value),"num"),momCell(percent(weight),"num"),momCell(rsMoney(t.pnl),"num "+sign(t.pnl)),momCell(t.status+(t.reason?" · "+t.reason:"")));held.append(tr)}
+ if(!holds.length)historyEmpty(held,9,p.curve.length?"No open positions in this portfolio.":"No verified holdings data.");
+ $("labHoldingsNote").textContent=holds.length+" positions · "+holds.filter(t=>t.status==="Review").length+" needing review · weights use verified portfolio equity.";
+ const monthOptions=[...new Set(p.ledger.map(t=>String(t.exit||t.entry||"").slice(0,7)).filter(Boolean))].sort().reverse();
+ addOptions($("labMonth"),[["all","All months"],...monthOptions.map(m=>[m,m])],labMonthPrior);
+ labDraw();labRenderJournal();labSave();
+}
+function renderLab(){
+ const key=labModelSignature();if(labModelKey!==key||!labComputed){labModels=labModelsForSelection();labModelKey=key;labComputed=true}
+ $("labStatus").textContent=(boLoading?"Loading breakout report… ":boError?boError+" ":"")+"Replay capital, slots and costs are independent of existing Strategy settings. RSI / swing rules follow your saved settings. No real orders.";
+ $("labLoad").disabled=boLoading;$("labLoad").textContent=boLoadedFrames.has($("labFrame").value)?"Reload breakout replay":"Load breakout replay";
+ labRenderDetail();labSave();
+}
+function labExportReport(){
+ const bName=$("labBenchmark").value;
+ momentumDownload([["Strategy","Portfolio","Universe","Status","Start","End","Valued through","Initial capital","Equity","Return %","Benchmark","Benchmark return %","Excess pp","Drawdown %","Missing EOD marks","Cash","Realized net P&L","Unrealized P&L","Fees","Closed","Win rate %","Net profit factor","Settings","Data notes"],...labModels.map(p=>{const b=LAB.benchmark(p,engine,bName);return [p.strategy,p.name,p.universe,p.status,p.start,p.end,p.asOf,p.initial,p.equity,p.ret,bName,b.value,b.excess,p.metrics.drawdown,p.metrics.missing,p.cash,p.realized,p.unrealized,p.fees,p.curve.length?p.metrics.closed:null,p.metrics.win,p.metrics.profitFactor,p.settings,p.note]})],"Stock-Story-Portfolio-Lab-"+$("labMode").value+".csv");
+}
+function labExportMonthly(){const p=labCurrent;if(!p)return;momentumDownload([["Portfolio","Universe","Month","Status","Opening equity","Closing equity","Return %","Realized net P&L","Fees","Buys","Sells","Notes"],...p.months.map(m=>[p.name,p.universe,m.month,m.status,m.opening,m.closing,m.ret,m.realized,m.fees,m.buys,m.sells,m.note])],"Stock-Story-Portfolio-Monthly.csv")}
+function labExportTrades(){const p=labCurrent;if(!p)return;momentumDownload([["Portfolio","Universe","Symbol","Company","ISIN","Entry","Entry price","Qty","Exit","Exit price","Mark date","Mark price","P&L","Return %","Fees","Status","Reason","Settings"],...labVisible.map(t=>[p.name,p.universe,t.symbol,t.company,t.key,t.entry,t.entryPrice,t.qty,t.exit,t.exitPrice,t.markDate,t.mark,t.pnl,t.ret,t.fees,t.status,t.reason,p.settings])],"Stock-Story-Portfolio-Trades.csv")}
+function labInit(){
+ labRestore();
+ for(const id of ["labMode","labUniverse","labFrame","labRankPeriod"])$(id).addEventListener("change",()=>{labMonthPrior="all";renderLab();labSave()});
+ $("labBenchmark").addEventListener("change",()=>{labRenderDetail();labSave()});$("labDetail").addEventListener("change",()=>{labRenderDetail();labSave()});
+ for(const id of ["labMonth","labTradeStatus","labSort","labSearch"])$(id).addEventListener(id==="labSearch"?"input":"change",labRenderJournal);
+ $("labApply").onclick=labApply;$("labLoad").onclick=()=>boLoad(boLoadedFrames.has($("labFrame").value),[$("labFrame").value],"lab");
+ $("labExport").onclick=labExportReport;$("labMonthlyCsv").onclick=labExportMonthly;$("labTradesCsv").onclick=labExportTrades;
+ window.addEventListener("resize",()=>{if(activeView==="portfolio")labDraw()});
+}
 
 // Stock Analysis — independent ranking and report filters.
 const SA=window.StockStoryAnalysis,saPrefsKey="stockstory.analysis.settings.v1",saData=JSON.parse($("stock-analysis-data").textContent);
@@ -1331,7 +1478,7 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","performance","technical","history","strategy","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","performance","technical","history","strategy","portfolio","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
  for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
@@ -1347,7 +1494,7 @@ function init(){
  $("histSession").addEventListener("change",()=>{renderHistoryDay();saveHistoryPrefs()});
  $("histPrevPage").onclick=()=>{historyPage--;renderHistoryTables();saveHistoryPrefs()};$("histNextPage").onclick=()=>{historyPage++;renderHistoryTables();saveHistoryPrefs()};
  $("histCsv").onclick=exportHistory;
- restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();
+ restoreStrategyPrefs();restoreMomentumPrefs();pbPriorMonth=restorePullbackPrefs();boInit();labInit();
  $("pullbackApply").onclick=applyPullbackSettings;$("pbPortfolioCsv").onclick=exportPBPortfolio;for(const id of ["pullbackExitMode","pullbackTrailActivation","pullbackTrailHourlyExit"])$(id).addEventListener("change",pbSyncControls);$("pbCompareCsv").onclick=exportPBComparison;$("pullbackAnalysisCsv").onclick=exportPullbackAnalysis;$("pullbackFee").addEventListener("change",()=>{const v=Number($("pullbackFee").value);if($("pullbackFee").value.trim()&&Number.isFinite(v)&&v>=0&&v<=10)pbFee=v;else $("pullbackFee").value=String(pbFee);renderPullback()});for(const id of pullbackSelects)$(id).addEventListener("change",renderPullback);$("pullbackSearch").addEventListener("input",renderPullback);
  $("pullbackCsv").onclick=exportPullback;$("pullbackReportCsv").onclick=exportPullbackMonthly;$("pullbackTradesCsv").onclick=exportPullbackTrades;
  for(const id of ["momentumMode","momentumUniverse","momentumVariant","momentumYear"])$(id).addEventListener("change",()=>{momentumPreview=false;renderMomentum()});
