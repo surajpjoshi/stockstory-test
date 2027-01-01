@@ -1,0 +1,18 @@
+"use strict";
+const assert=require("node:assert/strict"),E=require("./stockstory_engine"),S=require("./master_screener"),snapshot=require("./data/constituents.json"),history=require("./data/price_history.json");
+assert.equal(S.combine([true,null],"all"),"unknown");assert.equal(S.combine([false,null],"all"),"fail");assert.equal(S.combine([true,null],"any"),"match");assert.equal(S.combine([false,null],"any"),"unknown");assert.equal(S.combine([],"all"),"match");
+const e0=E.createEngine(snapshot,history),g=e0.official.find(i=>i.label==="Nifty Pharma"),a=e0.members(g).filter(a=>a.record?.closes?.at(-1)>0).slice(0,3),last=e0.latest;
+assert(a.length===3);
+const h={...history,coverage:{...history.coverage},volume_dates:e0.dates.slice(-21),volumes:{},turnover_dates:e0.dates.slice(-20,-1),turnovers:{}};
+h.turnover_dates=e0.dates.slice(-21,-1);
+for(const d of h.volume_dates)h.coverage[d]={...h.coverage[d],volume:"ok",turnover:"ok"};
+h.volumes[a[0].key]=[...Array(20).fill(100),300];h.volumes[a[1].key]=[...Array(20).fill(100),100];
+h.turnovers[a[0].key]=Array(20).fill(300000000);h.turnovers[a[1].key]=Array(20).fill(100000000);
+const e=E.createEngine(snapshot,h),assets=e.members(g).filter(x=>a.some(y=>y.key===x.key)),asOf=last+"T15:30:00+05:30";
+const sources={analysis:{rows:{[a[0].key]:{hourly:{asOf,rsi:35,previous:25,bars:40,dip:{value:25}}},[a[1].key]:{hourly:{asOf:last+"T14:15:00+05:30",rsi:35,previous:25,bars:40,dip:{value:25}}}}}};
+let data=S.scan(e,assets,{rules:["volume","turnover","hourly"],match:"all"},sources),row=k=>data.rows.find(r=>r.asset.key===k);
+assert.equal(row(a[0].key).status,"match");assert.equal(row(a[0].key).turnover,30);assert.equal(row(a[0].key).volume,3);assert.equal(row(a[1].key).status,"fail");assert.equal(row(a[1].key).tests.hourly,null);assert.equal(row(a[2].key).status,"unknown");
+data=S.scan(e,assets,{rules:["hourly"],match:"any"},sources);assert.equal(data.matched,1);assert.equal(data.unknown,2);
+data=S.scan(e,assets,{rules:["rank3"],top:1});assert(data.matched<=1);
+assert.equal(e.dashboardSummary([g],last,2,2,"1D").range.period,"1D");assert.equal(e.dashboardAdjacent("1D",last,-1),e.dates.at(-2));assert.equal(e.dashboardSummary([g],last,2,2,"Custom",e.dates.at(-4)).range.base,e.dates.at(-4));
+console.log("Master Screener: tri-state AND/OR, exact turnover, volume, fresh/stale hourly coverage, ranks, daily and custom dashboard passed.");

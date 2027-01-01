@@ -479,4 +479,18 @@ console.log("Stock Analysis tab, independent index selection, ranking period, st
  console.log("Research Workbench UI passed: independent simulation, comparisons, leadership screens, filter persistence, stock report, imports, rotation trail, periodic reports and portable settings.");
 
 
+ // Consolidated navigation and master screen: test with a small saved watchlist.
+ const scPrefs=new Map([["nse-index-monitor.my-stocks.v1",JSON.stringify([{symbol:rwAsset.label}])]]);
+ reopen("#screener",JSON.stringify(mbFixture),new Map(),scPrefs);
+ assert(!ids.screenerPage.hidden&&ids.performancePage.hidden);
+ change("scUniverse","watch");assert(ids.scUniverseCount.children[1].textContent==="1");
+ assert(ids.scMatches.children[1].textContent==="1");assert(ids.scRows.children[0].children[0].textContent.includes(rwAsset.label));
+ ids["sc-monthly"].checked=true;ids["sc-monthly"].fire("change");assert(ids.scSelected.textContent.includes("1 conditions"));
+ reopen("#screener",JSON.stringify(mbFixture),new Map(),scPrefs);assert.equal(ids.scUniverse.value,"watch");assert(ids["sc-monthly"].checked);
+ ids.scReset.click();assert(!ids["sc-monthly"].checked);ids["module-dashboard"].click();assert(!ids.dashboardPage.hidden);
+ ids["dq-1D"].click();assert.equal(ids.dashPeriod.value,"1D");assert.equal(ids["dq-1D"].attributes["aria-pressed"],"true");
+ assert(ids.dashRotationBars.children.length===5);assert(ids.dashPaperRows.children.length>0);assert(ids.dashDataStatus.textContent.includes("NSE close"));
+ ids["dq-Custom"].click();assert(!ids.dashFromField.hidden);change("dashFrom",mbDates.at(-4));assert(ids.dashRange.textContent.includes("3 trading intervals"));
+ ids["module-performance"].click();assert(!ids.performancePage.hidden&&!ids.breadthTab.hidden&&ids.technicalTab.hidden);
+ console.log("Grouped navigation, dashboard daily/custom/rotation, master screener results and persistent filters passed.");
 })().catch(e=>{console.error(e);process.exitCode=1});

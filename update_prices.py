@@ -41,6 +41,11 @@ def close_value(v):
         f=float(str(v).replace(",",""))
         return round(f,6) if math.isfinite(f) and f>0 else None
     except (TypeError,ValueError):return None
+def turnover_value(v):
+    try:
+        n=float(str(v).replace(",",""))
+        return round(n,2) if math.isfinite(n) and 0<=n<=9007199254740991 else None
+    except (TypeError,ValueError):return None
 def volume_value(v):
     # UDiFF TtlTradgVol is the number of shares/units traded, not turnover.
     s=str(v if v is not None else "").strip().replace(",","")
@@ -89,7 +94,7 @@ def parse_bhavcopy(raw,day,extra_series=(),include_ohlc=False):
         rank=SERIES_PRIORITY.get(series,99)
         existing=selected.get(key)
         if existing and existing[0]<=rank:continue
-        selected[key]=(rank,{"symbol":symbol,"isin":isin,"series":series,"company":(r.get("FinInstrmNm") or "").strip(),"close":value,"volume":volume_value(r.get("TtlTradgVol"))})
+        selected[key]=(rank,{"symbol":symbol,"isin":isin,"series":series,"company":(r.get("FinInstrmNm") or "").strip(),"close":value,"volume":volume_value(r.get("TtlTradgVol")),"turnover":turnover_value(r.get("TtlTrfVal"))})
         if include_ohlc:
             selected[key][1].update(open=close_value(r.get("OpnPric")),high=close_value(r.get("HghPric")),low=close_value(r.get("LwPric")))
     if len(selected)<100:raise ValueError("Bhavcopy has too few eligible securities")
@@ -138,6 +143,20 @@ def merge(history,results):
             for pos,v in zip(old_volume_positions,prev):arr[pos]=v
             volumes[key]=arr
     history["volume_dates"]=volume_dates
+    # Recent actual traded value in rupees, independent of quantity history.
+    old_turnover_dates=history.get("turnover_dates",[])
+    cutoff=(date.fromisoformat(new_dates[-1])-timedelta(days=60)).isoformat() if new_dates else ""
+    turnover_dates=sorted(d for d in set(old_turnover_dates)|{r["date"] for r in results if r["index"]=="ok" and any(v.get("turnover") is not None for v in r["securities"].values())} if d>=cutoff)
+    turnover_lookup={d:i for i,d in enumerate(turnover_dates)}
+    turnovers=history.setdefault("turnovers",{})
+    if turnover_dates!=old_turnover_dates:
+        for key,prev in list(turnovers.items()):
+            arr=[None]*len(turnover_dates)
+            for d,v in zip(old_turnover_dates,prev):
+                if d in turnover_lookup:arr[turnover_lookup[d]]=v
+            if any(v is not None for v in arr):turnovers[key]=arr
+            else:del turnovers[key]
+    history["turnover_dates"]=turnover_dates
     for r in results:
         d=r["date"];previous=history["coverage"].get(d,{})
         # Old successfully downloaded prices must survive a subsequent partial/failure.
@@ -146,6 +165,7 @@ def merge(history,results):
             if previous.get(field)=="ok" and coverage[field]!="ok":coverage[field]="ok"
         valid_quantities=sum(v.get("volume") is not None for v in r["securities"].values())
         coverage["volume"]="ok" if r["index"]=="ok" and r["stocks"]=="ok" and valid_quantities>=100 else previous.get("volume","missing")
+        coverage["turnover"]="ok" if r["index"]=="ok" and r["stocks"]=="ok" and sum(v.get("turnover") is not None for v in r["securities"].values())>=100 else previous.get("turnover","missing")
         history["coverage"][d]=coverage
         if r["index"]!="ok":continue
         pos=lookup[d]
@@ -157,8 +177,10 @@ def merge(history,results):
             if entry["symbol"] not in rec["aliases"]:rec["aliases"].append(entry["symbol"])
             if entry.get("volume") is not None:
                 volumes.setdefault(key,[None]*len(volume_dates))[volume_lookup[d]]=entry["volume"]
+            if d in turnover_lookup and entry.get("turnover") is not None:
+                turnovers.setdefault(key,[None]*len(turnover_dates))[turnover_lookup[d]]=entry["turnover"]
             if d>=rec["last_date"]:
-                rec.update({k:v for k,v in entry.items() if k not in ("close","volume")});rec["last_date"]=d
+                rec.update({k:v for k,v in entry.items() if k not in ("close","volume","turnover")});rec["last_date"]=d
     history["generated_at"]=now()
     return history
 def month_shift(day,n):
@@ -186,7 +208,7 @@ def run(args):
         status=history["coverage"].get(iso(d),{})
         # Re-read recent previously verified bhavcopies once to seed volume.
         # Do not re-download the entire price history merely for volume.
-        need_volume=d>=end-timedelta(days=60) and status.get("volume")!="ok"
+        need_volume=d>=end-timedelta(days=60) and (status.get("volume")!="ok" or status.get("turnover")!="ok")
         if status.get("index")=="ok" and status.get("stocks")=="ok" and not need_volume:continue
         if status.get("index")=="missing" and d<end-timedelta(days=10) and not args.retry_missing:continue
         pending.append(d)

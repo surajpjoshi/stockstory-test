@@ -43,7 +43,7 @@ function validDate(d){return E.dateOK(d)&&d>=engine.earliest&&d<=engine.latest}
 function restoreDate(id,d,latestSeen,followLatest=false){if(followLatest&&d&&d===latestSeen)$(id).value=engine.latest;else if(validDate(d))$(id).value=d}
 function restoreChoice(id,value){if(typeof value==="string"&&[...$(id).options].some(o=>o.value===value))$(id).value=value}
 function readSearch(id,prefs){if(typeof prefs[id]==="string")$(id).value=prefs[id]}
-function snapshotView(){return {latestSeen:engine.latest,activeView,technicalEnd:$("technicalEnd").value,dashEnd:$("dashEnd").value,dashBackStack,group:$("group").value,endAnchor,from:$("from").value,to:$("to").value,backStack,plotAll,hiddenLines:[...hiddenLines],collapsed:[...document.querySelectorAll(".collapse")].filter(b=>$(b.dataset.target).hidden).map(b=>b.dataset.target),...Object.fromEntries([...viewSelects,...viewSearches].map(id=>[id,$(id).value]))}}
+function snapshotView(){return {latestSeen:engine.latest,activeView,technicalEnd:$("technicalEnd").value,dashEnd:$("dashEnd").value,dashFrom:$("dashFrom").value,dashBackStack,group:$("group").value,endAnchor,from:$("from").value,to:$("to").value,backStack,plotAll,hiddenLines:[...hiddenLines],collapsed:[...document.querySelectorAll(".collapse")].filter(b=>$(b.dataset.target).hidden).map(b=>b.dataset.target),...Object.fromEntries([...viewSelects,...viewSearches].map(id=>[id,$(id).value]))}}
 function persistView(){if(!stateReady)return;try{localStorage.setItem(storage.view,JSON.stringify(snapshotView()))}catch(e){}}
 function updateAndSave(fn){return (...args)=>{fn(...args);persistView()}}
 function groupsFor(scope){switch(scope){case "all":return engine.official;case "custom":return custom;case "watch":return [watch];case "combined":return [...engine.official,...custom];default:return engine.official.filter(i=>i.category===scope)}}
@@ -348,15 +348,16 @@ function alertInit(){
  if(p.enabled&&alertBrowserSupported())alertLoad();
 }
 
-function viewForHash(){const h=(location.hash||"").slice(1);return h==="research"?"research":h==="breadth"?"breadth":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
+function viewForHash(){const h=(location.hash||"").slice(1);return h==="screener"?"screener":h==="research"?"research":h==="breadth"?"breadth":h==="performance"||h==="chartSection"?"performance":h==="technical"||h==="indicatorsSection"?"technical":h==="history"?"history":h==="strategy"?"strategy":h==="analysis"?"analysis":h==="portfolio"?"portfolio":h==="signals"?"signals":h==="alerts"?"alerts":h==="health"?"health":h==="dashboard"?"dashboard":!h?readView().activeView||"dashboard":"dashboard"}
 function groupNote(){if(selected)$("groupNote").textContent=engine.members(selected).length+" unique member securities · "+(selected.kind==="custom"?"Personal group":selected.category);else $("groupNote").textContent="Create a group in Data Management."}
 function setView(view,updateHash=false){
- activeView=["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"].includes(view)?view:"dashboard";
+ activeView=["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"].includes(view)?view:"dashboard";
  if(updateHash&&location.hash!=="#"+activeView)location.hash="#"+activeView;
  if(updateHash)window.scrollTo?.(0,0);
- for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"]){
+ for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"]){
    const link=$(v+"Tab"),current=v===activeView;link.className="suite-link"+(current?" active":"");link.setAttribute("aria-current",current?"page":"false");$(v+"Page").hidden=!current;
  }
+ suiteSelect(activeView);
  $("analysisFilters").hidden=activeView!=="performance"&&activeView!=="technical";$("analysisFilters").className=activeView==="technical"?"technical-filters":"";
  $("performancePeriodFilter").hidden=activeView!=="performance";$("performanceStockFilter").hidden=activeView!=="performance";
  if(activeView!=="performance"){$("chartSection").classList.remove("fullscreen");$("fullscreen").textContent="⛶ Full screen";hideTooltip()}
@@ -366,6 +367,7 @@ function setView(view,updateHash=false){
 function render(){
  selected=currentSelection();groupNote();
  if(activeView==="dashboard")renderDashboard();
+ else if(activeView==="screener")scRender();
  else if(activeView==="breadth")mbRender();
  else if(activeView==="research")rwRender();
  else if(activeView==="history")renderHistory();
@@ -388,12 +390,12 @@ function drillGroup(g,tab,range){
  const scope=$("dashScope").value;let groupScope=scope;
  if(!groupsFor(scope).some(x=>x.key===g.key))groupScope=g.kind==="official"?"all":g.key==="mine:watchlist"?"watch":"custom";
  $("category").value=groupScope;applyGroupOptions(g.key);$("group").value=g.key;
- if(tab==="performance"){$("period").value=range.period;endAnchor=range.end;backStack=[]}
+ if(tab==="performance"){$("period").value=range.period;endAnchor=range.end;backStack=[];if(range.period==="Custom"){$("from").value=range.baseTarget;$("to").value=range.endTarget}}
  if(tab==="technical"){$("technicalEnd").value=range.end;$("indicatorSearch").value=""}
  setView(tab,true);
 }
 function dashboardTarget(direction){
- const period=$("dashPeriod").value,end=$("dashEnd").value;
+ const period=$("dashPeriod").value,end=$("dashEnd").value;if(period==="Custom")return null;
  if(direction>0&&dashBackStack.length){
    const target=dashBackStack.at(-1);
    if(validDate(target)&&target>end&&!engine.range(period,target).error)return target;
@@ -409,7 +411,7 @@ function dashboardDateStep(direction){
 function renderDashboard(){
  const universe=groupsFor($("dashScope").value),groupLimit=Number($("dashGroupLimit").value)||5,stockLimit=Number($("dashStockLimit").value)||5,rsIndex=Number($("dashRS").value)||0,rsLabel=E.INDICATOR_PERIODS[rsIndex];
  const period=$("dashPeriod").value,periodLabel=period==="1W"?"Weekly":period;
- dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,stockLimit,period);
+ dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,stockLimit,period,$("dashFrom").value);
  const {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500}=dashboardData;
  const list=$("dashGroupRows"),stockCards=$("dashStockCards"),error=$("dashWarning");list.replaceChildren();stockCards.replaceChildren();
  $("dashPrev").disabled=!dashboardTarget(-1);$("dashNext").disabled=!dashboardTarget(1);$("dashLatest").disabled=$("dashEnd").value===engine.latest;
@@ -427,6 +429,7 @@ function renderDashboard(){
  dashCard("dashStrongest","Leading group",percent(top?.change),top?.label||"No priced groups",sign(top?.change));
  const positive=ranked?.priced.filter(g=>g.change>0).length;
  dashCard("dashBreadth","Groups advancing",ranked?positive+" / "+ranked.priced.length:"—",ranked?"Positive "+periodLabel+" returns among priced groups":"No valid comparison");
+ suiteDashboard(r,universe);
  if(!leaders.length){list.append(node("div","empty",r.error?r.error:"No priced groups in this universe."));stockCards.append(node("div","empty","No stock leaders to show."));return}
  const hh=node("div","dash-group-row dash-group-head");hh.append(node("div","","#"),node("div","","Group"),node("div","dash-bar-cell","Return"),node("div","dash-num",periodLabel+" %"),node("div","dash-num","vs Nifty 50"));list.append(hh);
  const lo=Math.min(0,...leaders.map(x=>x.group.change)),hi=Math.max(0,...leaders.map(x=>x.group.change)),span=hi-lo||1,zero=100*(0-lo)/span;
@@ -1730,17 +1733,19 @@ function healthInit(){
 }
 
 /* __RESEARCH_UI__ */
+/* __SUITE_UI__ */
 function init(){
  healthInit();
  const latest=engine.latest;$("latestDate").textContent="Latest NSE close: "+(latest?dateLabel(latest):"not available");$("updatedAt").textContent="Price snapshot updated: "+(prices.generated_at&&Number.isFinite(Date.parse(prices.generated_at))?ist.format(new Date(prices.generated_at))+" IST":"—");
- for(const id of ["from","to","dashEnd","technicalEnd","histEnd","strategyEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
+ for(const id of ["from","to","dashEnd","dashFrom","technicalEnd","histEnd","strategyEnd"]){$(id).min=engine.earliest||"";$(id).max=latest||""}
  $("strategyEnd").value=latest||"";
- $("dashEnd").value=latest||"";$("technicalEnd").value=latest||"";$("histEnd").value=latest||"";
+ $("dashEnd").value=latest||"";$("dashFrom").value=latest?E.shiftMonths(latest,-1):"";$("technicalEnd").value=latest||"";$("histEnd").value=latest||"";
  $("from").value=latest?engine.latestOnOrBefore(E.shiftMonths(latest,-1))||engine.earliest:"";$("to").value=latest||"";
  const prior=readView();
  for(const key of viewSelects)restoreChoice(key,prior[key]);for(const id of viewSearches)readSearch(id,prior);
  for(const id of ["dashEnd","technicalEnd"])restoreDate(id,prior[id],prior.latestSeen,true);
- if(E.DASHBOARD_PERIODS.includes(prior.dashPeriod)&&Array.isArray(prior.dashBackStack))dashBackStack=prior.dashBackStack.filter(validDate);
+ restoreDate("dashFrom",prior.dashFrom,prior.latestSeen,false);
+ if([...E.DASHBOARD_PERIODS,"1D"].includes(prior.dashPeriod)&&Array.isArray(prior.dashBackStack))dashBackStack=prior.dashBackStack.filter(validDate);
  if(validDate(prior.endAnchor))endAnchor=prior.endAnchor===prior.latestSeen&&!prior.backStack?.length?latest:prior.endAnchor;
  for(const id of ["from","to"])restoreDate(id,prior[id],prior.latestSeen);
  if(Array.isArray(prior.backStack))backStack=prior.backStack.filter(x=>x&&typeof x==="object"&&(validDate(x.endAnchor)||validDate(x.from)&&validDate(x.to)));
@@ -1767,10 +1772,10 @@ function init(){
  $("manageLink").onclick=e=>{if(location.protocol==="file:"&&!location.pathname.endsWith("/index.html")){e.preventDefault();updateBox("Extract the complete Stock Story project and launch start_dashboard.bat to manage your personal lists and NSE constituents. The standalone preview contains the analysis snapshot only.","info","http://127.0.0.1:8765/","Open local dashboard ↗")}};
  window.addEventListener("storage",e=>{if(e.key===storage.sector||e.key===storage.watch){applyGroupOptions($("group").value);render()}});
  window.addEventListener("pageshow",e=>{if(e.persisted){applyGroupOptions($("group").value);render()}});
- for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
+ for(const v of ["dashboard","breadth","research","performance","technical","history","strategy","portfolio","signals","analysis","alerts","health","screener"])$(v+"Tab").onclick=e=>{e.preventDefault();setView(v,true)};
  window.addEventListener("hashchange",()=>{const v=viewForHash();if(v!==activeView)setView(v)});
  for(const id of ["dashScope","dashGroupLimit","dashStockLimit","dashRS"])$(id).addEventListener("change",updateAndSave(renderDashboard));
- for(const id of ["dashPeriod","dashEnd"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
+ for(const id of ["dashPeriod","dashEnd","dashFrom"])$(id).addEventListener("change",()=>{dashBackStack=[];renderDashboard();persistView()});
  $("dashPrev").onclick=()=>dashboardDateStep(-1);$("dashNext").onclick=()=>dashboardDateStep(1);$("dashLatest").onclick=()=>{dashBackStack=[];$("dashEnd").value=engine.latest;renderDashboard();persistView()};
  $("technicalEnd").addEventListener("change",()=>{renderIndicators();persistView()});$("technicalLatest").onclick=()=>{$("technicalEnd").value=engine.latest;renderIndicators();persistView()};
  updateHistoryChoices(true);restoreHistoryPrefs();
@@ -1797,7 +1802,8 @@ function init(){
  $("strategyLatest").onclick=()=>{$("strategyEnd").value=engine.latest;renderStrategy()};
  $("strategyCsv").onclick=exportStrategy;
  saRestore();for(const id of ["saUniverse","saPeriod"])$(id).addEventListener("change",renderStockAnalysis);$("saStock").addEventListener("change",()=>{saSelectedBy[$("saUniverse").value+"|"+$("saPeriod").value]=$("saStock").value;renderStockAnalysis()});$("saStop").addEventListener("change",()=>{const v=Number($("saStop").value);if(Number.isFinite(v)&&v>=.1&&v<=99)saStop=v;$("saStop").value=String(saStop);renderStockAnalysis()});$("saExport").onclick=exportSA;
- pwaInit();alertInit();stateReady=true;setView(viewForHash());
+ pwaInit();alertInit();stateReady=true;suiteInit();
+ setView(viewForHash());
 }
 init();
 })();

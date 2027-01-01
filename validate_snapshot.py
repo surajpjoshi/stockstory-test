@@ -62,6 +62,11 @@ if prices.exists():
     for key,values in p.get("volumes",{}).items():
         assert key in p["stocks"] and len(values)==len(volume_dates),key
         assert all(v is None or (type(v) is int and 0<=v<=9007199254740991) for v in values),key
+    turnover_dates=p.get("turnover_dates",[])
+    assert turnover_dates==sorted(set(turnover_dates)) and set(turnover_dates)<=set(dates)
+    for key,values in p.get("turnovers",{}).items():
+        assert key in p["stocks"] and len(values)==len(turnover_dates),key
+        assert all(v is None or (isinstance(v,(int,float)) and 0<=v<=9007199254740991) for v in values),key
     ca=p.get("corporate_actions")
     if ca:
         assert ca.get("schema")==1 and isinstance(ca.get("events"),list) and isinstance(ca.get("ranges"),dict)
