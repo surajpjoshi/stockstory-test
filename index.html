@@ -71,6 +71,45 @@
 #breadthPage{margin-top:20px;scroll-margin-top:12px}
 @media(max-width:820px){.dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.stock-name-head,.stock-name-cell{min-width:166px!important;width:166px;max-width:200px!important}.dashboard-controls .dash-field:last-child{grid-column:auto}}
+
+/* Dashboard overview: compact hierarchy, readable group tables and expandable details. */
+#dashboardPage{min-width:0}
+#dashboardPage [hidden]{display:none!important}
+#dashboardPage .dashboard-controls{grid-template-columns:minmax(160px,1fr) minmax(240px,1.35fr) minmax(110px,.65fr);gap:12px}
+@media(min-width:1021px){#dashboardPage .dashboard-controls:has(#dashFromField:not([hidden])){grid-template-columns:minmax(160px,1fr) minmax(240px,1.35fr) minmax(110px,.65fr) minmax(106px,.6fr)}}
+#dashboardPage .dash-quick{margin:6px 0 12px}
+#dashboardPage .market-cards{margin-bottom:14px}
+#dashboardPage .market-card{min-width:0}
+#dashboardPage .market-card-value{overflow-wrap:anywhere}
+#dashboardPage #dashRegime .market-card-value{font-size:clamp(17px,2vw,24px)}
+#dashboardPage .dash-rotation-summary{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;padding:4px 0 14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+#dashboardPage .dash-rotation-context{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#dashboardPage .dash-rotation-context .market-card{width:100%;padding:10px 12px}
+#dashboardPage .dash-rotation-summary h3,#dashboardPage .dash-leader-grid h3{font-size:14px;margin:0 0 8px}
+#dashboardPage .dash-leader-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+#dashboardPage .dash-leader-grid>div{min-width:0}
+#dashboardPage .dash-leader-grid .dash-group-row{grid-template-columns:23px minmax(90px,1fr) minmax(36px,.45fr) 68px 76px;gap:7px}
+#dashboardPage .dash-group-name{min-width:0;overflow-wrap:anywhere}
+#dashboardPage .dash-group-link{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#dashboardPage .dash-signal-row{display:grid;grid-template-columns:minmax(102px,1.2fr) minmax(125px,1.5fr) minmax(80px,.8fr) minmax(130px,1fr);gap:12px;padding:12px 0;align-items:center;border-top:1px solid var(--line);font-size:13px}
+#dashboardPage .dash-signal-row>div{min-width:0;overflow-wrap:anywhere}
+#dashboardPage .dash-signal-row .dash-signal-date{text-align:right}
+#dashboardPage .dash-signal-sub{display:block;font-size:11px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+#dashboardPage .dash-watch-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
+#dashboardPage .dash-watch-row>div{min-width:0;overflow-wrap:anywhere}
+#dashboardPage .dash-watch-row>div:last-child{text-align:right}
+#dashboardPage .dash-detail-link{display:inline-block;margin-top:10px;font-size:12px}
+#dashboardPage .dash-disclosure{border:1px solid var(--line);background:#fff;border-radius:10px;margin:0 0 10px;overflow:hidden}
+#dashboardPage .dash-disclosure>summary{cursor:pointer;padding:13px 16px;font-size:14px;font-weight:650}
+#dashboardPage .dash-disclosure>summary:focus-visible{outline:2px solid #087c61;outline-offset:-3px}
+#dashboardPage .dash-disclosure[open]>summary{border-bottom:1px solid var(--line)}
+#dashboardPage .dash-disclosure-body{min-width:0;padding:12px}
+#dashboardPage .dash-disclosure-body>.section{margin-bottom:0;box-shadow:none;border:0;padding:4px}
+#dashboardPage .dash-disclosure-body>.market-cards{margin-bottom:0}
+#dashboardPage #breadthPage{scroll-margin-top:15px}
+@media(max-width:1020px){#dashboardPage .dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#dashboardPage .dash-leader-grid{grid-template-columns:1fr;gap:16px}}
+@media(max-width:650px){#dashboardPage .dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#dashboardPage .dashboard-controls .dash-field:first-child{grid-column:1/-1}#dashboardPage .dash-rotation-summary{grid-template-columns:1fr;gap:8px}#dashboardPage .dash-leader-grid .dash-group-row{grid-template-columns:20px minmax(75px,1fr) 62px 65px;gap:6px}#dashboardPage .dash-signal-row{grid-template-columns:minmax(80px,1fr) minmax(100px,1.3fr);gap:5px 12px}#dashboardPage .dash-signal-row .dash-signal-date{text-align:left}#dashboardPage .dash-disclosure-body{padding:8px}#dashboardPage .dash-disclosure>summary{padding:12px}#dashboardPage #dashMarketCards .market-card-detail{font-size:11px}#dashboardPage .market-period{width:auto}}
+
 </style>
 </head>
 <body>
@@ -102,31 +141,36 @@
 </nav>
 <div id="updateStatus" class="alert info" hidden role="status"><div class="status-row"><div id="updateMessage"></div><button type="button" class="small-btn" id="updateDismiss">Dismiss</button></div><a id="updateLink" hidden target="_blank" rel="noopener"></a><progress id="updateProgress" class="updater-progress" hidden></progress><pre id="updateLog" class="update-log" hidden></pre></div>
 <section id="dashboardPage" aria-labelledby="marketTitle">
- <div class="market-heading"><div><h2 id="marketTitle">Market dashboard</h2><p>Sector leadership and market breadth · end-of-day NSE prices</p></div><div class="market-period" id="dashRange">—</div></div>
+ <div class="market-heading"><div><h2 id="marketTitle">Market dashboard</h2><p>Market overview · sector leadership · strategy signals</p></div><div class="market-period" id="dashRange">—</div></div>
  <div class="dash-quick" aria-label="Dashboard return period"><button id="dq-1D" type="button" class="small-btn">1D</button><button id="dq-1W" type="button" class="small-btn">1W</button><button id="dq-1M" type="button" class="small-btn">1M</button><button id="dq-3M" type="button" class="small-btn">3M</button><button id="dq-6M" type="button" class="small-btn">6M</button><button id="dq-YTD" type="button" class="small-btn">YTD</button><button id="dq-1Y" type="button" class="small-btn">1Y</button><button id="dq-Custom" type="button" class="small-btn">Custom</button></div>
  <div class="dashboard-controls">
   <div class="dash-field"><label class="field-title" for="dashScope">Index universe</label><select id="dashScope"><option value="Sectoral" selected>Sectoral Indices (34)</option><option value="Thematic">Thematic Indices (51)</option><option value="Broad Market">Broad Market Indices (23)</option><option value="all">All Indices (108)</option><option value="custom">My Sectors</option><option value="watch">My Stocks</option><option value="combined">Official + My Sectors</option></select></div>
-  <div class="dash-field"><label class="field-title" for="dashPeriod">Return period</label><select id="dashPeriod"><option value="1D">Daily (1D)</option><option value="1W" selected>Weekly (1W)</option><option value="1M">1 Month (1M)</option><option value="3M">3 Months (3M)</option><option value="6M">6 Months (6M)</option><option value="YTD">YTD</option><option value="1Y">Yearly (1Y)</option><option value="Custom">Custom</option></select></div>
+  <div class="dash-field" hidden><label class="field-title" for="dashPeriod">Return period</label><select id="dashPeriod"><option value="1D">Daily (1D)</option><option value="1W" selected>Weekly (1W)</option><option value="1M">1 Month (1M)</option><option value="3M">3 Months (3M)</option><option value="6M">6 Months (6M)</option><option value="YTD">YTD</option><option value="1Y">Yearly (1Y)</option><option value="Custom">Custom</option></select></div>
   <div class="dash-field dash-end-field"><label class="field-title" for="dashEnd">Period ending</label><div class="dash-date"><button id="dashPrev" class="nav-btn" aria-label="Previous period" title="Previous period" type="button">‹</button><input type="date" id="dashEnd"><button id="dashNext" class="nav-btn" aria-label="Next period" title="Next period" type="button">›</button><button id="dashLatest" class="small-btn" type="button">Latest</button></div></div>
   <div class="dash-field" id="dashFromField" hidden><label class="field-title" for="dashFrom">Custom start</label><input id="dashFrom" type="date"></div>
-  <div class="dash-field"><label class="field-title" for="dashGroupLimit">Leading groups</label><select id="dashGroupLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></div>
+  <div class="dash-field"><label class="field-title" for="dashGroupLimit">Groups per list</label><select id="dashGroupLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></div>
  </div>
  <div id="dashWarning" class="alert" hidden role="status"></div>
  <div class="market-cards" id="dashMarketCards">
-  <article class="market-card" id="dashNifty50"></article><article class="market-card" id="dashNifty500"></article><article class="market-card" id="dashRotation"></article><article class="market-card" id="dashSetups"></article>
+  <article class="market-card" id="dashNifty50"></article><article class="market-card" id="dashNifty500"></article><article class="market-card" id="dashRegime"></article><article class="market-card" id="dashParticipation"></article>
  </div>
- <section class="section" aria-labelledby="rotationHeading"><div class="section-heading"><div><h2 id="rotationHeading">Sector rotation</h2><p id="dashRotationNote"></p></div><a class="small-btn" id="dashRotationLink" href="#breadth">Market breadth &amp; regime ↓</a></div><div id="dashRotationBars" class="rotation-bars"></div><div class="dash-mini-cards"><article class="market-card" id="dashStrongest"></article><article class="market-card" id="dashBreadth"></article></div></section>
- <div class="dash-insights"><section class="section"><div class="section-heading"><div><h2>High-priority watchlist</h2><p>Latest published strategy observations</p></div><a href="#strategy" class="small-btn">Strategies ↗</a></div><div id="dashWatchRows"></div></section><section class="section"><div class="section-heading"><div><h2>Paper portfolio</h2><p id="dashPaperNote"></p></div><a class="small-btn" href="#portfolio">Portfolio lab ↗</a></div><div id="dashPaperRows"></div></section></div>
+ <section class="section dash-leaders" aria-labelledby="dashLeadersTitle">
+  <div class="section-heading"><div><h2 id="dashLeadersTitle">Sector leadership &amp; rotation</h2><p id="dashLeadersSub"></p></div><span class="subtle-tag" id="dashCoverage"></span></div>
+  <div class="dash-rotation-summary"><div><h3>Rotation</h3><div id="dashRotationBars" class="rotation-bars"></div></div><div class="dash-rotation-context"><article id="dashBreadth" class="market-card"></article><p class="section-foot" id="dashRotationNote"></p><a class="small-btn" id="dashRotationLink" href="#breadth">Detailed breadth &amp; rotation ↓</a></div></div>
+  <div class="dash-leader-grid"><div><h3>Leading groups</h3><div id="dashGroupRows" class="dash-group-list"></div></div><div><h3>Lagging groups</h3><div id="dashLagRows" class="dash-group-list"></div></div></div>
+  <p class="section-foot">Ranked by selected-period price return. RS = group return minus Nifty 50 return (percentage points). Historical results use current saved membership. — = unavailable.</p>
+ </section>
+ <section class="section"><div class="section-heading"><div><h2>Latest strategy signals</h2><p id="dashSignalNote">Latest published · respects your alert type preferences</p></div><a href="#alerts" class="small-btn">All alerts &amp; filters ↗</a></div><div id="dashSignalRows" class="dash-signal-list"></div></section>
+ <div class="dash-insights"><section class="section"><div class="section-heading"><div><h2>My Watchlist</h2><p id="dashWatchNote">Latest published observations for saved stocks</p></div><a href="nse-monitor.html#watchlist" class="small-btn">My Stocks ↗</a></div><div id="dashWatchRows"></div><a href="#strategy" class="dash-detail-link">Open strategies ↗</a></section><section class="section"><div class="section-heading"><div><h2>Paper portfolio</h2><p id="dashPaperNote"></p></div><a class="small-btn" href="#portfolio">Portfolio lab ↗</a></div><div id="dashPaperRows"></div></section></div>
  <div class="dash-data-status" id="dashDataStatus" role="status"></div>
- <section class="section dash-leaders" aria-labelledby="dashLeadersTitle"><div class="section-heading"><div><h2 id="dashLeadersTitle">Leading sectors</h2><p id="dashLeadersSub">Ranked by price return over the selected period.</p></div><span class="subtle-tag" id="dashCoverage"></span></div><div id="dashGroupRows" class="dash-group-list"></div></section>
- <p class="section-foot">Weekly returns use five trading-session intervals. Month/year periods use calendar lookbacks to the applicable closing session; YTD starts at the previous year’s last trading close. Historical rankings use current saved constituent lists. RS = group return less benchmark return (percentage points). — indicates unavailable data.</p>
 <section id="breadthPage" aria-labelledby="mbTitle">
- <div class="market-heading"><div><h2 id="mbTitle">Market Breadth &amp; Regime</h2><p>Market participation, trend confirmation, sector rotation and signal context · independent breadth filters</p></div><button id="mbExport" class="button" type="button">↓ Breadth history CSV</button></div>
+ <div class="market-heading"><div><h2 id="mbTitle">Market Breadth &amp; Regime</h2><p>Detailed reports · independent saved date and filters</p></div><button id="mbExport" class="button" type="button">↓ Breadth history CSV</button></div>
+ <details class="dash-disclosure" id="mbSettingsPanel"><summary>Breadth settings &amp; historical date</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="lab-controls">
    <div class="dash-field"><label class="field-title" for="mbUniverse">Stock universe</label><select id="mbUniverse"><option value="all">All monitored stocks (unique)</option></select></div>
    <div class="dash-field"><label class="field-title" for="mbBenchmark">Regime benchmark</label><select id="mbBenchmark"><option>Nifty 50</option><option>Nifty 500</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbEnd">As of NSE close</label><div class="dash-date"><input type="date" id="mbEnd"><button id="mbLatest" class="small-btn" type="button">Latest</button></div></div>
+   <div class="dash-field"><label class="field-title" for="mbEnd">As of NSE close</label><div class="dash-date"><input type="date" id="mbEnd"><button id="mbLatest" class="small-btn" type="button">Latest</button></div><div class="dash-date"><button id="mbUseDashboard" class="small-btn" type="button">Use dashboard date</button></div></div>
    <div class="dash-field"><label class="field-title" for="mbWindow">Historical breadth window</label><select id="mbWindow"><option value="10D">10 sessions</option><option value="30D">30 sessions</option><option value="3M" selected>3 months</option><option value="6M">6 months</option><option value="1Y">1 year</option></select></div>
    <div class="dash-field"><label class="field-title" for="mbThreshold">Bullish breadth threshold</label><select id="mbThreshold"><option value="55">55% / 45%</option><option value="60" selected>60% / 40%</option><option value="65">65% / 35%</option><option value="70">70% / 30%</option></select></div>
    <div class="dash-field"><label class="field-title" for="mbCoverage">Minimum eligible coverage</label><select id="mbCoverage"><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option><option value="100">100%</option></select></div>
@@ -135,10 +179,14 @@
   </div>
   <p class="section-foot" id="mbSource" role="status"></p><p id="mbWarning" class="alert" hidden role="status"></p>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbIndicatorsPanel"><summary>Breadth &amp; regime indicators</summary><div class="dash-disclosure-body">
  <div class="market-cards lab-cards mb-cards">
   <article class="market-card" id="mbRegime"></article><article class="market-card" id="mbBench"></article><article class="market-card" id="mbADRatio"></article><article class="market-card" id="mbADCounts"></article>
   <article class="market-card" id="mbAbove20"></article><article class="market-card" id="mbAbove50"></article><article class="market-card" id="mbAbove200"></article><article class="market-card" id="mbRSI70"></article>
  </div>
+ </div></details>
+ <details class="dash-disclosure" id="mbTrendsPanel"><summary>Moving-average breadth &amp; advance–decline trends</summary><div class="dash-disclosure-body">
  <div class="mb-charts">
   <section class="section">
    <div class="section-heading"><div><h2>Moving-average breadth</h2><p>Share of eligible stocks closing above 20, 50 and 200 DMA</p></div></div>
@@ -153,10 +201,14 @@
    <p id="mbADNote" class="section-foot"></p>
   </section>
  </div>
+ </div></details>
+ <details class="dash-disclosure" id="mbRSIPanel"><summary>Daily RSI distribution</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Daily RSI (14) distribution</h2><p id="mbRSINote"></p></div></div>
   <div id="mbRSIBins" class="mb-rsi-bins"></div>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbRotationPanel"><summary>Detailed sector rotation</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Sector rotation</h2><p id="mbRotationNote">Relative strength and change in relative strength against the selected official benchmark.</p></div><button id="mbRotationCSV" class="button" type="button">↓ Rotation CSV</button></div>
   <div class="mb-rotation-layout">
@@ -171,11 +223,15 @@
   <p id="mbRotationHover" class="section-foot" role="status">Hover over a point to identify its index.</p>
   <p class="section-foot">Rotation uses official index returns (not stock-averaged proxies). Current RS = index return minus benchmark return; RS change = current RS minus previous comparable-period RS.</p>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbHistoryPanel"><summary>Historical breadth &amp; regime</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Historical breadth &amp; regime</h2><p id="mbHistoryNote"></p></div></div>
   <div class="table-wrap"><table class="dash-stock-table momentum-table mb-history-table"><thead><tr><th>NSE close</th><th>Regime</th><th class="num">Adv / Dec / Flat</th><th class="num">A/D eligible</th><th class="num">A/D ratio</th><th class="num">A/D line</th><th class="num">Above 20 DMA</th><th class="num">Above 50 DMA</th><th class="num">Above 200 DMA</th><th class="num">RSI ≥70</th><th class="num">Benchmark close</th><th class="num">Benchmark 50 DMA</th><th class="num">Benchmark 200 DMA</th></tr></thead><tbody id="mbHistoryRows"></tbody></table></div>
   <div class="mb-table-tools"><button id="mbHistPrev" class="small-btn" type="button">‹ Previous</button><span id="mbHistPage" class="section-foot"></span><button id="mbHistNext" class="small-btn" type="button">Next ›</button></div>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbStockPanel"><summary>Stock participation detail</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Stock participation detail</h2><p id="mbStockNote"></p></div><button id="mbStockCSV" class="button" type="button">↓ Stock CSV</button></div>
   <div class="mb-table-tools">
@@ -186,12 +242,15 @@
   <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th class="stock-name-head">Stock</th><th class="num">Close</th><th class="num">Daily move</th><th>20 DMA</th><th>50 DMA</th><th>200 DMA</th><th class="num">Daily RSI</th></tr></thead><tbody id="mbStockRows"></tbody></table></div>
   <div class="mb-table-tools"><button id="mbStockPrev" class="small-btn" type="button">‹ Previous</button><span id="mbStockPage" class="section-foot"></span><button id="mbStockNext" class="small-btn" type="button">Next ›</button></div>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbContextPanel"><summary>Signal outcomes by prior market regime</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Signal outcomes by prior market regime</h2><p id="mbContextNote">Recorded entry signals within the selected current stock cohort and history window.</p></div><button id="mbContextLoad" class="button" type="button">↻ Load signal comparison</button></div>
   <div class="mb-table-tools"><div class="dash-field"><label class="field-title" for="mbSignalHorizon">Post-signal evaluation</label><select id="mbSignalHorizon"><option value="1">1 session</option><option value="5" selected>5 sessions</option><option value="10">10 sessions</option><option value="20">20 sessions</option><option value="60">60 sessions</option></select></div><a href="#signals" class="small-btn">Open Signal Analytics</a><button id="mbContextCSV" class="button" type="button">↓ Signal regime CSV</button></div>
   <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Previous-session regime</th><th>Strategy / signal</th><th class="num">Completed / total</th><th class="num">Pending</th><th class="num">Needs review</th><th class="num">Mean return</th><th class="num">Positive return rate</th></tr></thead><tbody id="mbContextRows"></tbody></table></div>
   <p class="section-foot">The prior session is used even for close-based signals, so the signal-day close is never used to classify its regime. Outcomes maturing after the selected as-of date are pending. This is an observational comparison, not a prediction.</p>
  </section>
+ </div></details>
  <details class="pullback-explanation"><summary>Definitions and data coverage</summary><p>Advance/decline is change versus the previous verified session; unchanged stocks are counted separately. Each 20/50/200 DMA percentage divides above-average stocks by that indicator’s eligible stocks. Equality is not above. Daily RSI uses Wilder’s 14-change method. Missing stock closes, unresolved market-session gaps, incomplete corporate-action filing coverage or unresolved action boundaries restart indicators; verified split/bonus factors maintain continuity. A/D ratio is unavailable for a zero decline denominator; an advance-only session is labelled separately. The A/D line accumulates advances minus declines and starts a new zero-based segment after inadequate coverage.</p><p>Bullish requires the benchmark above its 50 and 200 DMA and the selected stock cohort at or above the bullish threshold for both 50 and 200 DMA. Bearish requires the reverse and breadth at or below the complementary threshold. Otherwise the regime is mixed. If either breadth denominator falls below minimum coverage or benchmark averages are absent, the regime is insufficient data. This is a descriptive rule, not a backtested trading signal. All historical stock breadth and signal-context results use today’s constituent lists, not point-in-time membership. Historical stock universe and composition changes can introduce survivorship bias. Missing data is never a zero return.</p></details>
 </section>
 </section>
@@ -2678,7 +2737,7 @@ async function alertLoad(){
   try{const d=await fetch("./data/alert_delivery.json",{cache:"no-store"});if(d.ok)alertDelivery=await d.json()}catch(e){}
   await alertCheckBrowser();
  }catch(e){alertError="Alert feed not available yet. The site must publish a successful update."}
- finally{alertBusy=false;if(activeView==="alerts")alertRender();else if(activeView==="signals")sigRender()}
+ finally{alertBusy=false;if(activeView==="alerts")alertRender();else if(activeView==="signals")sigRender();else if(activeView==="dashboard"&&dashboardData)suiteLiveDashboard(dashboardData.range)}
 }
 function renderAlerts(){alertRender();if(!alertFeed&&!alertBusy)alertLoad()}
 function alertInit(){
@@ -2731,7 +2790,7 @@ function setView(view,updateHash=false){
 }
 function render(){
  selected=currentSelection();groupNote();
- if(activeView==="dashboard"){renderDashboard();if(!mbWindowResult)mbRender();else{mbDrawTrends();mbDrawRotation();mbContextRender()}}
+ if(activeView==="dashboard"){if(!mbWindowResult)mbRender();renderDashboard();mbDrawTrends();mbDrawRotation();mbContextRender()}
  else if(activeView==="screener")scRender();
  else if(activeView==="research")rwRender();
  else if(activeView==="history")renderHistory();
@@ -2777,32 +2836,35 @@ function renderDashboard(){
  const period=$("dashPeriod").value,periodLabel=period==="1W"?"Weekly":period;
  dashboardData=engine.dashboardSummary(universe,$("dashEnd").value,groupLimit,0,period,$("dashFrom").value);
  const {range:r,groups:leaders,ranked,benchmark50:b50,benchmark500:b500}=dashboardData;
- const list=$("dashGroupRows"),error=$("dashWarning");list.replaceChildren();
+ const list=$("dashGroupRows"),lag=$("dashLagRows"),error=$("dashWarning");list.replaceChildren();lag.replaceChildren();
  $("dashPrev").disabled=!dashboardTarget(-1);$("dashNext").disabled=!dashboardTarget(1);$("dashLatest").disabled=$("dashEnd").value===engine.latest;
  $("dashRange").textContent=r.error?"No valid "+periodLabel+" window":dateLabel(r.base)+" → "+dateLabel(r.end)+" · "+(r.dates.length-1)+" trading intervals";
  const message=r.error||(!universe.length?"No groups available. Add a custom sector or stocks in Data Management.":r.stockGap?"Some stock archives are incomplete. Missing closing prices and technical values are not filled.":"");
  error.hidden=!message;error.textContent=message;
  const name=$("dashScope").options[$("dashScope").selectedIndex]?.text||"Selected universe";
- $("dashLeadersTitle").textContent=($("dashScope").value==="Sectoral"?"Leading sectors":"Leading groups")+" · "+periodLabel;
- $("dashLeadersSub").textContent=name+" · highest "+periodLabel+" return first";
+ $("dashLeadersTitle").textContent=($("dashScope").value==="Sectoral"?"Sector leadership & rotation":"Group leadership & rotation")+" · "+periodLabel;
+ $("dashLeadersSub").textContent=name+" · "+periodLabel+" returns vs Nifty 50";
  $("dashCoverage").textContent=ranked?ranked.priced.length+" of "+ranked.total+" groups priced":"No valid comparison";
  dashCard("dashNifty50","Nifty 50 · "+periodLabel,percent(b50?.change),"Official index close",sign(b50?.change));
  dashCard("dashNifty500","Nifty 500 · "+periodLabel,percent(b500?.change),"Official index close",sign(b500?.change));
- const top=leaders[0]?.group;
- dashCard("dashStrongest","Leading group",percent(top?.change),top?.label||"No priced groups",sign(top?.change));
  const positive=ranked?.priced.filter(g=>g.change>0).length;
  dashCard("dashBreadth","Groups advancing",ranked?positive+" / "+ranked.priced.length:"—",ranked?"Positive "+periodLabel+" returns among priced groups":"No valid comparison");
- suiteDashboard(r,universe);
- if(!leaders.length){list.append(node("div","empty",r.error?r.error:"No priced groups in this universe."));return}
- const hh=node("div","dash-group-row dash-group-head");hh.append(node("div","","#"),node("div","","Group"),node("div","dash-bar-cell","Return"),node("div","dash-num",periodLabel+" %"),node("div","dash-num","vs Nifty 50"));list.append(hh);
- const lo=Math.min(0,...leaders.map(x=>x.group.change)),hi=Math.max(0,...leaders.map(x=>x.group.change)),span=hi-lo||1,zero=100*(0-lo)/span;
- leaders.forEach((entry,i)=>{
+ mbOverview(r);suiteDashboard(r,universe);
+ const bottom=ranked?engine.rankRows(ranked.priced,"low",groupLimit).rows.map(g=>({group:g,relative50:b50?g.change-b50.change:null})):[],all=[...leaders,...bottom];
+ const lo=Math.min(0,...all.map(x=>x.group.change)),hi=Math.max(0,...all.map(x=>x.group.change)),span=hi-lo||1,zero=100*(0-lo)/span;
+ function groupList(target,entries){
+  if(!entries.length){target.append(node("div","empty",r.error||"No priced groups in this universe."));return}
+  const hh=node("div","dash-group-row dash-group-head");hh.append(node("div","","#"),node("div","","Group"),node("div","dash-bar-cell","Return"),node("div","dash-num",periodLabel+" %"),node("div","dash-num","vs Nifty 50"));target.append(hh);
+  entries.forEach((entry,i)=>{
    const g=entry.group,groupRow=node("div","dash-group-row"),name=node("div","dash-group-name"),barCell=node("div","dash-bar-cell"),track=node("div","strength-track"),bar=node("span","strength-fill"+(g.change<0?" down":"")),axis=node("span","zero");
-   const value=100*(g.change-lo)/span;axis.style.left=zero+"%";bar.style.left=Math.min(zero,value)+"%";bar.style.width=Math.abs(zero-value)+"%";if(g.change===0)bar.style.width="0";
+   const value=100*(g.change-lo)/span;axis.style.left=zero+"%";bar.style.left=Math.min(zero,value)+"%";bar.style.width=Math.abs(zero-value)+"%";
    track.append(axis,bar);barCell.append(track);name.append(dashButton(g.label,()=>drillGroup(g,"performance",r),"dash-group-link"),dashButton("RS & RSI ↗",()=>drillGroup(g,"technical",r),"dash-group-technical"));
-   groupRow.append(node("span","dash-rank",i+1),name,barCell,node("span","dash-num "+sign(g.change),percent(g.change)),node("span","dash-num "+sign(entry.relative50),percent(entry.relative50," pp")));list.append(groupRow);
+   groupRow.append(node("span","dash-rank",i+1),name,barCell,node("span","dash-num "+sign(g.change),percent(g.change)),node("span","dash-num "+sign(entry.relative50),percent(entry.relative50," pp")));target.append(groupRow);
+  });
+ }
+ groupList(list,leaders);groupList(lag,bottom.filter(x=>!leaders.some(y=>y.group.key===x.group.key)));
+ if(bottom.length&&lag.children.length===1)lag.replaceChildren(node("div","empty","All priced groups are already shown in the leading list."));
 
- });
 }
 // Historical Ranking & Leadership — stocks or index groups, independent of the chart.
 let historyData=null,historyFiltered=[],historyPage=0,historyModeSeen=null,historySessionPref=null;
@@ -3499,6 +3561,25 @@ function mbPageButtons(prefix,count,page){
 }
 function mbRegimeNode(r){return node("span","mb-regime mb-regime-"+(r?.kind||"unavailable"),r?.name||"Insufficient data")}
 function mbAboveCell(m){const td=node("td","num",mbRate(m?.percent));td.append(node("span","mb-sub",m?m.above+"/"+m.eligible+" eligible · "+mbRate(m.coverage):"—"));return td}
+// Dashboard overview follows the selected return endpoint, not the independent detail date.
+let mbOverviewCache=null;
+function mbOverview(range){
+ const end=range?.error?null:range?.end,universe=$("mbUniverse").value,group=engine.indexMap.get(universe),label=group?.label||"All monitored stocks",bench=$("mbBenchmark").value==="Nifty 500"?engine.benchmark500:engine.benchmark50,opts={threshold:Number($("mbThreshold").value),minCoverage:Number($("mbCoverage").value)};
+ let row=null,reg=null;
+ if(end){
+  if(!mbPlan)mbPlan=MB.sessionPlan(engine);
+  const cache=mbCache?.key.startsWith(universe+"|")?mbCache:mbOverviewCache?.key.startsWith(universe+"|")?mbOverviewCache:null;
+  if(!cache){const assets=group?engine.members(group):universe==="all"?engine.uniqueMembers(engine.official):[];mbOverviewCache={key:universe+"|"+end,agg:MB.aggregate(engine,assets,mbPlan,end)}}
+  row=(cache||mbOverviewCache).agg.rows.find(x=>x.date===end);
+  const bk=bench?.key||"none";if(!mbBenchmarkCache.has(bk))mbBenchmarkCache.set(bk,MB.benchmarkTrack(engine,bench,mbPlan));
+  reg=MB.regime(row,mbBenchmarkCache.get(bk).find(x=>x.date===end),opts);
+ }
+ const when=end?dateLabel(end):"No valid date";
+ dashCard("dashRegime","Market regime",reg?.name||"—",label+" · "+$("mbBenchmark").value+" · "+when,mbRegimeClass(reg));
+ if(row){const detail=node("div","dash-signal-sub","Above 50 DMA "+mbRate(row.maz[1]?.percent)+" · 200 DMA "+mbRate(row.maz[2]?.percent));$("dashRegime").append(detail)}
+ dashCard("dashParticipation","Daily market breadth",row?.adEligible?row.advance+" ↑ / "+row.decline+" ↓":"—",label+" · "+when+(row?.adEligible?" · "+row.flat+" flat · "+mbRate(row.adCoverage)+" coverage"+(row.adCoverage<opts.minCoverage?" · low coverage":""):" · No verified comparisons"),sign(row?.net));
+ if(row?.adEligible){const track=node("div","rotation-track"),adv=node("span","rotation-fill", ""),dec=node("span","rotation-fill",""),flat=node("span","rotation-fill","");track.style.display="flex";track.style.marginTop="9px";for(const [part,count,color] of [[adv,row.advance,"#087c61"],[dec,row.decline,"#c65b60"],[flat,row.flat,"#a1a8b0"]]){part.style.width=100*count/row.adEligible+"%";part.style.background=color;track.append(part)}$("dashParticipation").append(track)}
+}
 function mbCardValues(r,n,minCoverage){
  if(!r){for(const [id,name] of [["mbRegime","Market regime"],["mbBench","Benchmark trend"],["mbADRatio","Advance / decline ratio"],["mbADCounts","Advances / declines / flat"],["mbAbove20","Above 20 DMA"],["mbAbove50","Above 50 DMA"],["mbAbove200","Above 200 DMA"],["mbRSI70","Daily RSI ≥70"]])dashCard(id,name,"—","No verified selected session");return}
  const b=r.benchmark,reg=r.regime;
@@ -3628,7 +3709,7 @@ function mbRender(){
  }
  $("mbSource").textContent=(group?.label||"All monitored unique stocks")+" · "+mbCohort.length+" current constituents · as of "+(mbCurrent?dateLabel(mbCurrent.date):"—")+" · latest NSE close "+(engine.latest?dateLabel(engine.latest):"—")+". Historical metrics use current membership.";
  $("mbWarning").hidden=!messages.length;$("mbWarning").textContent=messages.join(" ");
- mbCardValues(mbCurrent,mbCohort.length,opts.minCoverage);mbRSIRender(mbCurrent);mbHistoryRender();mbStockRender();mbRotationRender();mbDrawTrends();mbContextRender();mbSave();
+ mbCardValues(mbCurrent,mbCohort.length,opts.minCoverage);mbRSIRender(mbCurrent);mbHistoryRender();mbStockRender();mbRotationRender();mbDrawTrends();mbContextRender();mbOverview(dashboardData?.range);mbSave();
 }
 function mbExportHistory(){
  const head=["Universe","Benchmark","Date","Current constituents","Verified action-checked closes","Advances","Declines","Flat","AD eligible","AD coverage %","AD ratio","Net advances","AD line","AD segment",...MB.PERIODS.flatMap(p=>["Above "+p+" DMA","Eligible "+p+" DMA","Above "+p+" DMA %","Coverage "+p+" DMA %"]),"RSI eligible",...MB.RSI_BINS,"Benchmark close","Benchmark 50 DMA","Benchmark 200 DMA","Regime","Bullish threshold %","Min coverage %","Classification note"];
@@ -3639,6 +3720,8 @@ function mbExportStocks(){momentumDownload([["Date","Stock","Company","Stock ID"
 function mbExportContext(){momentumDownload([["Current cohort","Benchmark","As of","History start","Horizon","Prior session regime","Strategy","Signal type","Total","Completed","Pending","Needs review","Mean return %","Positive return rate %"],...mbContext.map(x=>[$("mbUniverse").options[$("mbUniverse").selectedIndex]?.text,$("mbBenchmark").value,mbWindowResult?.end,mbWindowResult?.start,$("mbSignalHorizon").value,x.regime,x.strategy,x.type,x.total,x.complete,x.pending,x.unavailable,x.avg,x.win])],"Stock-Story-Signal-Regime.csv")}
 function mbInit(){
  mbRestore();
+ for(const id of ["mbTrendsPanel","mbRotationPanel"])$(id).addEventListener("toggle",()=>{if(activeView==="dashboard"&&$(id).open){mbDrawTrends();mbDrawRotation()}});
+ $("mbUseDashboard").onclick=()=>{const end=dashboardData?.range?.end;if(end){$("mbEnd").value=end;mbRender()}};
  for(const id of ["mbUniverse","mbBenchmark","mbWindow","mbThreshold","mbCoverage","mbRotationPeriod","mbRotationScope","mbEnd"])$(id).addEventListener("change",mbRender);
  for(const id of ["mbQuadrant","mbRotationSort"])$(id).addEventListener("change",()=>{mbRotationRender();mbSave()});
  for(const id of ["mbStockFilter","mbStockSort","mbStockSearch"])$(id).addEventListener(id==="mbStockSearch"?"input":"change",()=>{mbStockPage=0;mbStockRender();mbSave()});
@@ -4275,7 +4358,7 @@ function suiteLoadFeed(){
 function suiteLoadBreakout(){
  if(boReport?.rows){suiteBreakout=boReport;suiteBreakoutState="ready";return}
  if(suiteBreakoutState!=="idle"||typeof fetch!=="function"||location.protocol==="file:")return;
- suiteBreakoutState="loading";fetch("./data/breakout_report.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{if(r.schema!==1||!r.rows)throw Error();suiteBreakout=r;suiteBreakoutState="ready"}).catch(()=>suiteBreakoutState="unavailable").finally(()=>{if(activeView==="screener")scRender(false)});
+ suiteBreakoutState="loading";fetch("./data/breakout_report.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{if(r.schema!==1||!r.rows)throw Error();suiteBreakout=r;suiteBreakoutState="ready"}).catch(()=>suiteBreakoutState="unavailable").finally(()=>{if(activeView==="screener")scRender(false);else if(activeView==="dashboard"&&dashboardData)suiteLiveDashboard(dashboardData.range)});
 }
 function suiteRows(id,items){
  const el=$(id);el.replaceChildren();
@@ -4283,16 +4366,37 @@ function suiteRows(id,items){
 }
 const suiteRupees=v=>Number.isFinite(v)?"₹"+money.format(v):"—";
 function suiteLiveDashboard(r){
- const feed=alertFeed||suiteFeed,actualDay=feed?.session||engine.latest,events=(feed?.events||[]).filter(e=>String(e.time||"").slice(0,10)===actualDay),entry=events.filter(e=>/^(BUY SIGNAL|HIGH VOLUME BREAKOUT|BREAKOUT|RETESTED|RETEST|MULTI-TIMEFRAME BREAKOUT|MONTHLY RSI CROSS)$/.test(e.kind||""));
- dashCard("dashSetups","Strategy setups",feed&&entry.length?String(entry.length):feed&&feed.marketReady&&Object.values(feed.sources||{}).some(x=>x==="ready")?"0":"—",feed?"Published entries / breakouts · "+actualDay:suiteFeedState==="loading"?"Loading published signals…":"Alert feed unavailable");
- const pb=pullbackReport.rows||[],latest=pullbackReport.monthly_as_of,covered=pb.filter(x=>x.monthlyRSI>70&&x.crossDate),recovery=pb.filter(x=>x.status==="BUY SIGNAL"||x.status==="SETUP");
- const bo=entry.filter(e=>String(e.strategy)==="4"||/breakout/i.test(e.kind||""));
- suiteRows("dashWatchRows",[
- ["Monthly RSI >70 (cross recorded)",latest===engine.latest?String(covered.length):"—","pos"],
- ["Hourly pullback setups / buy signals",latest===engine.latest&&pullbackReport.hourly_as_of?String(recovery.length):"—"],
- ["Breakout / retest alerts",feed?String(bo.length):"—"]
- ]);
- if(entry.length){const a=node("div","field-note");for(const [i,s] of [...new Set(entry.map(e=>e.symbol).filter(Boolean))].slice(0,8).entries()){if(i)a.append(node("span","",", "));a.append(chartinkLabel(s))}$("dashWatchRows").append(a)}
+ const feed=alertFeed||suiteFeed,enabled=alertSelectedTypes(),events=(feed?.events||[]).filter(e=>alertTypeAllowed(e,enabled)).sort((a,b)=>(Date.parse(b.observedAt||b.time)||0)-(Date.parse(a.observedAt||a.time)||0)),signalLabel=e=>alertTypes.find(x=>x[0]===alertEventType(e))?.[1]||alertEventType(e);
+ const signals=$("dashSignalRows");signals.replaceChildren();
+ $("dashSignalNote").textContent=feed?"Latest "+Math.min(5,events.length)+" of "+events.length+" enabled alerts · published "+pbTime(feed.generatedAt)+" · not tied to dashboard date":suiteFeedState==="idle"||suiteFeedState==="loading"?"Waiting for published alerts…":"Published alert feed unavailable";
+ for(const e of events.slice(0,5)){
+  const row=node("div","dash-signal-row"),stock=node("div",""),type=node("div",""),price=node("div",""),date=node("div","dash-signal-date");
+  stock.append(chartinkLabel(e.symbol,"",""+e.symbol),node("span","dash-signal-sub",e.company||""));
+  type.append(node("strong","",signalLabel(e)),node("span","dash-signal-sub",(alertNames[e.strategy]||"Strategy "+e.strategy)+" · "+(e.frame||"—")));
+  price.append(node("strong","",suiteRupees(e.price)));
+  date.append(node("span","",pbTime(e.observedAt||e.time)));
+  if(e.observedAt&&e.time&&e.observedAt!==e.time)date.append(node("span","dash-signal-sub","Candle "+pbTime(e.time)));
+  row.append(stock,type,price,date);signals.append(row);
+ }
+ if(!events.length)signals.append(node("div","empty",feed?enabled.length?"No published alerts match your selected types.":"All alert types are hidden in your preferences.":suiteFeedState==="idle"||suiteFeedState==="loading"?"Waiting for published signal data.":"No alert feed available."));
+ // Only show personal saved stocks. Prioritize verified recent published observations.
+ const saved=engine.members(watch),watchRows=$("dashWatchRows"),report=boReport||suiteBreakout,ep=engine.dates.indexOf(engine.latest);
+ $("dashWatchNote").textContent=saved.length+" saved stocks · latest published data, independent of dashboard period";
+ watchRows.replaceChildren();
+ const prioritized=saved.map(asset=>{
+  const event=events.find(e=>E.nrm(e.symbol)===asset.label);
+  const pb=(pullbackReport.rows||[]).find(x=>x.key===asset.key||E.nrm(x.symbol)===asset.label),pbValid=pullbackReport.monthly_as_of===engine.latest&&pb?.monthlyRSI>70&&pb.crossDate&&pb.hourlyAsOf===pullbackReport.hourly_as_of&&["BUY SIGNAL","SETUP"].includes(pb.status);
+  const daily=report?.rows?.[asset.key],frame=daily?.frames?.daily,pivot=frame?.levels?.[3],close=asset.record?.closes?.[ep],end=engine.latest;
+  const gap=daily?.dailyVerified===end&&frame?.mark?.time?.slice(0,10)===end&&pivot?.confirmed?.slice(0,10)<=end&&E.validPrice(pivot?.price)&&E.validPrice(close)&&!engine.actions.review(asset.key,pivot.time.slice(0,10),end)&&!engine.actions.between(asset.key,pivot.time.slice(0,10),end).length?(pivot.price-close)/pivot.price*100:null;
+  if(pbValid)return {asset,priority:0,label:pb.status==="SETUP"?"Hourly RSI pullback setup":"Hourly RSI buy signal",detail:pbTime(pb.hourlyAsOf)};
+  if(event&&String(event.time||"").slice(0,10)===feed.session)return {asset,priority:1,label:signalLabel(event),detail:pbTime(event.observedAt||event.time)};
+  if(Number.isFinite(gap)&&gap>=0&&gap<=5)return {asset,priority:2,label:"Approaching daily breakout",detail:gap.toFixed(2)+"% below ₹"+money.format(pivot.price)+" · "+end};
+  if(event)return {asset,priority:3,label:"Last alert: "+signalLabel(event),detail:pbTime(event.observedAt||event.time)};
+  return {asset,priority:4,label:"Watching",detail:"No verified priority setup shown"};
+ }).sort((a,b)=>a.priority-b.priority||a.asset.label.localeCompare(b.asset.label));
+ for(const x of prioritized.slice(0,5)){const row=node("div","dash-watch-row"),stock=node("div",""),status=node("div","");stock.append(chartinkLabel(x.asset.label),node("span","dash-signal-sub",x.asset.company||""));status.append(node("strong","",x.label),node("span","dash-signal-sub",x.detail));row.append(stock,status);watchRows.append(row)}
+ if(!saved.length)watchRows.append(node("div","empty","Add stocks to My Stocks to see your personal watchlist here."));
+ else{if(prioritized.length>5)watchRows.append(node("div","section-foot","Showing 5 priority stocks · open My Stocks for all "+saved.length+"."));watchRows.append(node("div","section-foot","Daily breakout proximity and RSI setups are shown only when verified report coverage is available."));}
  const portfolio=(momentumReport.sections?.paper||[]).find(p=>/500/.test(String(p.universe))&&p.variant==="filtered")||(momentumReport.sections?.paper||[]).find(p=>/500/.test(String(p.universe)))||(momentumReport.sections?.paper||[])[0];
  if(portfolio){const model=LAB.momentum(momentumReport,portfolio),pnl=Number.isFinite(model.equity)&&Number.isFinite(model.initial)?model.equity-model.initial:null;$("dashPaperNote").textContent=(model.name||"Monthly momentum")+" · "+(portfolio.summary?.as_of||momentumReport.as_of||"date unavailable")+" · "+model.status;
  suiteRows("dashPaperRows",[["Initial capital",suiteRupees(model.initial)],["Available cash",suiteRupees(model.cash)],["Net P&L",suiteRupees(pnl),sign(pnl)],["Open / review positions",String(model.ledger.filter(t=>t.status!=="Closed").length)],["Maximum drawdown",percent(model.metrics?.drawdown)]])}
@@ -4317,8 +4421,7 @@ function suiteDashboard(r,universe){
  const colors=["#087c61","#3b82b8","#c28a22","#c65b60","#a1a8b0"],bars=$("dashRotationBars");bars.replaceChildren();
  for(const [i,k] of classes.entries()){const row=node("div","rotation-row"),track=node("div","rotation-track"),fill=node("span","rotation-fill");fill.style.width=(universe.length?100*counts[k]/universe.length:0)+"%";fill.style.background=colors[i];track.append(fill);row.append(node("span","",k),track,node("strong","",counts[k]));bars.append(row)}
  $("dashRotationNote").textContent="Relative return vs Nifty 50 and change in relative return compared with the preceding equivalent window · "+universe.length+" groups; "+counts.Unavailable+" missing.";
- dashCard("dashRotation","Sector rotation",String(counts.Leading)+" leading",counts.Improving+" improving · "+counts.Unavailable+" unavailable");
- suiteLiveDashboard(r);suiteLoadFeed();
+ suiteLiveDashboard(r);suiteLoadFeed();if(watch.symbols.length)suiteLoadBreakout();
 }
 const SC=window.StockStoryScreener,scKey="stockstory.master-screener.v1",scFields=["scUniverse","scGroup","scMatch","scTop","scRS","scSearch","scShow"];
 let scData=null,scPage=0,scVisible=[],scGroupPref="all";
