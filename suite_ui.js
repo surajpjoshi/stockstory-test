@@ -1,5 +1,5 @@
 /* Consolidated navigation, dashboard and master screener. */
-const suiteModules={dashboard:["dashboard"],performance:["performance","breadth","history"],screener:["screener","technical","analysis"],strategy:["strategy"],portfolio:["portfolio","research"],alerts:["alerts","signals"],health:["health"]};
+const suiteModules={dashboard:["dashboard"],performance:["performance","history"],screener:["screener","technical","analysis"],strategy:["strategy"],portfolio:["portfolio","research"],alerts:["alerts","signals"],health:["health"]};
 const suitePeriods=["1D","1W","1M","3M","6M","YTD","1Y","Custom"];
 function suiteSelect(view){
  const key=Object.keys(suiteModules).find(k=>suiteModules[k].includes(view))||"dashboard";
