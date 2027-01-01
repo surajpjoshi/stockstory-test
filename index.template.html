@@ -71,6 +71,45 @@
 #breadthPage{margin-top:20px;scroll-margin-top:12px}
 @media(max-width:820px){.dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.stock-name-head,.stock-name-cell{min-width:166px!important;width:166px;max-width:200px!important}.dashboard-controls .dash-field:last-child{grid-column:auto}}
+
+/* Dashboard overview: compact hierarchy, readable group tables and expandable details. */
+#dashboardPage{min-width:0}
+#dashboardPage [hidden]{display:none!important}
+#dashboardPage .dashboard-controls{grid-template-columns:minmax(160px,1fr) minmax(240px,1.35fr) minmax(110px,.65fr);gap:12px}
+@media(min-width:1021px){#dashboardPage .dashboard-controls:has(#dashFromField:not([hidden])){grid-template-columns:minmax(160px,1fr) minmax(240px,1.35fr) minmax(110px,.65fr) minmax(106px,.6fr)}}
+#dashboardPage .dash-quick{margin:6px 0 12px}
+#dashboardPage .market-cards{margin-bottom:14px}
+#dashboardPage .market-card{min-width:0}
+#dashboardPage .market-card-value{overflow-wrap:anywhere}
+#dashboardPage #dashRegime .market-card-value{font-size:clamp(17px,2vw,24px)}
+#dashboardPage .dash-rotation-summary{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;padding:4px 0 14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+#dashboardPage .dash-rotation-context{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#dashboardPage .dash-rotation-context .market-card{width:100%;padding:10px 12px}
+#dashboardPage .dash-rotation-summary h3,#dashboardPage .dash-leader-grid h3{font-size:14px;margin:0 0 8px}
+#dashboardPage .dash-leader-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+#dashboardPage .dash-leader-grid>div{min-width:0}
+#dashboardPage .dash-leader-grid .dash-group-row{grid-template-columns:23px minmax(90px,1fr) minmax(36px,.45fr) 68px 76px;gap:7px}
+#dashboardPage .dash-group-name{min-width:0;overflow-wrap:anywhere}
+#dashboardPage .dash-group-link{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#dashboardPage .dash-signal-row{display:grid;grid-template-columns:minmax(102px,1.2fr) minmax(125px,1.5fr) minmax(80px,.8fr) minmax(130px,1fr);gap:12px;padding:12px 0;align-items:center;border-top:1px solid var(--line);font-size:13px}
+#dashboardPage .dash-signal-row>div{min-width:0;overflow-wrap:anywhere}
+#dashboardPage .dash-signal-row .dash-signal-date{text-align:right}
+#dashboardPage .dash-signal-sub{display:block;font-size:11px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+#dashboardPage .dash-watch-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
+#dashboardPage .dash-watch-row>div{min-width:0;overflow-wrap:anywhere}
+#dashboardPage .dash-watch-row>div:last-child{text-align:right}
+#dashboardPage .dash-detail-link{display:inline-block;margin-top:10px;font-size:12px}
+#dashboardPage .dash-disclosure{border:1px solid var(--line);background:#fff;border-radius:10px;margin:0 0 10px;overflow:hidden}
+#dashboardPage .dash-disclosure>summary{cursor:pointer;padding:13px 16px;font-size:14px;font-weight:650}
+#dashboardPage .dash-disclosure>summary:focus-visible{outline:2px solid #087c61;outline-offset:-3px}
+#dashboardPage .dash-disclosure[open]>summary{border-bottom:1px solid var(--line)}
+#dashboardPage .dash-disclosure-body{min-width:0;padding:12px}
+#dashboardPage .dash-disclosure-body>.section{margin-bottom:0;box-shadow:none;border:0;padding:4px}
+#dashboardPage .dash-disclosure-body>.market-cards{margin-bottom:0}
+#dashboardPage #breadthPage{scroll-margin-top:15px}
+@media(max-width:1020px){#dashboardPage .dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#dashboardPage .dash-leader-grid{grid-template-columns:1fr;gap:16px}}
+@media(max-width:650px){#dashboardPage .dashboard-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#dashboardPage .dashboard-controls .dash-field:first-child{grid-column:1/-1}#dashboardPage .dash-rotation-summary{grid-template-columns:1fr;gap:8px}#dashboardPage .dash-leader-grid .dash-group-row{grid-template-columns:20px minmax(75px,1fr) 62px 65px;gap:6px}#dashboardPage .dash-signal-row{grid-template-columns:minmax(80px,1fr) minmax(100px,1.3fr);gap:5px 12px}#dashboardPage .dash-signal-row .dash-signal-date{text-align:left}#dashboardPage .dash-disclosure-body{padding:8px}#dashboardPage .dash-disclosure>summary{padding:12px}#dashboardPage #dashMarketCards .market-card-detail{font-size:11px}#dashboardPage .market-period{width:auto}}
+
 </style>
 </head>
 <body>
@@ -102,31 +141,36 @@
 </nav>
 <div id="updateStatus" class="alert info" hidden role="status"><div class="status-row"><div id="updateMessage"></div><button type="button" class="small-btn" id="updateDismiss">Dismiss</button></div><a id="updateLink" hidden target="_blank" rel="noopener"></a><progress id="updateProgress" class="updater-progress" hidden></progress><pre id="updateLog" class="update-log" hidden></pre></div>
 <section id="dashboardPage" aria-labelledby="marketTitle">
- <div class="market-heading"><div><h2 id="marketTitle">Market dashboard</h2><p>Sector leadership and market breadth · end-of-day NSE prices</p></div><div class="market-period" id="dashRange">—</div></div>
+ <div class="market-heading"><div><h2 id="marketTitle">Market dashboard</h2><p>Market overview · sector leadership · strategy signals</p></div><div class="market-period" id="dashRange">—</div></div>
  <div class="dash-quick" aria-label="Dashboard return period"><button id="dq-1D" type="button" class="small-btn">1D</button><button id="dq-1W" type="button" class="small-btn">1W</button><button id="dq-1M" type="button" class="small-btn">1M</button><button id="dq-3M" type="button" class="small-btn">3M</button><button id="dq-6M" type="button" class="small-btn">6M</button><button id="dq-YTD" type="button" class="small-btn">YTD</button><button id="dq-1Y" type="button" class="small-btn">1Y</button><button id="dq-Custom" type="button" class="small-btn">Custom</button></div>
  <div class="dashboard-controls">
   <div class="dash-field"><label class="field-title" for="dashScope">Index universe</label><select id="dashScope"><option value="Sectoral" selected>Sectoral Indices (34)</option><option value="Thematic">Thematic Indices (51)</option><option value="Broad Market">Broad Market Indices (23)</option><option value="all">All Indices (108)</option><option value="custom">My Sectors</option><option value="watch">My Stocks</option><option value="combined">Official + My Sectors</option></select></div>
-  <div class="dash-field"><label class="field-title" for="dashPeriod">Return period</label><select id="dashPeriod"><option value="1D">Daily (1D)</option><option value="1W" selected>Weekly (1W)</option><option value="1M">1 Month (1M)</option><option value="3M">3 Months (3M)</option><option value="6M">6 Months (6M)</option><option value="YTD">YTD</option><option value="1Y">Yearly (1Y)</option><option value="Custom">Custom</option></select></div>
+  <div class="dash-field" hidden><label class="field-title" for="dashPeriod">Return period</label><select id="dashPeriod"><option value="1D">Daily (1D)</option><option value="1W" selected>Weekly (1W)</option><option value="1M">1 Month (1M)</option><option value="3M">3 Months (3M)</option><option value="6M">6 Months (6M)</option><option value="YTD">YTD</option><option value="1Y">Yearly (1Y)</option><option value="Custom">Custom</option></select></div>
   <div class="dash-field dash-end-field"><label class="field-title" for="dashEnd">Period ending</label><div class="dash-date"><button id="dashPrev" class="nav-btn" aria-label="Previous period" title="Previous period" type="button">‹</button><input type="date" id="dashEnd"><button id="dashNext" class="nav-btn" aria-label="Next period" title="Next period" type="button">›</button><button id="dashLatest" class="small-btn" type="button">Latest</button></div></div>
   <div class="dash-field" id="dashFromField" hidden><label class="field-title" for="dashFrom">Custom start</label><input id="dashFrom" type="date"></div>
-  <div class="dash-field"><label class="field-title" for="dashGroupLimit">Leading groups</label><select id="dashGroupLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></div>
+  <div class="dash-field"><label class="field-title" for="dashGroupLimit">Groups per list</label><select id="dashGroupLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></div>
  </div>
  <div id="dashWarning" class="alert" hidden role="status"></div>
  <div class="market-cards" id="dashMarketCards">
-  <article class="market-card" id="dashNifty50"></article><article class="market-card" id="dashNifty500"></article><article class="market-card" id="dashRotation"></article><article class="market-card" id="dashSetups"></article>
+  <article class="market-card" id="dashNifty50"></article><article class="market-card" id="dashNifty500"></article><article class="market-card" id="dashRegime"></article><article class="market-card" id="dashParticipation"></article>
  </div>
- <section class="section" aria-labelledby="rotationHeading"><div class="section-heading"><div><h2 id="rotationHeading">Sector rotation</h2><p id="dashRotationNote"></p></div><a class="small-btn" id="dashRotationLink" href="#breadth">Market breadth &amp; regime ↓</a></div><div id="dashRotationBars" class="rotation-bars"></div><div class="dash-mini-cards"><article class="market-card" id="dashStrongest"></article><article class="market-card" id="dashBreadth"></article></div></section>
- <div class="dash-insights"><section class="section"><div class="section-heading"><div><h2>High-priority watchlist</h2><p>Latest published strategy observations</p></div><a href="#strategy" class="small-btn">Strategies ↗</a></div><div id="dashWatchRows"></div></section><section class="section"><div class="section-heading"><div><h2>Paper portfolio</h2><p id="dashPaperNote"></p></div><a class="small-btn" href="#portfolio">Portfolio lab ↗</a></div><div id="dashPaperRows"></div></section></div>
+ <section class="section dash-leaders" aria-labelledby="dashLeadersTitle">
+  <div class="section-heading"><div><h2 id="dashLeadersTitle">Sector leadership &amp; rotation</h2><p id="dashLeadersSub"></p></div><span class="subtle-tag" id="dashCoverage"></span></div>
+  <div class="dash-rotation-summary"><div><h3>Rotation</h3><div id="dashRotationBars" class="rotation-bars"></div></div><div class="dash-rotation-context"><article id="dashBreadth" class="market-card"></article><p class="section-foot" id="dashRotationNote"></p><a class="small-btn" id="dashRotationLink" href="#breadth">Detailed breadth &amp; rotation ↓</a></div></div>
+  <div class="dash-leader-grid"><div><h3>Leading groups</h3><div id="dashGroupRows" class="dash-group-list"></div></div><div><h3>Lagging groups</h3><div id="dashLagRows" class="dash-group-list"></div></div></div>
+  <p class="section-foot">Ranked by selected-period price return. RS = group return minus Nifty 50 return (percentage points). Historical results use current saved membership. — = unavailable.</p>
+ </section>
+ <section class="section"><div class="section-heading"><div><h2>Latest strategy signals</h2><p id="dashSignalNote">Latest published · respects your alert type preferences</p></div><a href="#alerts" class="small-btn">All alerts &amp; filters ↗</a></div><div id="dashSignalRows" class="dash-signal-list"></div></section>
+ <div class="dash-insights"><section class="section"><div class="section-heading"><div><h2>My Watchlist</h2><p id="dashWatchNote">Latest published observations for saved stocks</p></div><a href="nse-monitor.html#watchlist" class="small-btn">My Stocks ↗</a></div><div id="dashWatchRows"></div><a href="#strategy" class="dash-detail-link">Open strategies ↗</a></section><section class="section"><div class="section-heading"><div><h2>Paper portfolio</h2><p id="dashPaperNote"></p></div><a class="small-btn" href="#portfolio">Portfolio lab ↗</a></div><div id="dashPaperRows"></div></section></div>
  <div class="dash-data-status" id="dashDataStatus" role="status"></div>
- <section class="section dash-leaders" aria-labelledby="dashLeadersTitle"><div class="section-heading"><div><h2 id="dashLeadersTitle">Leading sectors</h2><p id="dashLeadersSub">Ranked by price return over the selected period.</p></div><span class="subtle-tag" id="dashCoverage"></span></div><div id="dashGroupRows" class="dash-group-list"></div></section>
- <p class="section-foot">Weekly returns use five trading-session intervals. Month/year periods use calendar lookbacks to the applicable closing session; YTD starts at the previous year’s last trading close. Historical rankings use current saved constituent lists. RS = group return less benchmark return (percentage points). — indicates unavailable data.</p>
 <section id="breadthPage" aria-labelledby="mbTitle">
- <div class="market-heading"><div><h2 id="mbTitle">Market Breadth &amp; Regime</h2><p>Market participation, trend confirmation, sector rotation and signal context · independent breadth filters</p></div><button id="mbExport" class="button" type="button">↓ Breadth history CSV</button></div>
+ <div class="market-heading"><div><h2 id="mbTitle">Market Breadth &amp; Regime</h2><p>Detailed reports · independent saved date and filters</p></div><button id="mbExport" class="button" type="button">↓ Breadth history CSV</button></div>
+ <details class="dash-disclosure" id="mbSettingsPanel"><summary>Breadth settings &amp; historical date</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="lab-controls">
    <div class="dash-field"><label class="field-title" for="mbUniverse">Stock universe</label><select id="mbUniverse"><option value="all">All monitored stocks (unique)</option></select></div>
    <div class="dash-field"><label class="field-title" for="mbBenchmark">Regime benchmark</label><select id="mbBenchmark"><option>Nifty 50</option><option>Nifty 500</option></select></div>
-   <div class="dash-field"><label class="field-title" for="mbEnd">As of NSE close</label><div class="dash-date"><input type="date" id="mbEnd"><button id="mbLatest" class="small-btn" type="button">Latest</button></div></div>
+   <div class="dash-field"><label class="field-title" for="mbEnd">As of NSE close</label><div class="dash-date"><input type="date" id="mbEnd"><button id="mbLatest" class="small-btn" type="button">Latest</button></div><div class="dash-date"><button id="mbUseDashboard" class="small-btn" type="button">Use dashboard date</button></div></div>
    <div class="dash-field"><label class="field-title" for="mbWindow">Historical breadth window</label><select id="mbWindow"><option value="10D">10 sessions</option><option value="30D">30 sessions</option><option value="3M" selected>3 months</option><option value="6M">6 months</option><option value="1Y">1 year</option></select></div>
    <div class="dash-field"><label class="field-title" for="mbThreshold">Bullish breadth threshold</label><select id="mbThreshold"><option value="55">55% / 45%</option><option value="60" selected>60% / 40%</option><option value="65">65% / 35%</option><option value="70">70% / 30%</option></select></div>
    <div class="dash-field"><label class="field-title" for="mbCoverage">Minimum eligible coverage</label><select id="mbCoverage"><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option><option value="100">100%</option></select></div>
@@ -135,10 +179,14 @@
   </div>
   <p class="section-foot" id="mbSource" role="status"></p><p id="mbWarning" class="alert" hidden role="status"></p>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbIndicatorsPanel"><summary>Breadth &amp; regime indicators</summary><div class="dash-disclosure-body">
  <div class="market-cards lab-cards mb-cards">
   <article class="market-card" id="mbRegime"></article><article class="market-card" id="mbBench"></article><article class="market-card" id="mbADRatio"></article><article class="market-card" id="mbADCounts"></article>
   <article class="market-card" id="mbAbove20"></article><article class="market-card" id="mbAbove50"></article><article class="market-card" id="mbAbove200"></article><article class="market-card" id="mbRSI70"></article>
  </div>
+ </div></details>
+ <details class="dash-disclosure" id="mbTrendsPanel"><summary>Moving-average breadth &amp; advance–decline trends</summary><div class="dash-disclosure-body">
  <div class="mb-charts">
   <section class="section">
    <div class="section-heading"><div><h2>Moving-average breadth</h2><p>Share of eligible stocks closing above 20, 50 and 200 DMA</p></div></div>
@@ -153,10 +201,14 @@
    <p id="mbADNote" class="section-foot"></p>
   </section>
  </div>
+ </div></details>
+ <details class="dash-disclosure" id="mbRSIPanel"><summary>Daily RSI distribution</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Daily RSI (14) distribution</h2><p id="mbRSINote"></p></div></div>
   <div id="mbRSIBins" class="mb-rsi-bins"></div>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbRotationPanel"><summary>Detailed sector rotation</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Sector rotation</h2><p id="mbRotationNote">Relative strength and change in relative strength against the selected official benchmark.</p></div><button id="mbRotationCSV" class="button" type="button">↓ Rotation CSV</button></div>
   <div class="mb-rotation-layout">
@@ -171,11 +223,15 @@
   <p id="mbRotationHover" class="section-foot" role="status">Hover over a point to identify its index.</p>
   <p class="section-foot">Rotation uses official index returns (not stock-averaged proxies). Current RS = index return minus benchmark return; RS change = current RS minus previous comparable-period RS.</p>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbHistoryPanel"><summary>Historical breadth &amp; regime</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Historical breadth &amp; regime</h2><p id="mbHistoryNote"></p></div></div>
   <div class="table-wrap"><table class="dash-stock-table momentum-table mb-history-table"><thead><tr><th>NSE close</th><th>Regime</th><th class="num">Adv / Dec / Flat</th><th class="num">A/D eligible</th><th class="num">A/D ratio</th><th class="num">A/D line</th><th class="num">Above 20 DMA</th><th class="num">Above 50 DMA</th><th class="num">Above 200 DMA</th><th class="num">RSI ≥70</th><th class="num">Benchmark close</th><th class="num">Benchmark 50 DMA</th><th class="num">Benchmark 200 DMA</th></tr></thead><tbody id="mbHistoryRows"></tbody></table></div>
   <div class="mb-table-tools"><button id="mbHistPrev" class="small-btn" type="button">‹ Previous</button><span id="mbHistPage" class="section-foot"></span><button id="mbHistNext" class="small-btn" type="button">Next ›</button></div>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbStockPanel"><summary>Stock participation detail</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Stock participation detail</h2><p id="mbStockNote"></p></div><button id="mbStockCSV" class="button" type="button">↓ Stock CSV</button></div>
   <div class="mb-table-tools">
@@ -186,12 +242,15 @@
   <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th class="stock-name-head">Stock</th><th class="num">Close</th><th class="num">Daily move</th><th>20 DMA</th><th>50 DMA</th><th>200 DMA</th><th class="num">Daily RSI</th></tr></thead><tbody id="mbStockRows"></tbody></table></div>
   <div class="mb-table-tools"><button id="mbStockPrev" class="small-btn" type="button">‹ Previous</button><span id="mbStockPage" class="section-foot"></span><button id="mbStockNext" class="small-btn" type="button">Next ›</button></div>
  </section>
+ </div></details>
+ <details class="dash-disclosure" id="mbContextPanel"><summary>Signal outcomes by prior market regime</summary><div class="dash-disclosure-body">
  <section class="section">
   <div class="section-heading"><div><h2>Signal outcomes by prior market regime</h2><p id="mbContextNote">Recorded entry signals within the selected current stock cohort and history window.</p></div><button id="mbContextLoad" class="button" type="button">↻ Load signal comparison</button></div>
   <div class="mb-table-tools"><div class="dash-field"><label class="field-title" for="mbSignalHorizon">Post-signal evaluation</label><select id="mbSignalHorizon"><option value="1">1 session</option><option value="5" selected>5 sessions</option><option value="10">10 sessions</option><option value="20">20 sessions</option><option value="60">60 sessions</option></select></div><a href="#signals" class="small-btn">Open Signal Analytics</a><button id="mbContextCSV" class="button" type="button">↓ Signal regime CSV</button></div>
   <div class="table-wrap"><table class="dash-stock-table momentum-table lab-table"><thead><tr><th>Previous-session regime</th><th>Strategy / signal</th><th class="num">Completed / total</th><th class="num">Pending</th><th class="num">Needs review</th><th class="num">Mean return</th><th class="num">Positive return rate</th></tr></thead><tbody id="mbContextRows"></tbody></table></div>
   <p class="section-foot">The prior session is used even for close-based signals, so the signal-day close is never used to classify its regime. Outcomes maturing after the selected as-of date are pending. This is an observational comparison, not a prediction.</p>
  </section>
+ </div></details>
  <details class="pullback-explanation"><summary>Definitions and data coverage</summary><p>Advance/decline is change versus the previous verified session; unchanged stocks are counted separately. Each 20/50/200 DMA percentage divides above-average stocks by that indicator’s eligible stocks. Equality is not above. Daily RSI uses Wilder’s 14-change method. Missing stock closes, unresolved market-session gaps, incomplete corporate-action filing coverage or unresolved action boundaries restart indicators; verified split/bonus factors maintain continuity. A/D ratio is unavailable for a zero decline denominator; an advance-only session is labelled separately. The A/D line accumulates advances minus declines and starts a new zero-based segment after inadequate coverage.</p><p>Bullish requires the benchmark above its 50 and 200 DMA and the selected stock cohort at or above the bullish threshold for both 50 and 200 DMA. Bearish requires the reverse and breadth at or below the complementary threshold. Otherwise the regime is mixed. If either breadth denominator falls below minimum coverage or benchmark averages are absent, the regime is insufficient data. This is a descriptive rule, not a backtested trading signal. All historical stock breadth and signal-context results use today’s constituent lists, not point-in-time membership. Historical stock universe and composition changes can introduce survivorship bias. Missing data is never a zero return.</p></details>
 </section>
 </section>
